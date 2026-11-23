@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New message</title>
+<style>
+  body { margin: 0; font: 15px "Segoe UI", system-ui, sans-serif; background: #f1f3f4; color: #202124; }
+  .bar { height: 56px; display: flex; align-items: center; padding: 0 24px; background: #fff; border-bottom: 1px solid #dadce0; font-size: 18px; color: #5f6368; }
+  .card { width: 760px; margin: 48px auto 0 300px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(60, 64, 67, 0.3); overflow: hidden; }
+  .head { padding: 12px 20px; background: #f2f6fc; font-weight: 600; }
+  .line { display: flex; align-items: center; border-bottom: 1px solid #eceff1; padding: 0 20px; }
+  .line span { color: #5f6368; width: 64px; }
+  .line input { flex: 1; border: 0; padding: 14px 0; font: inherit; outline: none; }
+  textarea { display: block; width: 100%; box-sizing: border-box; height: 300px; border: 0; padding: 16px 20px; font: 16px/1.6 "Segoe UI", system-ui, sans-serif; resize: none; outline: none; }
+  .foot { padding: 12px 20px; }
+  .foot button { background: #0b57d0; color: #fff; border: 0; border-radius: 18px; padding: 9px 24px; font: inherit; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="bar">Mail</div>
+  <div class="card">
+    <div class="head">New message</div>
+    <label class="line"><span>To</span><input id="to" type="text" value="Jordan Hale"></label>
+    <label class="line"><span>Subject</span><input id="subject" type="text" value="Appointment"></label>
+    <textarea id="message" aria-label="Message">Hi Jordan,</textarea>
+    <div class="foot"><button type="button">Send</button></div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SayEase</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <svg class="brand-mic" viewBox="0 0 24 32" width="18" height="24" aria-hidden="true">
+          <rect x="7" y="2" width="10" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="2.6" />
+          <path d="M3 15a9 9 0 0 0 18 0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+          <path d="M12 24v6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+        </svg>
+        <span class="brand-name">SayEase</span>
+      </div>
+      <div class="top-actions">
+        <div class="menu-wrap">
+          <button id="menu-button" class="more" type="button" aria-label="More" aria-haspopup="menu" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <div id="menu" class="menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-menu="microphone">Microphone settings</button>
+            <button type="button" role="menuitem" data-menu="license">Enter license key</button>
+            <button type="button" role="menuitem" data-menu="privacy">Privacy policy</button>
+          </div>
+        </div>
+        <button id="avatar" class="avatar" type="button" aria-label="Your plan">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <circle cx="12" cy="8.5" r="4" fill="currentColor" />
+            <path d="M4.5 20c.8-3.8 3.9-6 7.5-6s6.7 2.2 7.5 6" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <h2 class="title">Enable/Disable SayEase</h2>
+    <div class="card site">
+      <svg class="eye" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+      </svg>
+      <span id="site-name" class="site-name">This page</span>
+      <label class="switch">
+        <input id="site-toggle" type="checkbox" role="switch" checked disabled aria-label="Enable SayEase on this site" />
+        <span class="track"><span class="knob"></span></span>
+      </label>
+    </div>
+
+    <button id="record" class="record" type="button">
+      <svg class="record-mic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+        <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2" />
+        <path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <span class="record-dot" aria-hidden="true"></span>
+      <span id="record-label">Start Recording</span>
+    </button>
+    <textarea id="transcript" class="transcript" placeholder="Your transcript will appear here" readonly></textarea>
+    <p id="record-error" class="record-error" role="status" hidden></p>
+
+    <section id="plan" class="card plan" aria-live="polite">
+      <div id="plan-loading" class="muted">Checking your free minutes…</div>
+
+      <div id="plan-free" hidden>
+        <div class="plan-row">
+          <span class="plan-title">Free minutes</span>
+          <span id="minutes-left" class="plan-meta"></span>
+        </div>
+        <div class="bar"><span id="bar-fill"></span></div>
+        <p class="muted">No sign-up needed. <button id="see-plans" class="link" type="button">See plans</button></p>
+      </div>
+
+      <div id="plan-paywall" hidden>
+        <p id="paywall-title" class="plan-title">You've used your free minutes</p>
+        <p class="muted">Keep dictating with SayEase Pro. Unlimited minutes on every site.</p>
+      </div>
+
+      <div id="plan-pro" hidden>
+        <div class="plan-row">
+          <span class="plan-title">SayEase Pro</span>
+          <span id="pro-meta" class="plan-meta"></span>
+        </div>
+        <p class="muted">Unlimited dictation. Thank you for supporting SayEase!</p>
+      </div>
+
+      <div id="plan-error" hidden>
+        <p id="plan-error-text" class="muted"></p>
+        <button id="retry" class="link" type="button">Try again</button>
+      </div>
+
+      <div id="plans" class="plans" hidden></div>
+
+      <div id="license-area" hidden>
+        <button id="license-link" class="link" type="button">Already paid? Enter license key</button>
+        <form id="license-form" class="license" hidden>
+          <input id="license-key" type="text" autocomplete="off" spellcheck="false" placeholder="License key from your receipt email" />
+          <button type="submit" class="activate">Activate</button>
+          <p id="license-message" class="muted" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="feedback">
+      <h2>Share feedback!</h2>
+      <p>
+        Hey there 👋 I'm building SayEase by myself. Do you have feedback or new feature ideas? Send them to me at
+        <a id="contact" href="#"></a>
+      </p>
+    </section>
+
+    <script src="sidepanel.js" type="module"></script>
+  </body>
+</html>

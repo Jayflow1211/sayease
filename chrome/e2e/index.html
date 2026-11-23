@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SayEase test page</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #202124; color: #e8eaed; margin: 0; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; background: #2d2e31; border-bottom: 1px solid #3c4043; }
+  header a { color: #8ab4f8; }
+  header a[aria-current] { color: #e8eaed; font-weight: 600; text-decoration: none; }
+  header input { font: inherit; width: 220px; padding: 4px 8px; border-radius: 6px; border: 1px solid #5f6368; background: #202124; color: inherit; }
+  header button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 0; background: #8ab4f8; color: #202124; cursor: pointer; }
+  #hint { margin: 12px 16px 0; color: #9aa0a6; }
+  main { padding: 40px 0 0 220px; }
+  .row { margin-bottom: 64px; }
+  .row label { display: block; margin-bottom: 6px; color: #9aa0a6; font-size: 13px; }
+  .field { font: 16px system-ui, sans-serif; background: #303134; color: #e8eaed; border: 1px solid #5f6368; border-radius: 24px; padding: 12px 18px; width: 480px; box-sizing: border-box; }
+  textarea.field { border-radius: 12px; height: 90px; resize: vertical; }
+  .edge { margin-left: -214px; }
+  .edge .field { width: 300px; }
+  #log { margin: 0 16px 24px; padding: 10px 12px; min-height: 60px; background: #17181a; border-radius: 8px; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; color: #bdc1c6; }
+</style>
+<script type="module" src="/e2e/page.js"></script>
+</head>
+<body>
+  <header>
+    <strong>SayEase test page</strong>
+    <nav>
+      <a href="/" data-mode="real">Real recording</a> ·
+      <a href="/?extension" data-mode="extension">Installed extension</a> ·
+      <a href="/?fake" data-mode="fake">Automatic checks</a>
+    </nav>
+    <span id="api-row" hidden>API <code id="api-url"></code> · <span id="api-status">checking…</span></span>
+    <button id="run-checks" type="button" hidden>Run checks</button>
+  </header>
+  <p id="hint"></p>
+  <main>
+    <div class="row"><label for="search">Search box (single line)</label><input id="search" class="field" type="search" placeholder="Search" autofocus></div>
+    <div class="row"><label for="notes">Textarea with existing text</label><textarea id="notes" class="field">Hello, tell me about the weather today.</textarea></div>
+    <div class="row"><label for="mail">Email field</label><input id="mail" class="field" type="email" placeholder="Email"></div>
+    <div class="row"><label for="pw">Password field (no widget)</label><input id="pw" class="field" type="password" placeholder="Password"></div>
+    <div class="row edge"><label for="edge">Field at the left edge</label><input id="edge" class="field" type="text" placeholder="Left edge"></div>
+  </main>
+  <pre id="log"></pre>
+</body>
+</html>

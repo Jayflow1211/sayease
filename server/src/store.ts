@@ -1,0 +1,93 @@
+import type { Install } from "./plan.js"
+
+export type ProFields = { licenseKey?: string; licenseInstance?: string; subscriptionId?: string }
+
+export interface Store {
+  getInstall(id: string): Promise<Install | null>
+  createInstall(id: string, now: number): Promise<Install>
+  findBySubscription(subscriptionId: string): Promise<Install | null>
+  dailySeconds(key: string, day: string): Promise<number>
+  addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
+  setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
+}
+
+type D1Result<T> = { results: T[] }
+type D1Statement = {
+  bind(...values: unknown[]): D1Statement
+  first<T>(): Promise<T | null>
+  run(): Promise<unknown>
+  all<T>(): Promise<D1Result<T>>
+}
+export type D1Database = {
+  prepare(sql: string): D1Statement
+  batch(statements: D1Statement[]): Promise<unknown>
+}
+
+type Row = {
+  id: string
+  used_seconds: number
+  plan: string
+  pro_until: number | null
+  license_key: string | null
+  license_instance: string | null
+  subscription_id: string | null
+}
+
+export class D1Store implements Store {
+  constructor(private readonly db: D1Database) {}
+
+  async getInstall(id: string): Promise<Install | null> {
+    const row = await this.db.prepare("SELECT * FROM installs WHERE id = ?").bind(id).first<Row>()
+    return row ? toInstall(row) : null
+  }
+
+  async createInstall(id: string, now: number): Promise<Install> {
+    await this.db.prepare("INSERT OR IGNORE INTO installs (id, created_at) VALUES (?, ?)").bind(id, now).run()
+    const install = await this.getInstall(id)
+    if (!install) throw new Error("Could not create install")
+    return install
+  }
+
+  async findBySubscription(subscriptionId: string): Promise<Install | null> {
+    const row = await this.db.prepare("SELECT * FROM installs WHERE subscription_id = ?").bind(subscriptionId).first<Row>()
+    return row ? toInstall(row) : null
+  }
+
+  async dailySeconds(key: string, day: string): Promise<number> {
+    const row = await this.db.prepare("SELECT seconds FROM daily_usage WHERE key = ? AND day = ?").bind(key, day).first<{ seconds: number }>()
+    return row?.seconds ?? 0
+  }
+
+  async addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void> {
+    const upsert = "INSERT INTO daily_usage (key, day, seconds) VALUES (?, ?, ?) ON CONFLICT (key, day) DO UPDATE SET seconds = seconds + excluded.seconds"
+    const statements = [this.db.prepare(upsert).bind(`install:${id}`, day, seconds)]
+    if (countFree) statements.push(this.db.prepare("UPDATE installs SET used_seconds = used_seconds + ? WHERE id = ?").bind(seconds, id))
+    if (ipKey) statements.push(this.db.prepare(upsert).bind(ipKey, day, seconds))
+    await this.db.batch(statements)
+  }
+
+  async setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE installs SET plan = 'pro', pro_until = ?,
+          license_key = COALESCE(?, license_key),
+          license_instance = COALESCE(?, license_instance),
+          subscription_id = COALESCE(?, subscription_id)
+        WHERE id = ?`,
+      )
+      .bind(proUntil, fields.licenseKey ?? null, fields.licenseInstance ?? null, fields.subscriptionId ?? null, id)
+      .run()
+  }
+}
+
+function toInstall(row: Row): Install {
+  return {
+    id: row.id,
+    usedSeconds: row.used_seconds,
+    plan: row.plan === "pro" ? "pro" : "free",
+    proUntil: row.pro_until,
+    licenseKey: row.license_key,
+    licenseInstance: row.license_instance,
+    subscriptionId: row.subscription_id,
+  }
+}

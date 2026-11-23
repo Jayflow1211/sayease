@@ -1,0 +1,18 @@
+{
+  "name": "sayease-chrome",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/copy-static.mjs",
+    "package": "npm test && node scripts/package.mjs",
+    "test": "npm run build && node --test dist/api.test.js dist/field.test.js",
+    "e2e": "npm run build && npm --prefix ../server run build && node scripts/serve-e2e.mjs",
+    "e2e:widget": "npm run build && node scripts/e2e-widget.mjs",
+    "e2e:extension": "npm run build && npm --prefix ../server run build && node scripts/e2e-extension.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "puppeteer": "^24.43.1",
+    "typescript": "5.9.3"
+  }
+}

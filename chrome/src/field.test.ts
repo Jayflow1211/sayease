@@ -1,0 +1,77 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, widgetSpots } from "./field.js"
+
+test("places the mic against the field and the dot on the mic center", () => {
+  const spots = widgetSpots({ left: 102, firstLineCenter: 63 })
+  assert.equal(spots.mic.size, 42)
+  assert.equal(spots.mic.x, 32)
+  assert.equal(spots.mic.y, 42)
+  assert.equal(spots.gear.size, 28)
+  assert.equal(spots.gear.x, 39)
+  assert.equal(spots.gear.y, 6)
+  assert.equal(spots.close.size, 20)
+  assert.equal(spots.close.x, 24)
+  assert.equal(spots.close.y, 34)
+  assert.equal(spots.dot.size, 14)
+  assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
+  assert.equal(spots.dot.y + spots.dot.size / 2, 63)
+})
+
+test("puts the close button over the mic's top-left edge without touching the gear", () => {
+  const { mic, close, gear } = widgetSpots({ left: 300, firstLineCenter: 200 })
+  const center = (spot: { x: number; y: number; size: number }) => [spot.x + spot.size / 2, spot.y + spot.size / 2]
+  const [micX, micY] = center(mic)
+  const [closeX, closeY] = center(close)
+  const [gearX, gearY] = center(gear)
+  assert.ok(closeX < micX && closeY < micY)
+  assert.ok(Math.hypot(micX - closeX, micY - closeY) < mic.size / 2 + close.size / 2)
+  assert.ok(Math.hypot(gearX - closeX, gearY - closeY) > gear.size / 2 + close.size / 2)
+})
+
+test("shifts the whole cluster onto the screen when the field is at the left edge", () => {
+  const spots = widgetSpots({ left: 10, firstLineCenter: 20 })
+  assert.ok(spots.close.x >= 4)
+  assert.ok(spots.gear.y >= 4)
+  assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
+})
+
+test("aligns a single-line field to its box center and a textarea to its first line", () => {
+  assert.equal(firstLineCenter({ top: 36, height: 56 }, { singleLine: true, borderTop: 1, paddingTop: 8, lineHeight: 20 }), 64)
+  assert.equal(firstLineCenter({ top: 100, height: 200 }, { singleLine: false, borderTop: 1, paddingTop: 8, lineHeight: 20 }), 119)
+})
+
+test("inserts at the caret and adds one space after existing text", () => {
+  assert.deepEqual(dictateInsert("", 0, 0, "Hello"), { text: "Hello", caret: 5, value: "Hello" })
+  assert.deepEqual(dictateInsert("Hello, tell me about the weather today.", 39, 39, "How about go with me"), {
+    text: " How about go with me",
+    caret: 60,
+    value: "Hello, tell me about the weather today. How about go with me",
+  })
+  assert.deepEqual(dictateInsert("Hello ", 6, 6, "there"), { text: "there", caret: 11, value: "Hello there" })
+})
+
+test("inserts after a selection without deleting it", () => {
+  assert.deepEqual(dictateInsert("hello", 1, 4, "X"), { text: " X", caret: 6, value: "hell Xo" })
+})
+
+test("inserts nothing for a blank transcript", () => {
+  assert.equal(dictateInsert("hello", 5, 5, "   "), null)
+})
+
+test("accepts text inputs and textareas, and skips the rest", () => {
+  assert.equal(isDictationCandidate("input", "search", false, false), true)
+  assert.equal(isDictationCandidate("input", "text", false, false), true)
+  assert.equal(isDictationCandidate("textarea", "", false, false), true)
+  assert.equal(isDictationCandidate("input", "password", false, false), false)
+  assert.equal(isDictationCandidate("input", "search", true, false), false)
+  assert.equal(isDictationCandidate("input", "search", false, true), false)
+  assert.equal(isDictationCandidate("div", "text", false, false), false)
+})
+
+test("opens the microphone setup page only for microphone failures", () => {
+  assert.equal(needsOptionsPage("Permission denied"), true)
+  assert.equal(needsOptionsPage("Requested device not found: microphone"), true)
+  assert.equal(needsOptionsPage("Your free minutes are used up. Upgrade to keep dictating."), false)
+  assert.equal(needsOptionsPage("Transcription failed. Please try again."), false)
+})

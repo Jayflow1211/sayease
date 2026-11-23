@@ -1,0 +1,18 @@
+{
+  "name": "sayease-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/plan.test.js dist/lemon.test.js dist/app.test.js",
+    "db:local": "npx wrangler d1 execute sayease --local --file=schema.sql",
+    "db:remote": "npx wrangler d1 execute sayease --remote --file=schema.sql",
+    "local": "npm run build && node scripts/local.mjs",
+    "dev": "npx wrangler dev --local --port 8787",
+    "deploy": "npx wrangler deploy"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  }
+}
