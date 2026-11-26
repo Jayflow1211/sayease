@@ -1,6 +1,13 @@
 import type { Install } from "./plan.js"
 
-export type ProFields = { licenseKey?: string; licenseInstance?: string; subscriptionId?: string }
+export type ProFields = {
+  licenseKey?: string
+  licenseInstance?: string
+  subscriptionId?: string
+  paddlePriceId?: string
+  paddleTransactionId?: string
+  paddleCustomerId?: string
+}
 
 export interface Store {
   getInstall(id: string): Promise<Install | null>
@@ -31,6 +38,9 @@ type Row = {
   license_key: string | null
   license_instance: string | null
   subscription_id: string | null
+  paddle_price_id: string | null
+  paddle_transaction_id: string | null
+  paddle_customer_id: string | null
 }
 
 export class D1Store implements Store {
@@ -72,10 +82,22 @@ export class D1Store implements Store {
         `UPDATE installs SET plan = 'pro', pro_until = ?,
           license_key = COALESCE(?, license_key),
           license_instance = COALESCE(?, license_instance),
-          subscription_id = COALESCE(?, subscription_id)
+          subscription_id = COALESCE(?, subscription_id),
+          paddle_price_id = COALESCE(?, paddle_price_id),
+          paddle_transaction_id = COALESCE(?, paddle_transaction_id),
+          paddle_customer_id = COALESCE(?, paddle_customer_id)
         WHERE id = ?`,
       )
-      .bind(proUntil, fields.licenseKey ?? null, fields.licenseInstance ?? null, fields.subscriptionId ?? null, id)
+      .bind(
+        proUntil,
+        fields.licenseKey ?? null,
+        fields.licenseInstance ?? null,
+        fields.subscriptionId ?? null,
+        fields.paddlePriceId ?? null,
+        fields.paddleTransactionId ?? null,
+        fields.paddleCustomerId ?? null,
+        id,
+      )
       .run()
   }
 }
@@ -89,5 +111,8 @@ function toInstall(row: Row): Install {
     licenseKey: row.license_key,
     licenseInstance: row.license_instance,
     subscriptionId: row.subscription_id,
+    paddlePriceId: row.paddle_price_id ?? null,
+    paddleTransactionId: row.paddle_transaction_id ?? null,
+    paddleCustomerId: row.paddle_customer_id ?? null,
   }
 }

@@ -4,7 +4,18 @@ import { billedSeconds, gate, isPro, subscriptionUntil, utcDay, type Install } f
 
 const limits = { freeSeconds: 1800, freeIpDailySeconds: 3600, proDailySeconds: 10800 }
 const now = Date.parse("2026-11-15T12:00:00Z")
-const free: Install = { id: "a", usedSeconds: 0, plan: "free", proUntil: null, licenseKey: null, licenseInstance: null, subscriptionId: null }
+const free: Install = {
+  id: "a",
+  usedSeconds: 0,
+  plan: "free",
+  proUntil: null,
+  licenseKey: null,
+  licenseInstance: null,
+  subscriptionId: null,
+  paddlePriceId: null,
+  paddleTransactionId: null,
+  paddleCustomerId: null,
+}
 
 test("free install with minutes left may record", () => {
   assert.deepEqual(gate(free, limits, { installToday: 0, ipToday: 0 }, now), { ok: true, pro: false })

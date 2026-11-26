@@ -12,7 +12,18 @@ export class MemoryStore implements Store {
 
   async createInstall(id: string): Promise<Install> {
     if (!this.installs.has(id)) {
-      this.installs.set(id, { id, usedSeconds: 0, plan: "free", proUntil: null, licenseKey: null, licenseInstance: null, subscriptionId: null })
+      this.installs.set(id, {
+        id,
+        usedSeconds: 0,
+        plan: "free",
+        proUntil: null,
+        licenseKey: null,
+        licenseInstance: null,
+        subscriptionId: null,
+        paddlePriceId: null,
+        paddleTransactionId: null,
+        paddleCustomerId: null,
+      })
     }
     return { ...this.installs.get(id)! }
   }
@@ -42,5 +53,8 @@ export class MemoryStore implements Store {
     install.licenseKey = fields.licenseKey ?? install.licenseKey
     install.licenseInstance = fields.licenseInstance ?? install.licenseInstance
     install.subscriptionId = fields.subscriptionId ?? install.subscriptionId
+    install.paddlePriceId = fields.paddlePriceId ?? install.paddlePriceId
+    install.paddleTransactionId = fields.paddleTransactionId ?? install.paddleTransactionId
+    install.paddleCustomerId = fields.paddleCustomerId ?? install.paddleCustomerId
   }
 }

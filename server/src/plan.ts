@@ -10,6 +10,9 @@ export type Install = {
   licenseKey: string | null
   licenseInstance: string | null
   subscriptionId: string | null
+  paddlePriceId: string | null
+  paddleTransactionId: string | null
+  paddleCustomerId: string | null
 }
 
 export type Limits = {

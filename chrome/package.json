@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && node scripts/copy-static.mjs",
     "package": "npm test && node scripts/package.mjs",
+    "ship": "node ../scripts/release.mjs",
     "test": "npm run build && node --test dist/api.test.js dist/field.test.js",
     "e2e": "npm run build && npm --prefix ../server run build && node scripts/serve-e2e.mjs",
     "e2e:widget": "npm run build && node scripts/e2e-widget.mjs",

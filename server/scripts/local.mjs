@@ -30,13 +30,12 @@ export function startLocalServer({ port = Number(process.env.PORT) || 8787, free
       webhookSecret: process.env.LEMON_WEBHOOK_SECRET || "local-webhook-secret",
       ipSalt: "local",
       limits: { freeSeconds, freeIpDailySeconds: Number(process.env.FREE_IP_DAILY_SECONDS) || 3600, proDailySeconds: 10800 },
-      checkout: {
-        monthly: "https://sayease.lemonsqueezy.com/buy/local-monthly",
-        yearly: "https://sayease.lemonsqueezy.com/buy/local-yearly",
-        lifetime: "https://sayease.lemonsqueezy.com/buy/local-lifetime",
-      },
       lifetimeVariantId: "333",
       storeId: "",
+      paddleWebhookSecret: process.env.PADDLE_WEBHOOK_SECRET || "local-paddle-secret",
+      paddlePrices: { monthly: "pri_monthly", yearly: "pri_yearly", lifetime: "pri_lifetime" },
+      paddleClientToken: "",
+      paddleEnvironment: "",
     },
   }
   if (!deps.config.groqApiKey) console.warn("No GROQ_API_KEY: transcription will fail.")

@@ -1,21 +1,30 @@
 name = "sayease-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
 
 [[d1_databases]]
 binding = "DB"
 database_name = "sayease"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "9e1371d9-94f3-4cd7-b6ee-ab9c2c0967a8"
 
 [vars]
 FREE_SECONDS = "1800"
 FREE_IP_DAILY_SECONDS = "3600"
 PRO_DAILY_SECONDS = "10800"
-CHECKOUT_MONTHLY = "https://REPLACE.lemonsqueezy.com/buy/REPLACE-MONTHLY"
-CHECKOUT_YEARLY = "https://REPLACE.lemonsqueezy.com/buy/REPLACE-YEARLY"
-CHECKOUT_LIFETIME = "https://REPLACE.lemonsqueezy.com/buy/REPLACE-LIFETIME"
 LIFETIME_VARIANT_ID = "REPLACE"
 LEMON_STORE_ID = "REPLACE"
+PADDLE_ENV = "sandbox"
+# These price ids are the Paddle products. Checkout addresses are created per click
+# by POST /v1/checkout; Paddle does not use a static buy link.
+PADDLE_PRICE_MONTHLY = "pri_01m86a90a6my66bcz5j2t0yjj8"
+PADDLE_PRICE_YEARLY = "pri_01m86a90ddea7rtzg4k0916wpm"
+PADDLE_PRICE_LIFETIME = "pri_01m86a90gg7w4qykfaynh7gb28"
+# Set outside the repo, then deploy:
+# npx wrangler secret put PADDLE_API_KEY
+# npx wrangler secret put PADDLE_WEBHOOK_SECRET
+PADDLE_CLIENT_TOKEN = "test_0c6aacc923da02cc728dec1cdab"
 
 # Secrets, set with `npx wrangler secret put <NAME>`:
 # GROQ_API_KEY, LEMON_WEBHOOK_SECRET, IP_SALT

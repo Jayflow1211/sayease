@@ -1,4 +1,4 @@
-import { isExhausted, isStatus, minutesLeft, type Plan, type Status } from "./api.js"
+import { isExhausted, isStatus, minutesLeft, type Status } from "./api.js"
 import { CONTACT_EMAIL, PRIVACY_URL } from "./config.js"
 import type { SwRequest, SwResponse } from "./protocol.js"
 
@@ -33,7 +33,7 @@ const paywallTitle = element<HTMLParagraphElement>("paywall-title")
 const barFill = element<HTMLSpanElement>("bar-fill")
 const proMeta = element<HTMLSpanElement>("pro-meta")
 const planErrorText = element<HTMLParagraphElement>("plan-error-text")
-const plans = element<HTMLDivElement>("plans")
+const upgrade = element<HTMLButtonElement>("upgrade")
 const licenseArea = element<HTMLDivElement>("license-area")
 const licenseLink = element<HTMLButtonElement>("license-link")
 const licenseForm = element<HTMLFormElement>("license-form")
@@ -90,10 +90,8 @@ record.addEventListener("click", () => {
   else if (recordState === "recording") void stopRecording()
 })
 
-element<HTMLButtonElement>("see-plans").addEventListener("click", () => {
-  plansOpen = !plansOpen
-  render()
-})
+element<HTMLButtonElement>("see-plans").addEventListener("click", () => openPricing())
+upgrade.addEventListener("click", () => openPricing())
 element<HTMLButtonElement>("retry").addEventListener("click", () => void refresh())
 licenseLink.addEventListener("click", openLicenseForm)
 licenseForm.addEventListener("submit", (event) => {
@@ -189,48 +187,22 @@ function render(): void {
     barFill.style.width = `${Math.max(0, Math.min(100, (status.remainingSeconds / status.freeSeconds) * 100))}%`
   }
 
-  const offerPlans = !pro && (exhausted || plansOpen)
-  plans.hidden = !offerPlans
+  upgrade.hidden = pro
   licenseArea.hidden = pro || !(exhausted || plansOpen)
-  if (offerPlans) renderPlans(status.plans)
 }
 
-function renderPlans(list: Plan[]): void {
-  plans.replaceChildren(
-    ...list.map((plan) => {
-      const button = document.createElement("button")
-      button.type = "button"
-      button.className = `plan-option${plan.id === "yearly" ? " featured" : ""}`
-      button.dataset.plan = plan.id
-      const name = document.createElement("span")
-      name.className = "name"
-      name.textContent = plan.label
-      if (plan.id === "yearly") {
-        const badge = document.createElement("span")
-        badge.className = "badge"
-        badge.textContent = "Best value"
-        name.append(badge)
-      }
-      const price = document.createElement("span")
-      price.className = "price"
-      const period = document.createElement("span")
-      period.className = "period"
-      period.textContent = plan.period === "once" ? " once" : plan.period
-      price.append(plan.price, period)
-      button.append(name, price)
-      button.addEventListener("click", () => {
-        void chrome.tabs.create({ url: plan.url })
-        startPolling()
-      })
-      return button
-    }),
-  )
+async function openPricing(): Promise<void> {
+  const stored = await chrome.storage.local.get("installId")
+  const installId = typeof stored.installId === "string" ? stored.installId : ""
+  const url = new URL(chrome.runtime.getURL("pricing.html"))
+  if (installId) url.searchParams.set("install_id", installId)
+  await chrome.tabs.create({ url: url.toString() })
+  startPolling()
 }
 
 function renderError(text: string): void {
   show("error")
   planErrorText.textContent = text
-  plans.hidden = true
   licenseArea.hidden = true
 }
 

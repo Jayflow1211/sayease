@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayEase — Type with your voice</title>
+<link rel="stylesheet" href="pricing.css">
+</head>
+<body>
+<header class="brand">
+  <svg class="brand-mark" viewBox="0 0 24 32" width="20" height="26" aria-hidden="true">
+    <path d="M4.5 11v10M8.25 7v18M12 4v24M15.75 7v18M19.5 11v10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>
+  <span class="brand-name">SayEase</span>
+</header>
+<main>
+  <h1>Type with your voice</h1>
+  <p class="lead">7-day money-back guarantee</p>
+  <div class="cards">
+    <article class="plan">
+      <h2>Pro Monthly</h2>
+      <p class="audience">For everyday use</p>
+      <p class="price-line"><s class="was">$11.00</s><span class="price">$8.49</span></p>
+      <p class="billed">Billed monthly</p>
+      <p class="card-note">7-day money-back guarantee</p>
+      <button class="choose" type="button" data-plan="monthly" data-label="Choose this plan">Choose this plan</button>
+      <ul class="perks">
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Unlimited recording time</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Priority support</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Your suggestions get priority</span></li>
+      </ul>
+    </article>
+    <article class="plan">
+      <p class="badge save">Save 20%</p>
+      <h2>Pro Annual</h2>
+      <p class="audience">For everyday use</p>
+      <p class="price-line"><s class="was">$11.00</s><span class="price">$6.83</span></p>
+      <p class="billed">Billed annually</p>
+      <p class="card-note">7-day money-back guarantee</p>
+      <button class="choose" type="button" data-plan="yearly" data-label="Choose this plan">Choose this plan</button>
+      <ul class="perks">
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Unlimited recording time</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Priority support</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Your suggestions get priority</span></li>
+      </ul>
+    </article>
+    <article class="plan">
+      <p class="badge limited">Limited time offer</p>
+      <h2>Lifetime plan</h2>
+      <p class="audience">Pay once, use forever</p>
+      <p class="price-line"><span class="price">$260.00</span></p>
+      <p class="billed">One-time payment</p>
+      <p class="card-note">7-day money-back guarantee</p>
+      <button class="choose" type="button" data-plan="lifetime" data-label="Choose this plan">Choose this plan</button>
+      <ul class="perks">
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Unlimited recording time</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Priority support</span></li>
+        <li><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.2 8.2 6.3 11.4 12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Future updates included</span></li>
+      </ul>
+    </article>
+  </div>
+  <p id="message" class="message" role="status"></p>
+  <p id="usage" class="usage" aria-live="polite">Recording time used: …</p>
+  <section class="discount">
+    <h2>Discount for people with disabilities</h2>
+    <p>Speech-to-text can make daily tasks easier. We offer people with disabilities a lasting 20% discount. <a id="discount-link" href="">How to get the discount</a></p>
+  </section>
+  <article class="review">
+    <div class="review-top">
+      <svg class="avatar" viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+        <circle cx="20" cy="20" r="20" fill="#d5dde4"/>
+        <circle cx="20" cy="16" r="7" fill="#8b98a6"/>
+        <path d="M6 36c2.2-8 7.4-12 14-12s11.8 4 14 12" fill="#8b98a6"/>
+      </svg>
+      <p class="review-name">Nicholas Cino</p>
+    </div>
+    <div class="stars" aria-label="5 out of 5 stars">
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="#e5c80a" d="m8 1.4 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 10.8 4.2 12.9l.9-4.2L1.9 5.8l4.3-.5z"/></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="#e5c80a" d="m8 1.4 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 10.8 4.2 12.9l.9-4.2L1.9 5.8l4.3-.5z"/></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="#e5c80a" d="m8 1.4 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 10.8 4.2 12.9l.9-4.2L1.9 5.8l4.3-.5z"/></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="#e5c80a" d="m8 1.4 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 10.8 4.2 12.9l.9-4.2L1.9 5.8l4.3-.5z"/></svg>
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="#e5c80a" d="m8 1.4 1.8 3.9 4.3.5-3.2 2.9.9 4.2L8 10.8 4.2 12.9l.9-4.2L1.9 5.8l4.3-.5z"/></svg>
+    </div>
+    <p class="review-text">An amazing extension. It works really well and is fast! It cuts the time I spend writing complex emails by about 80%.</p>
+  </article>
+</main>
+<script src="pricing.js" type="module"></script>
+</body>
+</html>

@@ -331,7 +331,7 @@ V0 弹窗不变。这一节是 V1 的交互，E0 通过之后才写代码（第 
 |---|---|---|---|
 | 隐藏 | 不显示 | 页面上没有聚焦的输入框 | 点进输入框 |
 | 可见 | 输入框左侧外面一个发光的蓝色小圆点，和第一行文字对齐。不盖住输入框，也不盖住网站自己的下拉 | 点进输入框后约 0.1 秒出现。展开态收起后也回到这里 | 鼠标移到圆点上。输入框失焦〔待定〕 |
-| 展开 | 白色圆形麦克风，左上角一个关闭 X（约为麦克风一半大，压在麦克风边缘上方），上方单独一个设置齿轮 | 鼠标悬停圆点，约 0.3 秒的展开动画 | 点麦克风。鼠标离开约 3 秒后收回圆点 |
+| 展开 | 白色圆形麦克风，左上角一个关闭 X（约为麦克风一半大，压在麦克风边缘上方）。指针停在控件上满 5 秒且还没开始录音时，才出现设置齿轮：左侧有空位时在麦克风左边，左侧不够时在麦克风下方 | 鼠标悬停圆点，约 0.3 秒的展开动画 | 点麦克风。鼠标离开约 3 秒后收回圆点 |
 | 录音中 | 麦克风变成红点，外圈有呼吸光晕。X 和齿轮仍在。不显示秒数 | 点麦克风，立即变红 | 再点一次 |
 | 转写中 | 红点缩回，麦克风图标变浅灰。没有转圈或文字 | 点红点 | 文字写入后回到展开 |
 
@@ -408,27 +408,214 @@ V0 弹窗不变。这一节是 V1 的交互，E0 通过之后才写代码（第 
 | 重装刷额度 | 接受。服务端按 IP 每天 60 分钟封顶免费额度。Groq 的每月消费上限只在付费的 Developer 档才有（第 5.5 节，2026-11-17） |
 | 付费用户 | 不限分钟，但每天 3 小时的合理使用上限，防止被拿去批量转写 |
 
+**使用流程图**
+
+从安装到 Pro 之后继续录音。商店下载不在这张图里。安装完成只生成安装编号并打开麦克风设置页，不请求 `/v1/status`。剩余秒数是 `max(0, 1800 - used_seconds)`，由 Worker 计算。结账的密钥、限流和复用见后面的付费流程，这里按现在已经走通的请求来画。重装后如何找回 Pro 还没定，不画进这张图。
+
+```mermaid
+sequenceDiagram
+  actor User as 用户
+  participant Ext as 扩展
+  participant Widget as 麦克风
+  participant Offscreen as offscreen
+  participant SW as service worker
+  participant Panel as 侧边栏
+  participant Page as pricing.html
+  participant Worker as Cloudflare Worker
+  participant D1 as D1
+  participant Groq as Groq
+  participant Paddle as Paddle
+
+  Note over Ext: 安装完成
+  Ext->>Ext: 生成安装编号，打开麦克风设置页
+  Note over Ext: 不请求 /v1/status
+  User->>Ext: 允许麦克风
+
+  User->>Widget: 点麦克风并再次点停止
+  Widget->>Offscreen: 音频
+  Offscreen->>SW: 音频
+  SW->>Worker: POST /v1/transcribe
+  Worker->>D1: 剩余秒数、该安装今日用量、该 IP 今日免费用量
+  alt 已是 Pro，且今日已满 3 小时
+    Worker-->>SW: 429，不调用 Groq
+  else 已是 Pro
+    Worker->>Groq: 转写
+    Groq-->>Worker: 文字和音频时长
+    Note over Worker: 不增加 used_seconds
+    Worker-->>SW: 文字
+    SW-->>Widget: 写入输入框
+  else 剩余秒数是 0
+    Worker-->>SW: 402
+    SW->>Panel: 打开侧边栏
+    Note over Panel: You've used your 30 free minutes，以及 Upgrade
+  else 该 IP 今日免费已满 60 分钟
+    Worker-->>SW: 429，不增加 used_seconds
+  else 还有剩余
+    Worker->>Groq: 转写
+    Groq-->>Worker: 文字和音频时长
+    Note over Worker: 秒数 = 时长向上取整，至少 1 秒
+    Worker->>D1: used_seconds 加上这段秒数
+    Note over Worker: 剩余秒数 = max(0, 1800 - used_seconds)
+    Worker-->>SW: 文字和剩余秒数
+    SW-->>Widget: 写入输入框
+    Panel-->>User: 打开侧边栏时显示剩余分钟
+  end
+
+  User->>Widget: 额度用完后再点麦克风
+  Widget->>SW: 请求开始录音
+  SW->>Panel: 不录音，打开侧边栏
+  Note over Panel: You've used your 30 free minutes，以及 Upgrade
+  User->>Panel: 点 Upgrade
+  Panel->>Page: 打开 pricing.html，地址带安装编号
+  User->>Page: 点一个方案
+  Page->>Worker: POST /v1/checkout
+  Worker->>Paddle: POST /transactions
+  Paddle-->>Page: 结账页
+  alt 付款被拒绝或关掉结账页
+    Note over Worker: 没有 transaction.completed，不改 Pro
+    Panel-->>User: 仍是免费额度或付费墙
+  else 付款成功
+    Paddle->>Worker: POST transaction.completed
+    Note over Worker: 签名通过后改为 Pro
+    Note over Panel: 成功画面不改侧边栏
+    Panel->>Worker: 再次打开或轮询时 GET /v1/status
+    Worker-->>Panel: 已是 Pro
+    Panel-->>User: 显示 SayEase Pro
+  end
+
+  User->>Widget: Pro 之后再录音
+  Widget->>Offscreen: 音频
+  Offscreen->>SW: 音频
+  SW->>Worker: POST /v1/transcribe
+  Worker->>Groq: 转写
+  Groq-->>Worker: 文字和音频时长
+  Note over Worker,D1: 不增加 used_seconds
+  Worker-->>SW: 文字
+  SW-->>Widget: 写入输入框
+```
+
+开始录音时只要剩余秒数还大于 0，这一整段都会转写并计费，结束后剩余可以变成 0。侧边栏把剩余秒数换算成分钟。定价页只显示已用时长，不参与放行。点 Upgrade 之后，侧边栏每 5 秒查询一次状态，持续 15 分钟。
+
 **价格（和 Voicy 相同）：** 月付 $8.49，年付 $82，终身 $260。
 
 **付费流程**
 
-要向用户收上面这三档钱，必须另接一家收款服务。2026-11-15 写过的那一家已经作废，这里不再记录它的注册和接口。新的一家还没选定，选定之前付费不能上线。选定之后要满足这四步：
+收款方定为 Paddle，由它向海外买家收款并处理销售税。Chrome 商店不代收这笔钱。扩展里没有登录，买家身份是安装编号。
 
-1. 用户点价格按钮，新标签页打开结账页。链接里带上安装编号。
-2. 付款成功后，收款方通知我们的服务端。服务端把这个安装编号标成付费，侧边栏几秒内显示 “SayEase Pro”，不用刷新。
-3. 用户能在重装或换电脑后恢复付费。用许可证码、登录，还是别的方式，等收款方定了再写。
-4. 订阅到期或退款后，服务端把付费状态收回，回到免费额度（已用完就显示付费墙）。
+```mermaid
+sequenceDiagram
+  actor User as 用户
+  participant Ext as 扩展
+  participant Store as chrome.storage.local
+  participant Panel as 侧边栏
+  participant Page as pricing.html
+  participant Worker as Cloudflare Worker
+  participant D1 as D1
+  participant Paddle as Paddle
+
+  Note over Ext: 第一次运行
+  Ext->>Ext: crypto.getRandomValues 生成 32 字节密钥
+  Ext->>Store: 保存安装编号和原始密钥
+  Ext->>Worker: 首次 GET /v1/status（编号、请求头里的密钥）
+  Worker->>Worker: 计算 SHA-256
+  Worker->>D1: 只保存哈希，并绑定这个安装编号
+
+  User->>Panel: 点 Upgrade 或 See plans
+  Panel->>Page: 打开扩展页，只带安装编号
+  Note over Page: 密钥从 chrome.storage.local 读取，不放进网址
+  User->>Page: 点一个方案
+  Page->>Worker: POST /v1/checkout（方案、编号、请求头里的密钥）
+  Worker->>Worker: 再算 SHA-256，与 D1 中的哈希比对
+  alt 密钥不对或尚未登记
+    Worker-->>Page: 拒绝
+  else 这个安装和方案已有未付款结账
+    D1-->>Worker: 原来的结账地址
+    Worker-->>Page: 原来的结账地址
+  else 计数已超限
+    Worker-->>Page: 拒绝
+  else 哈希通过，且没有可复用的结账
+    Worker->>Paddle: POST /transactions（价格编号、安装编号、API key）
+    Note over Worker,Paddle: Paddle 不接受调用方的幂等键。是否重复由 D1 决定
+    Paddle-->>Worker: 结账地址
+    Worker->>D1: 记下这笔未付款交易
+    Worker-->>Page: 结账地址 /checkout?_ptxn=
+  end
+  Page->>Worker: 打开结账页
+  Note over Worker: 这个网页加载 Paddle.js。client token 是公开的
+  Page->>Paddle: 卡号只到 Paddle
+  alt 付款成功
+    Paddle->>Worker: POST transaction.completed（签名、安装编号）
+    Note over Worker: 通知密钥核对通过，改为 Pro
+    Panel->>Worker: GET /v1/status
+    Worker-->>Panel: 已是 Pro
+    Panel-->>User: 显示 SayEase Pro
+  else 卡被拒或首次扣款失败
+    Paddle->>Worker: POST transaction.payment_failed
+    Note over Worker: 签名通过，仍不改为 Pro
+    Panel->>Worker: GET /v1/status
+    Worker-->>Panel: 仍未付费
+    Panel-->>User: 仍显示免费额度或付费墙
+  else 用户关掉结账页
+    Note over Paddle,Worker: 没有 completed，不改状态
+    Panel-->>User: 状态不变
+  else 签名对不上或没有签名
+    Paddle->>Worker: POST 通知
+    Worker-->>Paddle: 拒绝
+    Note over Worker: 不改付费状态
+  end
+
+  opt 之后退款或订阅取消
+    Paddle->>Worker: POST 退款或 subscription.canceled
+    Note over Worker: 签名通过后收回 Pro
+    Panel->>Worker: GET /v1/status
+    Worker-->>Panel: 已收回
+  end
+```
+
+1. 扩展第一次运行时用 `crypto.getRandomValues` 生成 32 字节密钥，和安装编号一起放进 `chrome.storage.local`。首次 `GET /v1/status` 把密钥放在请求头里交给 Worker。Worker 只把 SHA-256 写入 D1，并绑定这个安装编号。之后同一编号再换密钥就拒绝。卸载扩展或清除扩展数据后，编号和密钥一起消失，服务器上的哈希不能把它们还原出来。
+2. 侧边栏点 Upgrade 或 See plans，打开扩展自己的 `pricing.html`。地址里只有安装编号。页面上是月付 $8.49、年付 $82、终身 $260。密钥由定价页从 `chrome.storage.local` 读取。
+3. 点某个方案后，页面请求 `POST /v1/checkout`，请求头里带密钥，网址里不带。Worker 重新计算 SHA-256，和 D1 里的哈希用固定时间比较。对不上就拒绝。通过之后先看限流计数，再看这个安装和这个方案有没有还能打开的未付款结账。有就返回原来的地址。没有才用 API key 向 Paddle 创建交易，把安装编号写进订单，并把结账地址记到 D1。Paddle 不接受调用方提供的幂等键，所以重复与否由 D1 决定，不由 Paddle 决定。
+4. 页面打开该结账地址。地址是 Worker 上的 `/checkout?_ptxn=`。这个普通网页用公开的 client token 加载 Paddle.js，再打开 Paddle 结账。扩展包里不包含这段远程脚本。卡号只交给 Paddle。Worker 不接收卡号。
+5. 打开结账时 Paddle 会发 `transaction.created` 和多次 `transaction.updated`。这些通知不改 Pro。
+6. 只有 `transaction.completed` 且签名核对通过，才把这个安装编号标成 Pro。月付和年付写到期时间，终身不写到期时间。`transaction.paid` 只表示钱已扣到，订阅编号可能还没写上，不在这一步改 Pro。
+7. 卡被拒、首次扣款失败、用户关掉结账页，或通知签名对不上：安装编号保持未付费。侧边栏继续显示免费额度；额度用完则仍是付费墙。
+8. 侧边栏在打开定价页后每 5 秒查询一次 `GET /v1/status`，持续 15 分钟。成功则显示 SayEase Pro。
+9. 退款或 `subscription.canceled` 且签名通过后，Worker 收回 Pro。已用免费秒数不恢复。
+10. 已经是 Pro 的月付或年付，到期续费扣款失败并收到 `subscription.past_due` 时，Worker 收回 Pro，并向该安装保存的邮箱发送续费通知。首次结账的 `transaction.payment_failed` 不收回 Pro。这个行为还没写进代码；现在的代码忽略 `subscription.past_due`。
+11. 用户主动停止续费由 SayEase 代为调用 Paddle，不让用户自己去 Paddle 操作。预留 `POST /v1/subscription/cancel`：用该安装的订阅编号调用 Paddle，`effective_from` 为 `next_billing_period`。调用后在 `subscription.canceled` 到达前保持 Pro。`subscription.updated` 里若已安排到期取消，记下生效时间。扩展里先不放这个按钮。
+12. 付费安装必须有邮箱。地址在 `transaction.completed` 时从 Paddle 的客户资料写入 D1。没有邮箱就不把该安装标成 Pro。免费安装仍不收集邮箱。邮箱用于续费通知，以及之后和用户的联系。更换付款卡仍由 SayEase 打开 Paddle 托管页面，用户不单独注册 Paddle。
+
+创建结账有三条约定。安装密钥、限流和结账复用都还没写进代码；现在的 `POST /v1/checkout` 只检查安装编号是不是 UUID、方案是不是这三档之一。
+
+| 约定 | 规则 |
+|---|---|
+| 安装密钥 | 32 字节随机数加 SHA-256。原始密钥只在扩展本地。只走 HTTPS 请求头，不进网址、日志或截图。对不上或未登记就拒绝 |
+| 限流 | 按安装编号和 IP 在 D1 计数，超出就拒绝。Free 方案的 WAF 规则只按 IP、窗口 10 秒；Worker 限流绑定只有 10 秒或 60 秒，且按机房分开计。按小时的次数用 D1 自己记 |
+| 结账复用 | 同一安装、同一方案已有还能打开的未付款结账时，返回原地址，不再向 Paddle 创建。Paddle 不接受幂等键 |
+
+API key 只放在 Worker，用来创建交易。Sandbox 通知目的地已经指向 Worker 的 `/v1/webhooks/paddle`。通知密钥在 Worker 密钥里，不进仓库。结账页用公开的 client token。
+
+| 密钥 | 放在哪里 | 用途 |
+|---|---|---|
+| 安装密钥，32 字节随机数 | 原始值只在 `chrome.storage.local`。D1 只存 SHA-256 | 证明 `POST /v1/checkout` 来自这个安装。还没实现 |
+| API key | 只放 Worker 密钥 | 创建带安装编号的 Paddle 交易，换回结账地址 |
+| Client token，以 `test_` 开头 | Worker 的结账网页 | 公开。结账页用它加载 Paddle.js，不是付款通知 |
+| 通知密钥，以 `pdl_ntfset_` 开头 | 只放 Worker 密钥 | 核对 Paddle 发来的付款通知 |
+
+Sandbox 商品 `pro_01m86a90708x6sj1rr253v1rbq`。价格：月付 `pri_01m86a90a6my66bcz5j2t0yjj8`，年付 `pri_01m86a90ddea7rtzg4k0916wpm`，终身 `pri_01m86a90gg7w4qykfaynh7gb28`。这些是测试环境的编号。Live 要另建，并先通过 Paddle 的身份和网站审核。
 
 **服务端：** 一个 Cloudflare Worker，代码在 `expo-go/voicy/server`。
 
 | 接口 | 作用 |
 |---|---|
-| `GET /v1/status` | 按安装编号返回免费额度、已用时长、是否付费、三档价格和结账链接 |
+| `GET /v1/status` | 按安装编号返回免费额度、已用时长、是否付费 |
+| `POST /v1/checkout` | 核对安装密钥哈希，检查限流，能复用就返回原结账地址，否则用 API key 向 Paddle 创建交易。密钥、限流和复用还没实现 |
 | `POST /v1/transcribe` | 收音频，检查额度，用我们的 Groq key 转写，记用量，返回文字和最新额度 |
-| `POST /v1/license` | 代码里有这个接口。收款方未定，不作为上线方案 |
-| 付款通知 | 收款方选定后再定地址和校验方式。现有代码里的旧路径不上线 |
+| `POST /v1/license` | 代码里有这个接口，仍是旧收款方。重装后如何恢复 Pro 还没定 |
+| `POST /v1/subscription/cancel` | 预留。代用户安排到期取消，扩展里不提供入口。还没实现 |
+| 付款通知 | 约定由 Paddle 通知 Worker，用通知密钥核对。`subscription.past_due` 收回已有 Pro 并通知邮箱，还没实现。现有代码里的旧路径不上线 |
 
-- 数据放 Cloudflare D1：安装编号、已用秒数、付费状态和到期时间、许可证码。按 IP 计数时只存 IP 的哈希，不存原始 IP。
+- 数据放 Cloudflare D1：安装编号、安装密钥的 SHA-256、已用秒数、付费状态和到期时间、付费用户邮箱、许可证码、未付款结账。按 IP 计数时只存 IP 的哈希，不存原始 IP，也不存安装密钥原文。邮箱字段还没建。
 - 音频只转发，不落盘，不记日志。转写文字不经过数据库，只返回给扩展。
 - Groq key 和以后收款方的签名密钥都放在 Worker 的密钥配置里，不进代码仓库，不进安装包。
 
@@ -438,7 +625,7 @@ V0 弹窗不变。这一节是 V1 的交互，E0 通过之后才写代码（第 
 - 选项页只剩“允许麦克风”。安装后自动打开一次。
 - 扩展不再直接访问 `api.groq.com`，改成只访问我们服务端的域名。
 
-**还没定、上线前要补的：** 服务端的正式域名，反馈邮箱和自我介绍文字，隐私政策的 Gist 链接，收款服务。商店文案和隐私政策里不再写具体收款方，选定之前不能提交。
+**还没定、上线前要补的：** 服务端的正式域名，反馈邮箱和自我介绍文字，隐私政策的 Gist 链接。收款方定为 Paddle Sandbox。付款通知还没接上之前，不能把带付费墙的包提交商店。
 
 ## 6. MVP 可行性评估
 
@@ -556,7 +743,7 @@ V0 弹窗不变。这一节是 V1 的交互，E0 通过之后才写代码（第 
 
 ## 11. 发布上线（Chrome 应用商店）
 
-**当前状态（2026-11-18）：** 1.0.0（用户自己填 key）没有上传。1.1.0 的扩展和转发服务端在本地测过，还没有部署，也没有上传。付费还不能上线：原来写的收款服务已作废，新的一家还没选定。选定之前不打包、不提交带付费墙的版本。
+**当前状态：** 操作步骤以 `release.md` 为准。扩展 1.1.2 可以打包。转发服务端已部署到 `https://sayease-api.sayease-jxs.workers.dev`。商店条目还没建，收款方也还没选定。选定之前不要把带付费墙的包提交审核。
 
 | 项 | 决定 |
 |---|---|

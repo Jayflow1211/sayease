@@ -13,13 +13,12 @@ const config: Config = {
   webhookSecret: "hook-secret",
   ipSalt: "salt",
   limits: { freeSeconds: 1800, freeIpDailySeconds: 3600, proDailySeconds: 10800 },
-  checkout: {
-    monthly: "https://shop.example/buy/monthly",
-    yearly: "https://shop.example/buy/yearly",
-    lifetime: "https://shop.example/buy/lifetime",
-  },
   lifetimeVariantId: "333",
   storeId: "11",
+  paddleWebhookSecret: "paddle-secret",
+  paddlePrices: { monthly: "pri_monthly", yearly: "pri_yearly", lifetime: "pri_lifetime" },
+  paddleClientToken: "",
+  paddleEnvironment: "",
 }
 
 type Call = { url: string; init?: RequestInit }
@@ -50,7 +49,12 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
     const signature = createHmac("sha256", secret).update(body).digest("hex")
     return call("/v1/webhooks/lemonsqueezy", { method: "POST", body, headers: { "X-Signature": signature } })
   }
-  return { store, calls, call, audio, hook }
+  const paddle = (payload: object, secret = config.paddleWebhookSecret, timestamp = Math.floor(Date.now() / 1000)) => {
+    const body = JSON.stringify(payload)
+    const signature = createHmac("sha256", secret).update(`${timestamp}:${body}`).digest("hex")
+    return call("/v1/webhooks/paddle", { method: "POST", body, headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}` } })
+  }
+  return { store, calls, call, audio, hook, paddle }
 }
 
 test("status creates a free install with 30 minutes and checkout links carrying the install id", async () => {
@@ -62,8 +66,39 @@ test("status creates a free install with 30 minutes and checkout links carrying 
   assert.equal(body.remainingSeconds, 1800)
   assert.equal(body.plans.length, 3)
   assert.deepEqual(body.plans.map((plan: { price: string }) => plan.price), ["$8.49", "$82", "$260"])
-  assert.equal(new URL(body.plans[0].url).searchParams.get("checkout[custom][install_id]"), ID)
+  assert.deepEqual(body.plans.map((plan: { priceId: string }) => plan.priceId), ["pri_monthly", "pri_yearly", "pri_lifetime"])
+  assert.equal(body.purchase, null)
   assert.ok(store.installs.has(ID))
+})
+
+test("checkout creates a Paddle transaction for the install", async () => {
+  const store = new MemoryStore()
+  let sent = ""
+  const response = await handle(new Request("https://api.example/v1/checkout", {
+    method: "POST",
+    headers: { "X-Install-Id": ID, "Content-Type": "application/json" },
+    body: JSON.stringify({ plan: "yearly" }),
+  }), {
+    store,
+    config: {
+      ...config,
+      paddle: {
+        environment: "sandbox",
+        apiKey: "pdl_test",
+        prices: { monthly: "pri_monthly", yearly: "pri_yearly", lifetime: "pri_lifetime" },
+      },
+    },
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      sent = String(init?.body)
+      assert.equal(String(input), "https://sandbox-api.paddle.com/transactions")
+      return Response.json({ data: { checkout: { url: "https://sandbox-checkout.paddle.com/pay?_ptxn=txn_test" } } })
+    }) as typeof fetch,
+    now: () => NOW,
+  })
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).url, "https://sandbox-checkout.paddle.com/pay?_ptxn=txn_test")
+  assert.match(sent, /pri_yearly/)
+  assert.match(sent, new RegExp(ID))
 })
 
 test("a malformed install id is rejected", async () => {
@@ -183,6 +218,109 @@ test("a license key restores pro on a new install", async () => {
   assert.equal(body.plan, "pro")
   assert.equal(body.lifetime, true)
   assert.match(String(calls[0].init!.body), new RegExp(`instance_name=${OTHER}`))
+})
+
+test("Paddle notifications with a bad signature are refused", async () => {
+  const { paddle, store } = setup()
+  const response = await paddle({ event_type: "transaction.completed", data: { id: "txn_1", custom_data: { install_id: ID } } }, "wrong")
+  assert.equal(response.status, 401)
+  assert.equal(store.installs.size, 0)
+})
+
+test("opening checkout and a failed payment do not grant Pro", async () => {
+  const { paddle, call } = setup()
+  for (const event_type of ["transaction.created", "transaction.updated", "transaction.paid", "transaction.payment_failed"]) {
+    const response = await paddle(completed("pri_lifetime", event_type))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).ignored, event_type)
+  }
+  assert.equal((await (await call("/v1/status", { id: ID })).json()).plan, "free")
+})
+
+test("a completed lifetime transaction grants Pro and a renewal failure keeps it", async () => {
+  const { paddle, call } = setup()
+  const response = await paddle(completed("pri_lifetime"))
+  assert.equal(response.status, 200)
+  let body = await (await call("/v1/status", { id: ID })).json()
+  assert.equal(body.plan, "pro")
+  assert.equal(body.lifetime, true)
+  assert.equal(body.purchase.plan, "lifetime")
+  assert.equal(body.purchase.transactionId, "txn_1")
+  assert.equal(body.purchase.subscriptionId, null)
+
+  const kept = await paddle({ event_type: "subscription.past_due", data: { id: "sub_1", custom_data: { install_id: ID } } })
+  assert.equal((await kept.json()).ignored, "subscription.past_due")
+  body = await (await call("/v1/status", { id: ID })).json()
+  assert.equal(body.plan, "pro")
+})
+
+test("a completed yearly transaction lasts until the billed period", async () => {
+  const { paddle, call } = setup()
+  await paddle(completed("pri_yearly", "transaction.completed", "2027-11-15T12:00:00Z"))
+  const body = await (await call("/v1/status", { id: ID })).json()
+  assert.equal(body.plan, "pro")
+  assert.equal(body.lifetime, false)
+  assert.equal(body.proUntil, "2027-11-15T12:00:00.000Z")
+  assert.deepEqual(body.purchase, {
+    plan: "yearly",
+    priceId: "pri_yearly",
+    subscriptionId: "sub_1",
+    transactionId: "txn_1",
+    customerId: "ctm_1",
+  })
+})
+
+test("a yearly transaction without a period is not granted", async () => {
+  const { paddle, call } = setup()
+  const response = await paddle(completed("pri_yearly", "transaction.completed", null))
+  assert.equal((await response.json()).ignored, "missing_period")
+  assert.equal((await (await call("/v1/status", { id: ID })).json()).plan, "free")
+})
+
+test("subscription cancellation and an approved refund revoke Pro", async () => {
+  const { paddle, call, store } = setup()
+  await paddle(completed("pri_yearly", "transaction.completed", "2027-11-15T12:00:00Z"))
+  await paddle({ event_type: "subscription.canceled", data: { id: "sub_1", custom_data: { install_id: ID } } })
+  assert.equal((await (await call("/v1/status", { id: ID })).json()).plan, "free")
+
+  await paddle(completed("pri_lifetime"))
+  const pending = await paddle({ event_type: "adjustment.updated", data: { action: "refund", status: "pending_approval", transaction_id: "txn_1" } })
+  assert.equal((await pending.json()).ignored, "adjustment_not_final")
+  assert.equal(store.installs.get(ID)!.plan, "pro")
+  await paddle({ event_type: "adjustment.updated", data: { action: "refund", status: "approved", transaction_id: "txn_1" } })
+  assert.equal((await (await call("/v1/status", { id: ID })).json()).plan, "free")
+})
+
+function completed(priceId: string, eventType = "transaction.completed", endsAt: string | null = "2027-11-15T12:00:00Z") {
+  return {
+    event_type: eventType,
+    data: {
+      id: "txn_1",
+      customer_id: "ctm_1",
+      subscription_id: priceId === "pri_lifetime" ? null : "sub_1",
+      custom_data: { install_id: ID },
+      billing_period: endsAt ? { ends_at: endsAt } : null,
+      items: [{ price: { id: priceId } }],
+    },
+  }
+}
+
+test("checkout page stays closed until a public client token is configured", async () => {
+  const { call } = setup()
+  const missing = await call("/checkout")
+  assert.equal(missing.status, 503)
+
+  const ready = await handle(new Request("https://api.example/checkout"), {
+    store: new MemoryStore(),
+    config: { ...config, paddleClientToken: "test_public", paddleEnvironment: "sandbox" },
+    fetch: fetch,
+    now: () => NOW,
+  })
+  assert.equal(ready.status, 200)
+  const html = await ready.text()
+  assert.match(html, /cdn\.paddle\.com\/paddle\/v2\/paddle\.js/)
+  assert.match(html, /test_public/)
+  assert.match(html, /Paddle\.Environment\.set\('sandbox'\)/)
 })
 
 test("a license from another store is rejected", async () => {

@@ -69,18 +69,28 @@ try {
 
   const tabCount = () => sw().then((w) => w.evaluate(() => chrome.tabs.query({}).then((tabs) => tabs.length)))
   const tabsBefore = await tabCount()
-  const panelTarget = browser.waitForTarget((target) => target.url().includes("/sidepanel.html"), { timeout: 10_000 }).then((t) => t, () => null)
-  const spot = await micSpot(page, "#search")
-  await page.mouse.move(spot.x - 60, spot.y)
-  await page.mouse.move(spot.x, spot.y, { steps: 4 })
-  await sleep(450)
-  await page.mouse.move(spot.x, spot.y - 43, { steps: 3 })
-  await sleep(150)
-  await page.mouse.click(spot.x, spot.y - 43)
-  const target = await panelTarget
+  const spot = await controlCenter(page, "dot")
+  if (spot) await page.mouse.move(spot.x, spot.y, { steps: 4 })
+  const panelTarget = browser.waitForTarget((target) => target.url().includes("/sidepanel.html"), { timeout: 15_000 }).then((t) => t, () => null)
+  const gear = await waitForGear(page)
+  if (gear) await page.mouse.click(gear.x, gear.y)
+  let target = await panelTarget
   await sleep(300)
   const tabsAfter = await tabCount()
-  check("the gear opens SayEase in the browser's side panel, not a new tab", Boolean(target) && tabsAfter === tabsBefore, `${tabsBefore} tabs before, ${tabsAfter} after ${swLogs.join(" / ")}`)
+  check("the gear opens SayEase in the browser's side panel, not a new tab", Boolean(target) && tabsAfter === tabsBefore, `${tabsBefore} tabs before, ${tabsAfter} after gear=${gear ? "ready" : "missing"} ${swLogs.join(" / ")}`)
+  if (!target) {
+    const opened = browser.waitForTarget((t) => t.url().includes("/sidepanel.html"), { timeout: 10_000 }).then((t) => t, () => null)
+    await sw().evaluate(async () => {
+      const windowId = (await chrome.windows.getCurrent()).id
+      try {
+        await chrome.sidePanel.open({ windowId })
+      } catch {
+        await chrome.tabs.create({ url: chrome.runtime.getURL("sidepanel.html") })
+      }
+    })
+    target = await opened
+  }
+  if (!target) throw new Error("side panel did not open")
   const panel = await target.asPage()
   await panel.setViewport({ width: 360, height: 800 })
   await waitFor(async () => !(await hidden(panel, "#plan-free")), 10_000)
@@ -93,7 +103,7 @@ try {
   const first = await dictate(page, "#search", 5_000)
   check("hover opens the widget", first.opened)
   check("tap starts recording (red)", first.recording)
-  check("tap again shows the light grey transcribing state", first.transcribing)
+  check("tap again shows the transcribing ring around the mic", first.transcribing)
   check("real speech is transcribed through the SayEase server and written into the field", /thursday/i.test(first.value), first.value)
   check("the field keeps focus and the caret is at the end", first.focusKept && first.caretAtEnd)
   check("the page receives an input event", (await page.evaluate(() => window.__inputs.join(","))).includes("search:insertText"))
@@ -113,8 +123,7 @@ try {
   await panel.click(".switch input")
   await page.bringToFront()
   await page.click("#notes")
-  await sleep(400)
-  check("switching it back on brings the dot back", (await widget(page)).dot)
+  check("switching it back on brings the dot back", await waitFor(async () => (await widget(page)).dot, 3_000))
 
   await panel.click("#record")
   await sleep(400)
@@ -133,8 +142,7 @@ try {
   check("the last recording may run past the free minutes and is still written", /thursday/i.test(last.value) && last.value !== beforeNotes)
   await waitFor(async () => !(await hidden(panel, "#plan-paywall")), 5_000)
   check("when the free minutes run out the side panel shows the paywall", !(await hidden(panel, "#plan-paywall")))
-  const prices = await panel.$$eval(".plan-option .price", (els) => els.map((el) => el.textContent))
-  check("the paywall offers $8.49/month, $82/year and $260 once", prices.join("|") === "$8.49/month|$82/year|$260 once", prices.join("|"))
+  check("the paywall offers Upgrade and no inline checkout buttons", !(await hidden(panel, "#upgrade")) && (await panel.$$(".plan-option")).length === 0)
   check("the paywall offers to enter a license key", !(await hidden(panel, "#license-area")))
   await panel.screenshot({ path: join(shots, "panel-paywall.png") })
 
@@ -143,16 +151,25 @@ try {
   const blocked = await dictate(page, "#notes", 1_000, false)
   check("with no minutes left the mic does not record or write", !blocked.recordingAfterStart && blocked.value === afterLast, `recording=${blocked.recordingAfterStart}`)
 
-  const checkout = browser.waitForTarget((t) => t.url().includes("lemonsqueezy.com"), { timeout: 10_000 }).then((t) => t, () => null)
-  await panel.click('.plan-option[data-plan="yearly"]')
-  const checkoutTarget = await checkout
-  const checkoutUrl = checkoutTarget ? new URL(checkoutTarget.url()) : null
-  check("a plan opens Lemon Squeezy checkout with this install id", checkoutUrl?.searchParams.get("checkout[custom][install_id]") === installId, checkoutTarget?.url())
-  if (checkoutTarget) await (await checkoutTarget.asPage()).close()
+  const pricingTarget = browser.waitForTarget((target) => target.url().includes("/pricing.html"), { timeout: 10_000 }).then((target) => target, () => null)
+  await panel.click("#upgrade")
+  const pricing = await pricingTarget
+  const pricingPage = pricing ? await pricing.asPage() : null
+  if (pricingPage) await pricingPage.waitForSelector(".price", { timeout: 5_000 })
+  const prices = pricingPage ? await pricingPage.$$eval(".price", (els) => els.map((el) => el.textContent?.trim())) : []
+  check("Upgrade opens the pricing page for this install", pricingPage !== null && new URL(pricingPage.url()).searchParams.get("install_id") === installId, pricing?.url())
+  check("the pricing page offers $8.49, $6.83 and $260", prices.join("|") === "$8.49|$6.83|$260.00", prices.join("|"))
+  if (pricingPage) await pricingPage.close()
 
-  const hook = await signedWebhook(api.url, {
-    meta: { event_name: "subscription_created", custom_data: { install_id: installId } },
-    data: { id: "sub-e2e", attributes: { status: "active", renews_at: new Date(Date.now() + 30 * 86_400_000).toISOString() } },
+  const hook = await signedPaddleWebhook(api.url, {
+    event_type: "transaction.completed",
+    data: {
+      id: "txn_e2e",
+      subscription_id: "sub_e2e",
+      custom_data: { install_id: installId },
+      billing_period: { ends_at: new Date(Date.now() + 30 * 86_400_000).toISOString() },
+      items: [{ price: { id: "pri_yearly" } }],
+    },
   })
   check("the payment webhook is accepted", hook === 200, String(hook))
   await waitFor(async () => !(await hidden(panel, "#plan-pro")), 15_000)
@@ -256,6 +273,47 @@ async function dictate(page, selector, speakMs, expectText = true) {
   return { opened, recording, recordingAfterStart, transcribing, after: state.open ? "open" : state.dot ? "dot" : "other", ...info }
 }
 
+async function waitForGear(page) {
+  const end = Date.now() + 8_000
+  while (Date.now() < end) {
+    const gear = await controlCenter(page, "gear")
+    if (gear?.ready) return gear
+    await sleep(200)
+  }
+  return null
+}
+
+function findNode(node, id) {
+  const attrs = node.attributes ?? []
+  const index = attrs.indexOf("id")
+  if (index !== -1 && attrs[index + 1] === id) return node
+  for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) {
+    const found = findNode(child, id)
+    if (found) return found
+  }
+  return null
+}
+
+async function controlCenter(page, id) {
+  const session = await page.createCDPSession()
+  const { root } = await session.send("DOM.getDocument", { depth: -1, pierce: true })
+  const node = findNode(root, id)
+  if (!node?.nodeId) {
+    await session.detach()
+    return null
+  }
+  const { model } = await session.send("DOM.getBoxModel", { nodeId: node.nodeId })
+  await session.detach()
+  const attrs = node.attributes ?? []
+  const classIndex = attrs.indexOf("class")
+  const quad = model.border
+  return {
+    x: (quad[0] + quad[2]) / 2,
+    y: (quad[1] + quad[5]) / 2,
+    ready: classIndex !== -1 && attrs[classIndex + 1].split(/\s+/).includes("ready"),
+  }
+}
+
 async function micSpot(page, selector) {
   return page.$eval(selector, (el) => {
     const rect = el.getBoundingClientRect()
@@ -287,10 +345,11 @@ async function widget(page) {
   }
 }
 
-async function signedWebhook(apiUrl, payload) {
+async function signedPaddleWebhook(apiUrl, payload) {
   const body = JSON.stringify(payload)
-  const signature = createHmac("sha256", "local-webhook-secret").update(body).digest("hex")
-  const response = await fetch(`${apiUrl}/v1/webhooks/lemonsqueezy`, { method: "POST", body, headers: { "X-Signature": signature, "Content-Type": "application/json" } })
+  const timestamp = Math.floor(Date.now() / 1000)
+  const signature = createHmac("sha256", "local-paddle-secret").update(`${timestamp}:${body}`).digest("hex")
+  const response = await fetch(`${apiUrl}/v1/webhooks/paddle`, { method: "POST", body, headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}`, "Content-Type": "application/json" } })
   return response.status
 }
 

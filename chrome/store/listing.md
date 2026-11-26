@@ -1,6 +1,10 @@
 # SayEase: Chrome Web Store submission text
 
-Copy each block into the matching field of the Chrome Web Store Developer Dashboard. Replace `CONTACT_EMAIL`, `PRIVACY_POLICY_URL` and `SERVER_HOST` first.
+Copy each block into the matching field of the Chrome Web Store Developer Dashboard.
+
+- Contact email: jxs1211@gmail.com
+- Privacy policy: https://gist.github.com/Jayflow1211/92a0f569f464f60836f8415a4b46e81b
+- Server host: sayease-api.sayease-jxs.workers.dev
 
 ## Package
 
@@ -63,7 +67,7 @@ SayEase types what you say into the text box you are using: tap the microphone n
 | `storage` | Saves a random install ID, the user's plan status, the sites where the user turned SayEase off, and the 30 most recent transcripts in local extension storage on the user's computer. |
 | `offscreen` | Records microphone audio in an extension-owned offscreen document after the user taps the microphone. This keeps the microphone away from the website, so websites never get audio access and the user grants the permission only once. |
 | `sidePanel` | Clicking the toolbar icon opens SayEase's settings in Chrome's side panel: free minutes left, the on/off switch for the current site, a record button and the upgrade options. |
-| Host permission `https://SERVER_HOST/*` | Sends the recording the user just made to the SayEase server, which transcribes it and counts the user's free minutes. This is the only server the extension talks to. |
+| Host permission `https://sayease-api.sayease-jxs.workers.dev/*` | Sends the recording the user just made to the SayEase server, which transcribes it and counts the user's free minutes. This is the only server the extension talks to. |
 | Content script on all sites (`<all_urls>`) | Users dictate into text boxes on any website, so the extension must be able to show its microphone next to whichever text box the user focuses and type the transcript into it. The script does not read, store or send page content; it only reacts to the focused text field and reports the site name to the side panel's on/off switch. |
 
 **Remote code**
@@ -82,7 +86,7 @@ Leave every other category unchecked. Card details are not collected by the exte
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose
 - I do not use or transfer user data to determine creditworthiness or for lending purposes
 
-**Privacy policy URL**: `PRIVACY_POLICY_URL` (the public Gist of `store/privacy-policy.md`)
+**Privacy policy URL**: https://gist.github.com/Jayflow1211/92a0f569f464f60836f8415a4b46e81b
 
 ## Distribution tab
 

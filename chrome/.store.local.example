@@ -1,0 +1,8 @@
+# Copy to chrome/.store.local. That file is gitignored.
+# Create these once in Google Cloud and the OAuth Playground.
+# The Chrome Web Store API cannot create the first store item.
+CHROME_WEBSTORE_CLIENT_ID=
+CHROME_WEBSTORE_CLIENT_SECRET=
+CHROME_WEBSTORE_REFRESH_TOKEN=
+CHROME_WEBSTORE_PUBLISHER_ID=
+CHROME_EXTENSION_ID=

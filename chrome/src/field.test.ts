@@ -1,17 +1,17 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, widgetSpots } from "./field.js"
+import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, outerFieldEdge, widgetSpots } from "./field.js"
 
 test("places the mic against the field and the dot on the mic center", () => {
   const spots = widgetSpots({ left: 102, firstLineCenter: 63 })
   assert.equal(spots.mic.size, 42)
-  assert.equal(spots.mic.x, 32)
+  assert.equal(spots.mic.x, 52)
   assert.equal(spots.mic.y, 42)
   assert.equal(spots.gear.size, 28)
-  assert.equal(spots.gear.x, 39)
-  assert.equal(spots.gear.y, 6)
+  assert.equal(spots.gear.x, 18)
+  assert.equal(spots.gear.y, 49)
   assert.equal(spots.close.size, 20)
-  assert.equal(spots.close.x, 24)
+  assert.equal(spots.close.x, 44)
   assert.equal(spots.close.y, 34)
   assert.equal(spots.dot.size, 14)
   assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
@@ -34,6 +34,41 @@ test("shifts the whole cluster onto the screen when the field is at the left edg
   assert.ok(spots.close.x >= 4)
   assert.ok(spots.gear.y >= 4)
   assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
+})
+
+test("puts the gear left of the mic when that side has room", () => {
+  const spots = widgetSpots({ left: 300, firstLineCenter: 200 })
+  assert.equal(spots.mic.x, 250)
+  assert.equal(spots.mic.x - (spots.gear.x + spots.gear.size), 6)
+  assert.equal(spots.gear.y + spots.gear.size / 2, spots.mic.y + spots.mic.size / 2)
+})
+
+test("keeps the dot on the first line when the field is near the top", () => {
+  const center = 30
+  const spots = widgetSpots({ left: 200, firstLineCenter: center })
+  assert.ok(Math.abs(spots.dot.y + spots.dot.size / 2 - center) <= 4)
+  assert.equal(spots.dot.y + spots.dot.size / 2, spots.mic.y + spots.mic.size / 2)
+  assert.equal(spots.mic.x - (spots.gear.x + spots.gear.size), 6)
+})
+
+test("uses the visible box around an input and stops at a large parent", () => {
+  const input = { left: 140, top: 40, right: 640, bottom: 76, width: 500, height: 36 }
+  const pill = { left: 96, top: 36, right: 660, bottom: 84, width: 564, height: 48 }
+  const page = { left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800 }
+  const wrapped = outerFieldEdge(input, pill, true)
+  assert.equal(wrapped.stop, false)
+  assert.equal(wrapped.box.left, 96)
+  const stopped = outerFieldEdge(wrapped.box, page, true)
+  assert.equal(stopped.stop, true)
+  assert.equal(stopped.box.left, 96)
+})
+
+test("does not use a toolbar that is only a little taller than the input", () => {
+  const input = { left: 420, top: 18, right: 860, bottom: 54, width: 440, height: 36 }
+  const bar = { left: 12, top: 8, right: 1100, bottom: 64, width: 1088, height: 56 }
+  const step = outerFieldEdge(input, bar, true)
+  assert.equal(step.stop, true)
+  assert.equal(step.box.left, 420)
 })
 
 test("aligns a single-line field to its box center and a textarea to its first line", () => {

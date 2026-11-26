@@ -6,7 +6,10 @@ CREATE TABLE IF NOT EXISTS installs (
   pro_until INTEGER,
   license_key TEXT,
   license_instance TEXT,
-  subscription_id TEXT
+  subscription_id TEXT,
+  paddle_price_id TEXT,
+  paddle_transaction_id TEXT,
+  paddle_customer_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS installs_subscription ON installs (subscription_id);

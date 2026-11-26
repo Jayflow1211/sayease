@@ -1,7 +1,8 @@
-import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, widgetSpots, type Spots } from "./field.js"
+import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, outerFieldEdge, widgetSpots, type EdgeBox, type Spots } from "./field.js"
 import type { SwRequest, SwResponse } from "./protocol.js"
 
 const COLLAPSE_MS = 3_000
+const GEAR_MS = 5_000
 const SHOW_MS = 100
 const MAX_RECORDING_MS = 60_000
 
@@ -33,6 +34,7 @@ function install(): void {
   let busy = false
   let stopWanted = false
   let collapseTimer = 0
+  let gearTimer = 0
   let showTimer = 0
   let capTimer = 0
   let disabled = false
@@ -73,9 +75,16 @@ function install(): void {
     item.addEventListener("pointerenter", () => {
       window.clearTimeout(collapseTimer)
       if (mode === "dot") setMode("open")
+      else if (mode === "open") armGear()
     })
     item.addEventListener("pointerleave", () => {
-      if (mode === "open") armCollapse()
+      if (mode !== "open") return
+      window.setTimeout(() => {
+        if (mode !== "open" || buttons.some((button) => button.matches(":hover"))) return
+        window.clearTimeout(gearTimer)
+        gearTimer = 0
+        armCollapse()
+      }, 0)
     })
   }
 
@@ -134,8 +143,15 @@ function install(): void {
   window.visualViewport?.addEventListener("scroll", place)
 
   function setMode(next: Mode): void {
+    const enteringOpen = next === "open" && mode !== "open"
     mode = next
-    if (next !== "open") window.clearTimeout(collapseTimer)
+    if (next !== "open") {
+      window.clearTimeout(collapseTimer)
+      clearGear()
+    } else if (enteringOpen) {
+      clearGear()
+      armGear()
+    }
     dot.classList.toggle("show", next === "dot")
     cluster.classList.toggle("show", next === "open" || next === "recording" || next === "transcribing")
     mic.classList.toggle("recording", next === "recording")
@@ -151,21 +167,25 @@ function install(): void {
       else if (mode !== "transcribing") setMode("hidden")
       return
     }
-    const rect = field.getBoundingClientRect()
+    const own = field.getBoundingClientRect()
+    const box = visibleFieldBox(field)
     const computed = getComputedStyle(field)
     const lineHeight = Number.parseFloat(computed.lineHeight)
     const fontSize = Number.parseFloat(computed.fontSize)
+    const singleLine = field instanceof HTMLInputElement
     const spots = widgetSpots({
-      left: rect.left,
-      firstLineCenter: firstLineCenter(
-        { top: rect.top, height: rect.height },
-        {
-          singleLine: field instanceof HTMLInputElement,
-          borderTop: Number.parseFloat(computed.borderTopWidth) || 0,
-          paddingTop: Number.parseFloat(computed.paddingTop) || 0,
-          lineHeight: Number.isFinite(lineHeight) ? lineHeight : (Number.isFinite(fontSize) ? fontSize * 1.2 : 20),
-        },
-      ),
+      left: box.left,
+      firstLineCenter: singleLine
+        ? box.top + box.height / 2
+        : firstLineCenter(
+          { top: own.top, height: own.height },
+          {
+            singleLine: false,
+            borderTop: Number.parseFloat(computed.borderTopWidth) || 0,
+            paddingTop: Number.parseFloat(computed.paddingTop) || 0,
+            lineHeight: Number.isFinite(lineHeight) ? lineHeight : (Number.isFinite(fontSize) ? fontSize * 1.2 : 20),
+          },
+        ),
     })
     move(dot, spots.dot)
     move(gear, spots.gear)
@@ -220,6 +240,20 @@ function install(): void {
       setMode("hidden")
     }
     if (!result.ok && needsOptionsPage(result.error)) void send({ target: "sw", action: "options" })
+  }
+
+  function armGear(): void {
+    if (mode !== "open" || gear.classList.contains("ready") || gearTimer) return
+    gearTimer = window.setTimeout(() => {
+      gearTimer = 0
+      if (mode === "open") gear.classList.add("ready")
+    }, GEAR_MS)
+  }
+
+  function clearGear(): void {
+    window.clearTimeout(gearTimer)
+    gearTimer = 0
+    gear.classList.remove("ready")
   }
 
   function armCollapse(): void {
@@ -329,6 +363,30 @@ function isField(value: EventTarget | null): value is Field {
   return false
 }
 
+function visibleFieldBox(field: HTMLElement): EdgeBox {
+  let box = edgeBox(field.getBoundingClientRect())
+  let node = field.parentElement
+  while (node && node !== document.body && node !== document.documentElement) {
+    const step = outerFieldEdge(box, edgeBox(node.getBoundingClientRect()), fieldChrome(getComputedStyle(node)))
+    box = step.box
+    if (step.stop) break
+    node = node.parentElement
+  }
+  return box
+}
+
+function edgeBox(rect: { left: number; top: number; right: number; bottom: number; width: number; height: number }): EdgeBox {
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
+}
+
+function fieldChrome(style: CSSStyleDeclaration): boolean {
+  const radius = Number.parseFloat(style.borderTopLeftRadius) || 0
+  const bordered = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+    .some((value) => (Number.parseFloat(value) || 0) > 0)
+  const painted = style.backgroundColor !== "transparent" && style.backgroundColor !== "rgba(0, 0, 0, 0)"
+  return radius >= 4 || bordered || painted || style.boxShadow !== "none"
+}
+
 function move(element: HTMLElement, spot: Spots[keyof Spots]): void {
   element.style.left = `${spot.x}px`
   element.style.top = `${spot.y}px`
@@ -355,7 +413,9 @@ function buildWidget(shadow: ShadowRoot): {
   const mic = control("mic", "Start recording")
   const red = document.createElement("span")
   red.className = "red"
-  mic.append(icon("0 0 24 24", "18", micParts()), red)
+  const spin = document.createElement("span")
+  spin.className = "spin"
+  mic.append(icon("0 0 24 24", "18", micParts()), red, spin)
   cluster.append(gear, mic, close)
   shadow.append(style, dot, cluster)
   return { dot, gear, close, mic, cluster }
@@ -424,17 +484,31 @@ const WIDGET_CSS = `
     opacity: 1;
     transform: scale(1);
   }
+  #cluster.show #gear {
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  #cluster.show #gear.ready {
+    pointer-events: auto;
+    opacity: 1;
+    transform: scale(1);
+  }
   #close {
     z-index: 1;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   }
   #dot {
     background: #3ee680;
-    box-shadow: 0 0 6px 3px rgba(62, 230, 128, 0.9), 0 0 14px 6px rgba(62, 230, 128, 0.45);
+    box-shadow: 0 0 0 0 rgba(62, 230, 128, 0.2);
     transition: opacity 0.1s linear;
     transform: none;
   }
-  #dot.show { pointer-events: auto; opacity: 1; }
+  #dot.show {
+    pointer-events: auto;
+    opacity: 1;
+    animation: dot-breathe 2.6s ease-in-out infinite;
+  }
   #mic > * { grid-area: 1 / 1; }
   #mic .glyph { transition: opacity 0.25s linear; }
   #mic .red {
@@ -446,16 +520,41 @@ const WIDGET_CSS = `
     transform: scale(0.4);
     transition: opacity 0.35s ease, transform 0.35s ease;
   }
+  #mic .spin {
+    width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    border: 2.5px solid rgba(62, 230, 128, 0.28);
+    border-top-color: #3ee680;
+    border-radius: 50%;
+    opacity: 0;
+  }
   #mic.recording .glyph { opacity: 0; }
   #mic.recording .red {
     opacity: 1;
     transform: scale(1);
     animation: breathe 1.1s ease-in-out infinite;
   }
-  #mic.transcribing { color: #d0d0d0; cursor: default; }
+  #mic.transcribing { cursor: default; }
+  #mic.transcribing .spin {
+    opacity: 1;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes dot-breathe {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(62, 230, 128, 0.2); }
+    50% { box-shadow: 0 0 3.5px 3.5px rgba(62, 230, 128, 0.95); }
+  }
   @keyframes breathe {
     0%, 100% { box-shadow: 0 0 5px 2px rgba(255, 45, 45, 0.75); }
     50% { box-shadow: 0 0 14px 7px rgba(255, 45, 45, 0.35); }
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #dot.show { animation: none; box-shadow: 0 0 3.5px 2px rgba(62, 230, 128, 0.8); }
+    #mic.recording .red { animation: none; }
+    #mic.transcribing .spin { animation: none; }
   }
 `
 

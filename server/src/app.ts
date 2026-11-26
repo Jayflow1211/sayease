@@ -1,5 +1,6 @@
 import { transcribe } from "./groq.js"
 import { activateLicense, validateLicense, verifySignature } from "./lemon.js"
+import { decidePaddleEvent, verifyPaddleSignature, type PaddlePrices } from "./paddle.js"
 import {
   LICENSE_RECHECK_MS,
   billedSeconds,
@@ -21,9 +22,17 @@ export type Config = {
   webhookSecret: string
   ipSalt: string
   limits: Limits
-  checkout: { monthly: string; yearly: string; lifetime: string }
   lifetimeVariantId: string
   storeId: string
+  paddle?: {
+    environment: "sandbox" | "production"
+    apiKey: string
+    prices: PaddlePrices
+  }
+  paddleWebhookSecret: string
+  paddlePrices: PaddlePrices | null
+  paddleClientToken: string
+  paddleEnvironment: "sandbox" | "production" | ""
 }
 
 export type Deps = { store: Store; config: Config; fetch: typeof fetch; now: () => number }
@@ -32,10 +41,13 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   const url = new URL(request.url)
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
   try {
+    if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/license") return await license(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/lemonsqueezy") return await webhook(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
+    if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(deps.config)
     return json({ error: "not_found" }, 404)
   } catch (error) {
     console.error("Unhandled", error instanceof Error ? error.message : String(error))
@@ -46,7 +58,32 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
 async function status(request: Request, deps: Deps): Promise<Response> {
   const install = await loadInstall(request, deps)
   if (!install) return json({ error: "bad_install_id" }, 400)
-  return json(await describe(await refreshLicense(install, deps), deps))
+  const described = await describe(await refreshLicense(install, deps), deps)
+  if (!deps.config.paddle) return json(described)
+  return json({ ...described, pricingUrl: "pricing.html" })
+}
+
+async function checkout(request: Request, deps: Deps): Promise<Response> {
+  const paddle = deps.config.paddle
+  if (!paddle) return json({ error: "checkout_unconfigured" }, 503)
+  const install = await loadInstall(request, deps)
+  if (!install) return json({ error: "bad_install_id" }, 400)
+  const body = (await request.json().catch(() => ({}))) as { plan?: unknown }
+  const plan = body.plan === "monthly" || body.plan === "yearly" || body.plan === "lifetime" ? body.plan : ""
+  if (!plan) return json({ error: "bad_plan" }, 400)
+  const response = await deps.fetch(`${paddle.environment === "sandbox" ? "https://sandbox-api.paddle.com" : "https://api.paddle.com"}/transactions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${paddle.apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [{ price_id: paddle.prices[plan], quantity: 1 }],
+      custom_data: { install_id: install.id },
+      collection_mode: "automatic",
+    }),
+  })
+  const payload = (await response.json().catch(() => ({}))) as { data?: { checkout?: { url?: unknown } } }
+  const url = payload.data?.checkout?.url
+  if (!response.ok || typeof url !== "string") return json({ error: "checkout_failed" }, 502)
+  return json({ url })
 }
 
 async function transcribeRoute(request: Request, deps: Deps): Promise<Response> {
@@ -112,6 +149,67 @@ type WebhookPayload = {
   }
 }
 
+function checkoutPage(config: Config): Response {
+  if (!config.paddleClientToken || !config.paddleEnvironment) {
+    return new Response("Checkout is not configured.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })
+  }
+  const sandbox = config.paddleEnvironment === "sandbox" ? "Paddle.Environment.set('sandbox');" : ""
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SayEase checkout</title></head>
+<body>
+<p>Opening secure checkout…</p>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>${sandbox}Paddle.Initialize({ token: ${JSON.stringify(config.paddleClientToken)} });</script>
+</body>
+</html>`
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+}
+
+async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
+  const raw = await request.text()
+  if (!(await verifyPaddleSignature(raw, request.headers.get("Paddle-Signature"), deps.config.paddleWebhookSecret))) {
+    return json({ error: "bad_signature" }, 401)
+  }
+  const payload = JSON.parse(raw) as unknown
+  const prices = deps.config.paddlePrices
+  if (!prices) return json({ ignored: "prices_unconfigured" })
+  const decision = decidePaddleEvent(payload, prices)
+  if (decision.action === "ignore") return json({ ignored: decision.reason })
+
+  if (decision.action === "grant") {
+    const install = await installById(decision.installId, deps)
+    if (!install) return json({ ignored: "no_install" })
+    await deps.store.setPro(install.id, decision.proUntil, {
+      subscriptionId: decision.lookupId,
+      paddlePriceId: decision.priceId,
+      paddleTransactionId: decision.transactionId ?? undefined,
+      paddleCustomerId: decision.customerId ?? undefined,
+    })
+    return json({ ok: true })
+  }
+
+  const install =
+    (decision.installId ? await installById(decision.installId, deps) : null) ??
+    (await findByLookup(decision.lookupIds, deps))
+  if (!install) return json({ ignored: "no_install" })
+  await deps.store.setPro(install.id, deps.now(), {})
+  return json({ ok: true })
+}
+
+async function installById(id: string, deps: Deps): Promise<Install | null> {
+  if (!INSTALL_ID.test(id)) return null
+  return (await deps.store.getInstall(id)) ?? (await deps.store.createInstall(id, deps.now()))
+}
+
+async function findByLookup(ids: string[], deps: Deps): Promise<Install | null> {
+  for (const id of ids) {
+    const install = await deps.store.findBySubscription(id)
+    if (install) return install
+  }
+  return null
+}
+
 async function webhook(request: Request, deps: Deps): Promise<Response> {
   const raw = await request.text()
   if (!(await verifySignature(raw, request.headers.get("X-Signature"), deps.config.webhookSecret))) {
@@ -167,14 +265,10 @@ async function refreshLicense(install: Install, deps: Deps): Promise<Install> {
 }
 
 async function describe(install: Install, deps: Deps) {
-  const { limits, checkout } = deps.config
+  const { limits, paddlePrices } = deps.config
   const now = deps.now()
   const pro = isPro(install, now)
-  const link = (base: string) => {
-    const url = new URL(base)
-    url.searchParams.set("checkout[custom][install_id]", install.id)
-    return url.toString()
-  }
+  const priceId = (id: "monthly" | "yearly" | "lifetime") => paddlePrices?.[id] ?? null
   return {
     plan: pro ? "pro" : "free",
     lifetime: pro && install.proUntil === null,
@@ -183,11 +277,30 @@ async function describe(install: Install, deps: Deps) {
     usedSeconds: Math.min(install.usedSeconds, limits.freeSeconds),
     remainingSeconds: remainingFreeSeconds(install, limits),
     plans: [
-      { id: "monthly", label: "Monthly", price: "$8.49", period: "/month", url: link(checkout.monthly) },
-      { id: "yearly", label: "Yearly", price: "$82", period: "/year", url: link(checkout.yearly) },
-      { id: "lifetime", label: "Lifetime", price: "$260", period: "once", url: link(checkout.lifetime) },
+      { id: "monthly", label: "Monthly", price: "$8.49", period: "/month", priceId: priceId("monthly") },
+      { id: "yearly", label: "Yearly", price: "$82", period: "/year", priceId: priceId("yearly") },
+      { id: "lifetime", label: "Lifetime", price: "$260", period: "once", priceId: priceId("lifetime") },
     ],
+    purchase: purchaseOf(install, paddlePrices),
   }
+}
+
+function purchaseOf(install: Install, prices: PaddlePrices | null) {
+  const stored = install.subscriptionId
+  const subscriptionId = stored?.startsWith("sub_") ? stored : null
+  const transactionId = install.paddleTransactionId ?? (stored?.startsWith("txn_") ? stored : null)
+  const priceId = install.paddlePriceId
+  const customerId = install.paddleCustomerId
+  if (!subscriptionId && !transactionId && !priceId && !customerId) return null
+  return { plan: namedPlan(priceId, prices), priceId, subscriptionId, transactionId, customerId }
+}
+
+function namedPlan(priceId: string | null, prices: PaddlePrices | null): "monthly" | "yearly" | "lifetime" | null {
+  if (!priceId || !prices) return null
+  if (priceId === prices.monthly) return "monthly"
+  if (priceId === prices.yearly) return "yearly"
+  if (priceId === prices.lifetime) return "lifetime"
+  return null
 }
 
 async function hash(value: string, salt: string): Promise<string> {

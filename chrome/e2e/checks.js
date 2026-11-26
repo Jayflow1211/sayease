@@ -72,8 +72,9 @@ export async function run() {
   check("2c close sits at the mic's top-left", close.cx < mic.cx && close.cy < mic.cy)
   const top = window.__shadow.elementFromPoint(close.cx, close.cy)
   check("2d close is drawn above the mic", top?.closest?.("button")?.id === "close", top?.id || top?.tagName)
-  check("2e gear is above the mic", gear.y + gear.h <= mic.y)
+  check("2e gear is left of the mic on the same line", gear.x + gear.w <= mic.x && Math.abs((gear.y + gear.h / 2) - (mic.y + mic.h / 2)) < 1)
   check("2f widget buttons are not in the Tab order", ["dot", "gear", "close", "mic"].every((id) => $(id).tabIndex === -1))
+  check("2g settings stays hidden until the pointer lingers", !$("gear").classList.contains("ready"))
 
   const prevented = tap($("mic"))
   await sleep(100)
@@ -191,9 +192,11 @@ export async function run() {
   enter($("dot"))
   await sleep(350)
   window.__log.length = 0
+  await sleep(5_000)
+  check("19 settings appears after the pointer lingers", $("gear").classList.contains("ready"))
   tap($("gear"))
   await sleep(50)
-  check("19 the gear opens the side panel", window.__log.join(",") === "panel", window.__log.join(","))
+  check("19a the gear opens the side panel", window.__log.join(",") === "panel", window.__log.join(","))
 
   await window.__storage.local.set({ disabledSites: [location.hostname.replace(/^www\./, "")] })
   await sleep(50)

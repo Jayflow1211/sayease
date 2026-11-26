@@ -33,4 +33,4 @@ SayEase is a Chrome extension that turns your speech into text in the text box y
 
 ## Contact
 
-Questions about this policy: CONTACT_EMAIL
+Questions about this policy: jxs1211@gmail.com

@@ -363,6 +363,19 @@ button {
   text-decoration: underline;
 }
 
+.upgrade {
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 12px;
+  min-height: 46px;
+  background: #1aa4a4;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .plans {
   display: grid;
   gap: 8px;
