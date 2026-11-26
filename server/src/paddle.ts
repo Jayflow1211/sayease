@@ -14,6 +14,7 @@ export type PaddleDecision =
       transactionId: string | null
       subscriptionId: string | null
       customerId: string | null
+      email: string | null
     }
   | { action: "revoke"; installId: string | null; lookupIds: string[] }
 
@@ -71,7 +72,8 @@ function decideCompleted(data: Record<string, unknown>, prices: PaddlePrices): P
   const lookupId = subscriptionId || transactionId
   if (!lookupId) return { action: "ignore", reason: "no_purchase" }
   const customerId = text(data.customer_id)
-  const grant = { action: "grant" as const, installId, lookupId, priceId, transactionId, subscriptionId, customerId }
+  const email = customerEmail(data.customer)
+  const grant = { action: "grant" as const, installId, lookupId, priceId, transactionId, subscriptionId, customerId, email }
   if (priceId === prices.lifetime) return { ...grant, proUntil: null }
   const ends = Date.parse(text(asRecord(data.billing_period)?.ends_at) ?? "")
   if (!Number.isFinite(ends)) return { action: "ignore", reason: "missing_period" }
@@ -89,6 +91,12 @@ function decideAdjustment(data: Record<string, unknown>): PaddleDecision {
   if (!approved) return { action: "ignore", reason: "adjustment_not_final" }
   const lookupIds = [text(data.subscription_id), text(data.transaction_id)].filter((id): id is string => Boolean(id))
   return { action: "revoke", installId: null, lookupIds }
+}
+
+function customerEmail(customer: unknown): string | null {
+  const email = text(asRecord(customer)?.email)?.trim().toLowerCase() ?? ""
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
+  return email
 }
 
 function readPriceId(items: unknown, prices: PaddlePrices): string | null {

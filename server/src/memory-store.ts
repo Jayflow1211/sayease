@@ -23,6 +23,7 @@ export class MemoryStore implements Store {
         paddlePriceId: null,
         paddleTransactionId: null,
         paddleCustomerId: null,
+        email: null,
       })
     }
     return { ...this.installs.get(id)! }
@@ -56,5 +57,6 @@ export class MemoryStore implements Store {
     install.paddlePriceId = fields.paddlePriceId ?? install.paddlePriceId
     install.paddleTransactionId = fields.paddleTransactionId ?? install.paddleTransactionId
     install.paddleCustomerId = fields.paddleCustomerId ?? install.paddleCustomerId
+    install.email = fields.email ?? install.email
   }
 }

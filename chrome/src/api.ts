@@ -11,6 +11,7 @@ export type Status = {
   remainingSeconds: number
   plans: Plan[]
   pricingUrl?: string
+  email?: string
 }
 
 export type Transcript = { text: string; seconds: number; status: Status }

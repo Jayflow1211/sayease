@@ -180,11 +180,13 @@ async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
   if (decision.action === "grant") {
     const install = await installById(decision.installId, deps)
     if (!install) return json({ ignored: "no_install" })
+    const email = decision.email ?? (await customerEmailFromPaddle(decision.customerId, deps))
     await deps.store.setPro(install.id, decision.proUntil, {
       subscriptionId: decision.lookupId,
       paddlePriceId: decision.priceId,
       paddleTransactionId: decision.transactionId ?? undefined,
       paddleCustomerId: decision.customerId ?? undefined,
+      email: email ?? undefined,
     })
     return json({ ok: true })
   }
@@ -195,6 +197,18 @@ async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
   if (!install) return json({ ignored: "no_install" })
   await deps.store.setPro(install.id, deps.now(), {})
   return json({ ok: true })
+}
+
+async function customerEmailFromPaddle(customerId: string | null, deps: Deps): Promise<string | null> {
+  const paddle = deps.config.paddle
+  if (!customerId || !paddle) return null
+  const base = paddle.environment === "sandbox" ? "https://sandbox-api.paddle.com" : "https://api.paddle.com"
+  const response = await deps.fetch(`${base}/customers/${customerId}`, { headers: { Authorization: `Bearer ${paddle.apiKey}` } })
+  if (!response.ok) return null
+  const payload = (await response.json().catch(() => ({}))) as { data?: { email?: unknown } }
+  const email = typeof payload.data?.email === "string" ? payload.data.email.trim().toLowerCase() : ""
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
+  return email
 }
 
 async function installById(id: string, deps: Deps): Promise<Install | null> {
@@ -282,6 +296,7 @@ async function describe(install: Install, deps: Deps) {
       { id: "lifetime", label: "Lifetime", price: "$260", period: "once", priceId: priceId("lifetime") },
     ],
     purchase: purchaseOf(install, paddlePrices),
+    ...(install.email ? { email: install.email } : {}),
   }
 }
 

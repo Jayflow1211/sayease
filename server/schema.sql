@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS installs (
   subscription_id TEXT,
   paddle_price_id TEXT,
   paddle_transaction_id TEXT,
-  paddle_customer_id TEXT
+  paddle_customer_id TEXT,
+  email TEXT
 );
 
 CREATE INDEX IF NOT EXISTS installs_subscription ON installs (subscription_id);

@@ -14,6 +14,8 @@ function element<T extends HTMLElement>(id: string): T {
 const menuButton = element<HTMLButtonElement>("menu-button")
 const menu = element<HTMLDivElement>("menu")
 const avatar = element<HTMLButtonElement>("avatar")
+const avatarLetter = element<HTMLSpanElement>("avatar-letter")
+const avatarEmail = element<HTMLSpanElement>("avatar-email")
 const siteName = element<HTMLSpanElement>("site-name")
 const siteToggle = element<HTMLInputElement>("site-toggle")
 const record = element<HTMLButtonElement>("record")
@@ -189,6 +191,7 @@ function render(): void {
 
   upgrade.hidden = pro
   licenseArea.hidden = pro || !(exhausted || plansOpen)
+  renderAvatar(status.email)
 }
 
 async function openPricing(): Promise<void> {
@@ -198,6 +201,23 @@ async function openPricing(): Promise<void> {
   if (installId) url.searchParams.set("install_id", installId)
   await chrome.tabs.create({ url: url.toString() })
   startPolling()
+}
+
+function renderAvatar(email: string | undefined): void {
+  const known = typeof email === "string" && email.includes("@")
+  avatarLetter.hidden = !known
+  avatarEmail.hidden = !known
+  avatar.querySelector("svg")?.toggleAttribute("hidden", known)
+  if (!known) {
+    avatar.setAttribute("aria-label", "Your plan")
+    avatar.removeAttribute("title")
+    return
+  }
+  const first = Array.from(email)[0] ?? ""
+  avatarLetter.textContent = /^[a-z]$/i.test(first) ? first.toUpperCase() : first
+  avatarEmail.textContent = email
+  avatar.setAttribute("aria-label", email)
+  avatar.title = email
 }
 
 function renderError(text: string): void {

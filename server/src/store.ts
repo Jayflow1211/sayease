@@ -7,6 +7,7 @@ export type ProFields = {
   paddlePriceId?: string
   paddleTransactionId?: string
   paddleCustomerId?: string
+  email?: string
 }
 
 export interface Store {
@@ -41,6 +42,7 @@ type Row = {
   paddle_price_id: string | null
   paddle_transaction_id: string | null
   paddle_customer_id: string | null
+  email: string | null
 }
 
 export class D1Store implements Store {
@@ -85,7 +87,8 @@ export class D1Store implements Store {
           subscription_id = COALESCE(?, subscription_id),
           paddle_price_id = COALESCE(?, paddle_price_id),
           paddle_transaction_id = COALESCE(?, paddle_transaction_id),
-          paddle_customer_id = COALESCE(?, paddle_customer_id)
+          paddle_customer_id = COALESCE(?, paddle_customer_id),
+          email = COALESCE(?, email)
         WHERE id = ?`,
       )
       .bind(
@@ -96,6 +99,7 @@ export class D1Store implements Store {
         fields.paddlePriceId ?? null,
         fields.paddleTransactionId ?? null,
         fields.paddleCustomerId ?? null,
+        fields.email ?? null,
         id,
       )
       .run()
@@ -114,5 +118,6 @@ function toInstall(row: Row): Install {
     paddlePriceId: row.paddle_price_id ?? null,
     paddleTransactionId: row.paddle_transaction_id ?? null,
     paddleCustomerId: row.paddle_customer_id ?? null,
+    email: row.email ?? null,
   }
 }

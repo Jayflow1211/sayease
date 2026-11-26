@@ -254,13 +254,14 @@ test("a completed lifetime transaction grants Pro and a renewal failure keeps it
   assert.equal(body.plan, "pro")
 })
 
-test("a completed yearly transaction lasts until the billed period", async () => {
-  const { paddle, call } = setup()
+test("a completed yearly transaction stores the checkout email and lasts until the billed period", async () => {
+  const { paddle, call, store } = setup()
   await paddle(completed("pri_yearly", "transaction.completed", "2027-11-15T12:00:00Z"))
   const body = await (await call("/v1/status", { id: ID })).json()
   assert.equal(body.plan, "pro")
   assert.equal(body.lifetime, false)
   assert.equal(body.proUntil, "2027-11-15T12:00:00.000Z")
+  assert.equal(body.email, "buyer@example.com")
   assert.deepEqual(body.purchase, {
     plan: "yearly",
     priceId: "pri_yearly",
@@ -268,6 +269,7 @@ test("a completed yearly transaction lasts until the billed period", async () =>
     transactionId: "txn_1",
     customerId: "ctm_1",
   })
+  assert.equal(store.installs.get(ID)!.email, "buyer@example.com")
 })
 
 test("a yearly transaction without a period is not granted", async () => {
@@ -297,6 +299,7 @@ function completed(priceId: string, eventType = "transaction.completed", endsAt:
     data: {
       id: "txn_1",
       customer_id: "ctm_1",
+      customer: { email: "buyer@example.com" },
       subscription_id: priceId === "pri_lifetime" ? null : "sub_1",
       custom_data: { install_id: ID },
       billing_period: endsAt ? { ends_at: endsAt } : null,
@@ -304,6 +307,41 @@ function completed(priceId: string, eventType = "transaction.completed", endsAt:
     },
   }
 }
+
+test("a completed transaction loads the customer when the notification has no email", async () => {
+  const store = new MemoryStore()
+  const payload = {
+    event_type: "transaction.completed",
+    data: {
+      id: "txn_1",
+      customer_id: "ctm_1",
+      subscription_id: "sub_1",
+      custom_data: { install_id: ID },
+      billing_period: { ends_at: "2027-11-15T12:00:00Z" },
+      items: [{ price: { id: "pri_monthly" } }],
+    },
+  }
+  const body = JSON.stringify(payload)
+  const timestamp = Math.floor(Date.now() / 1000)
+  const signature = createHmac("sha256", config.paddleWebhookSecret).update(`${timestamp}:${body}`).digest("hex")
+  await handle(new Request("https://api.example/v1/webhooks/paddle", {
+    method: "POST",
+    headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}` },
+    body,
+  }), {
+    store,
+    config: {
+      ...config,
+      paddle: { environment: "sandbox", apiKey: "pdl_test", prices: config.paddlePrices! },
+    },
+    fetch: (async (input: string | URL | Request) => {
+      assert.equal(String(input), "https://sandbox-api.paddle.com/customers/ctm_1")
+      return Response.json({ data: { id: "ctm_1", email: "Buyer@Example.com" } })
+    }) as typeof fetch,
+    now: () => NOW,
+  })
+  assert.equal(store.installs.get(ID)!.email, "buyer@example.com")
+})
 
 test("checkout page stays closed until a public client token is configured", async () => {
   const { call } = setup()

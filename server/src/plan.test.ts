@@ -15,6 +15,7 @@ const free: Install = {
   paddlePriceId: null,
   paddleTransactionId: null,
   paddleCustomerId: null,
+  email: null,
 }
 
 test("free install with minutes left may record", () => {

@@ -583,7 +583,7 @@ sequenceDiagram
 9. 退款或 `subscription.canceled` 且签名通过后，Worker 收回 Pro。已用免费秒数不恢复。
 10. 已经是 Pro 的月付或年付，到期续费扣款失败并收到 `subscription.past_due` 时，Worker 收回 Pro，并向该安装保存的邮箱发送续费通知。首次结账的 `transaction.payment_failed` 不收回 Pro。这个行为还没写进代码；现在的代码忽略 `subscription.past_due`。
 11. 用户主动停止续费由 SayEase 代为调用 Paddle，不让用户自己去 Paddle 操作。预留 `POST /v1/subscription/cancel`：用该安装的订阅编号调用 Paddle，`effective_from` 为 `next_billing_period`。调用后在 `subscription.canceled` 到达前保持 Pro。`subscription.updated` 里若已安排到期取消，记下生效时间。扩展里先不放这个按钮。
-12. 付费安装必须有邮箱。地址在 `transaction.completed` 时从 Paddle 的客户资料写入 D1。没有邮箱就不把该安装标成 Pro。免费安装仍不收集邮箱。邮箱用于续费通知，以及之后和用户的联系。更换付款卡仍由 SayEase 打开 Paddle 托管页面，用户不单独注册 Paddle。
+12. SayEase 不在安装、录音或定价页向用户要邮箱。Paddle 结账页会收集。`transaction.completed` 带回客户对象时写入其中的邮箱；通知里只有客户编号时，Worker 再用 API key 读取该客户并写入。免费安装不收集邮箱。这个地址用于续费通知，以及之后和用户的联系。更换付款卡仍由 SayEase 打开 Paddle 托管页面。线上数据库还要先加上 `email` 列，Worker 部署后才会写入。
 
 创建结账有三条约定。安装密钥、限流和结账复用都还没写进代码；现在的 `POST /v1/checkout` 只检查安装编号是不是 UUID、方案是不是这三档之一。
 

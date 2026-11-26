@@ -121,6 +121,7 @@ button {
 }
 
 .avatar {
+  position: relative;
   display: grid;
   place-items: center;
   width: 36px;
@@ -130,6 +131,32 @@ button {
   border-radius: 50%;
   background: var(--violet);
   color: #fff;
+}
+
+.avatar .letter {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.avatar .tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  z-index: 2;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #3c3c3c;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.avatar:not(:hover):not(:focus-visible) .tip {
+  display: none;
 }
 
 .title {

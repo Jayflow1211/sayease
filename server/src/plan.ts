@@ -13,6 +13,7 @@ export type Install = {
   paddlePriceId: string | null
   paddleTransactionId: string | null
   paddleCustomerId: string | null
+  email: string | null
 }
 
 export type Limits = {
