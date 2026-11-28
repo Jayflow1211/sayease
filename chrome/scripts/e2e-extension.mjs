@@ -320,7 +320,7 @@ async function micSpot(page, selector) {
     const style = getComputedStyle(el)
     const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
     const center = el instanceof HTMLInputElement ? rect.top + rect.height / 2 : rect.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + line / 2
-    return { x: Math.max(4, rect.left - 28 - 42) + 21, y: center }
+    return { x: Math.max(4, rect.left - 8 - 42) + 21, y: center }
   })
 }
 

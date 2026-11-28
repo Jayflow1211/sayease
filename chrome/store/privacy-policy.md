@@ -1,4 +1,4 @@
-﻿# SayEase Privacy Policy
+# SayEase Privacy Policy
 
 Last updated: November 28, 2026
 
