@@ -1,5 +1,7 @@
 # 全量测试
 
+项目根目录：`D:\workspace\indie\sayease`。发布包：`chrome/release/sayease-<version>.zip`。
+
 Paddle Sandbox，没有真实扣款。最近一次人工测试：2026-11-26。商店安装这轮跳过。
 
 主路径已经走通。结账邮箱会在 `transaction.completed` 后写入安装记录，侧边栏头像改为邮箱首字。

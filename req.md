@@ -1,4 +1,4 @@
-# Voicy 听写：竞品拆解与首版方案
+# SayEase 听写：竞品拆解与首版方案
 
 日期：2026-10-26，2026-10-27 复核，2026-10-29 改首版形态，2026-11-14 Web 插件版核心流程以录屏 web-demo 为准（第 5.7 节），2026-11-15 产品名定为 SayEase，以“不公开”方式上架 Chrome 应用商店（第 11 节）
 
@@ -321,7 +321,7 @@ Groq 公布的词错误率是他们自己的测试集，不是我们的 30 段�
 
 ### 5.7 Web 插件版核心流程（V1，以录屏为准）
 
-**核心流程以录屏 `expo-go/voicy/web-demo` 为准**（GIF，约 32 秒，深色模式的 Google 搜索框，两次听写）。本文其他地方的描述和录屏不一致时，按录屏改。录屏里没有出现的行为标 **〔待定〕**，写代码前再定。
+**核心流程以录屏 `sayease/web-demo` 为准**（GIF，约 32 秒，深色模式的 Google 搜索框，两次听写）。本文其他地方的描述和录屏不一致时，按录屏改。录屏里没有出现的行为标 **〔待定〕**，写代码前再定。
 
 V0 弹窗不变。这一节是 V1 的交互，E0 通过之后才写代码（第 7 节）。
 
@@ -604,7 +604,7 @@ API key 只放在 Worker，用来创建交易。Sandbox 通知目的地已经指
 
 Sandbox 商品 `pro_01m86a90708x6sj1rr253v1rbq`。价格：月付 `pri_01m86a90a6my66bcz5j2t0yjj8`，年付 `pri_01m86a90ddea7rtzg4k0916wpm`，终身 `pri_01m86a90gg7w4qykfaynh7gb28`。这些是测试环境的编号。Live 要另建，并先通过 Paddle 的身份和网站审核。
 
-**服务端：** 一个 Cloudflare Worker，代码在 `expo-go/voicy/server`。
+**服务端：** 一个 Cloudflare Worker，代码在 `sayease/server`。
 
 | 接口 | 作用 |
 |---|---|
@@ -646,7 +646,7 @@ Sandbox 商品 `pro_01m86a90708x6sj1rr253v1rbq`。价格：月付 `pri_01m86a90a
 
 | 阶段 | 形态 | 进入条件 | 新增 | 仍然不做 |
 |---|---|---|---|---|
-| V0 | Chrome 弹窗 | 现在。代码在 `expo-go/voicy/chrome`，加载 `dist` | 点一下录音、Groq、大字、本地保存、和 Win+H 或 Mac 听写对比。1.1.0 起弹窗由侧边栏取代，弹窗里的 Win+H 对比工具一起删除，E0 对比改用侧边栏的 Start Recording 加手动记录 | 插入网页、服务端、手机 |
+| V0 | Chrome 弹窗 | 现在。代码在 `sayease/chrome`，加载 `dist` | 点一下录音、Groq、大字、本地保存、和 Win+H 或 Mac 听写对比。1.1.0 起弹窗由侧边栏取代，弹窗里的 Win+H 对比工具一起删除，E0 对比改用侧边栏的 Start Recording 加手动记录 | 插入网页、服务端、手机 |
 | V1 | 同一个扩展，写入普通输入框。商店“不公开”上架，名称 SayEase | E0 通过。2026-11-15 决定先上架给测试者，E0 照做，结果不过仍按“停止”处理 | 第 5.7 节的流程：聚焦出圆点、悬停展开、点一下录、再点一下写入。`insertText` 进 `input` / `textarea`。常用名提示 | Gmail、Docs、快捷键 |
 | V1.1 | 同一个扩展加侧边栏设置、转发服务端、30 分钟免费和付费 | 2026-11-15 决定。2026-11-18：免费额度和侧边栏可以做；收款服务未定，付费不能上线 | 第 5.8 节：点图标开侧边栏，不登录送额度。付费要另接收款服务，选定后再写结账和恢复付费的方式 | 账号、团队版、跨设备同步 |
 | V2 | 桌面 | V1 有人连续用，并且要在浏览器外面写 | 同一个 `transcribe()`，插入改成剪贴板粘贴。仍是点一下开始、再点一下结束 | 全局按住说话 |
@@ -754,7 +754,7 @@ Sandbox 商品 `pro_01m86a90708x6sj1rr253v1rbq`。价格：月付 `pri_01m86a90a
 | 隐私政策 | `chrome/store/privacy-policy.md` 发成公开 GitHub Gist，填 Gist 链接 |
 | 转写 | 1.0.0：每个用户自己的 Groq key。**1.1.0 起：** 走我们的服务端，30 分钟免费，用完付费，不登录（第 5.8 节） |
 
-**文件位置（都在 `expo-go/voicy/chrome`）**
+**文件位置（都在 `sayease/chrome`）**
 
 | 用途 | 文件 |
 |---|---|
@@ -766,7 +766,7 @@ Sandbox 商品 `pro_01m86a90708x6sj1rr253v1rbq`。价格：月付 `pri_01m86a90a
 | 截图 1280×800 四张 | `store/screenshot-1-open.png` 到 `screenshot-4-panel.png`，由 `npm run e2e:extension` 自动截取。`panel-*.png` 是侧边栏单独截图，给自己看，不上传 |
 | 小宣传图 440×280 | `store/promo-small-440x280.png` |
 | 本地 Groq key（只给本地服务端和测试用） | `.env.local`，已被 `.gitignore` 忽略，不进仓库，不进安装包 |
-| 服务端 | `expo-go/voicy/server`：Cloudflare Worker 代码、`schema.sql`、`wrangler.toml`。`npm test` 跑 25 个单元测试，`npm run local` 起一个内存版本地服务端 |
+| 服务端 | `sayease/server`：Cloudflare Worker 代码、`schema.sql`、`wrangler.toml`。`npm test` 跑 25 个单元测试，`npm run local` 起一个内存版本地服务端 |
 
 ### 11.1 发布前检查（每个版本都做）
 

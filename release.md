@@ -1,6 +1,6 @@
 # SayEase 开发、测试、发布
 
-产品名是 SayEase。仓库名 voicy 只是竞品拆解留下的目录名。当前可发布版本是 Chrome 扩展 1.1.2 加 Cloudflare Worker `sayease-api`。手机端和桌面全局快捷键不在这条流程里。Chrome 商店的第一条条目要在后台手工建立，之后的版本由发布脚本上传。
+产品名是 SayEase。仓库目录为 `sayease`。当前可发布版本是 Chrome 扩展 1.1.2 加 Cloudflare Worker `sayease-api`。手机端和桌面全局快捷键不在这条流程里。Chrome 商店的第一条条目要在后台手工建立，之后的版本由发布脚本上传。
 
 开发和正式版用同一套源码。打包时只替换三个配置：服务端地址、联系邮箱、隐私政策链接。录音、转发、转写和写回输入框的代码没有另一份。
 
@@ -15,7 +15,7 @@
 
 ## 开发
 
-两个终端都从 `expo-go/voicy` 开始。
+两个终端都从仓库根目录 `sayease` 开始。
 
 ```powershell
 cd server
@@ -76,7 +76,7 @@ npx wrangler secret put LEMON_WEBHOOK_SECRET
 
 ## 发布脚本
 
-在 `expo-go/voicy` 运行。三个开关可以一起用，顺序无所谓。脚本只识别这三个词，其它参数会被忽略。
+在仓库根目录运行。三个开关可以一起用，顺序无所谓。脚本只识别这三个词，其它参数会被忽略。
 
 ```powershell
 $env:PUPPETEER_EXECUTABLE_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"

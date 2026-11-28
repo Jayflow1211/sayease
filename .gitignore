@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+
+.env.local
+chrome/.env.local
+chrome/.store.local
+
+chrome/release/
+chrome/dist/
+server/dist/
