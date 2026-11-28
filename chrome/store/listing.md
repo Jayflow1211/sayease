@@ -24,6 +24,7 @@ How it works
 2. Hover the dot. A microphone appears.
 3. Tap the microphone and speak. It turns red while it listens.
 4. Tap again. The microphone turns grey for a moment, then your words appear where your cursor is, with punctuation.
+5. To open settings on the page, keep the pointer on the microphone for about 5 seconds (after you hover the dot). Tap the settings gear that appears to open the side panel—same as clicking the toolbar icon.
 
 Built for people who find typing slow
 - Tap to start and tap to stop. No holding keys down, and long pauses don't cut you off.
@@ -31,7 +32,7 @@ Built for people who find typing slow
 - Works in standard text boxes and search boxes: search bars, forms, comment boxes, simple chat boxes.
 
 Free to try, no sign-up
-Install it and start talking. You get 30 free minutes of dictation, with no account and no API key. Click the SayEase icon to see your minutes left, turn SayEase off for a site, or record into the side panel and copy the text.
+Install it and start talking. You get 30 free minutes of dictation, with no account and no API key. Click the SayEase icon—or the settings gear on the microphone after a 5-second hover—to open the side panel: minutes left, site on/off, side-panel recording, and upgrade.
 
 When your free minutes run out, SayEase Pro is $8.49 a month, $82 a year, or $260 once. Do not publish this sentence until a payment service is connected. Checkout is not available yet.
 
@@ -66,7 +67,7 @@ SayEase types what you say into the text box you are using: tap the microphone n
 |---|---|
 | `storage` | Saves a random install ID, the user's plan status, the sites where the user turned SayEase off, and the 30 most recent transcripts in local extension storage on the user's computer. |
 | `offscreen` | Records microphone audio in an extension-owned offscreen document after the user taps the microphone. This keeps the microphone away from the website, so websites never get audio access and the user grants the permission only once. |
-| `sidePanel` | Clicking the toolbar icon opens SayEase's settings in Chrome's side panel: free minutes left, the on/off switch for the current site, a record button and the upgrade options. |
+| `sidePanel` | The toolbar icon and the on-page settings gear (shown after hovering the microphone for about 5 seconds) both open the same side panel: free minutes left, the on/off switch for the current site, a record button, and upgrade options. |
 | Host permission `https://sayease-api.sayease-jxs.workers.dev/*` | Sends the recording the user just made to the SayEase server, which transcribes it and counts the user's free minutes. This is the only server the extension talks to. |
 | Content script on all sites (`<all_urls>`) | Users dictate into text boxes on any website, so the extension must be able to show its microphone next to whichever text box the user focuses and type the transcript into it. The script does not read, store or send page content; it only reacts to the focused text field and reports the site name to the side panel's on/off switch. |
 
@@ -102,7 +103,8 @@ No account or key is needed. Every install gets 30 free minutes.
 1. After installing, a "Microphone" page opens. Click "Allow microphone" and allow it.
 2. Open any page with a text box, for example https://www.bing.com.
 3. Click into the search box. A green dot appears to its left. Hover it, tap the microphone, say a sentence, tap again. The text appears in the box.
-4. Click the SayEase toolbar icon. The side panel shows the minutes left, an on/off switch for the site, and a Start Recording button.
+4. Open the side panel: click the SayEase toolbar icon, or hover the dot, keep the pointer on the microphone for about 5 seconds, and click the settings gear.
+5. The side panel shows the minutes left, an on/off switch for the site, and a Start Recording button.
 
 To see the paid state without paying, use this license key in the side panel (••• > Enter license key): REVIEW_LICENSE_KEY
 ```
