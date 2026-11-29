@@ -1,13 +1,40 @@
-import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, outerFieldEdge, widgetSpots, type EdgeBox, type Spots } from "./field.js"
+import {
+  dictateInsert,
+  dictateText,
+  firstLineCenter,
+  isContentEditableCandidate,
+  isDictationCandidate,
+  needsOptionsPage,
+  outerFieldEdge,
+  widgetSpots,
+  type EdgeBox,
+  type Spots,
+} from "./field.js"
 import type { SwRequest, SwResponse } from "./protocol.js"
 
 const COLLAPSE_MS = 3_000
 const GEAR_MS = 5_000
 const SHOW_MS = 100
 const MAX_RECORDING_MS = 60_000
+const DRAG_THRESHOLD_PX = 5
 
-type Field = HTMLInputElement | HTMLTextAreaElement
+const EXCLUDED_EDITOR_SELECTOR = [
+  ".kix-appview-editor",
+  ".docs-texteventtarget-iframe",
+  ".notion-page-content",
+  ".CodeMirror",
+  ".cm-editor",
+  ".cm-content",
+  ".monaco-editor",
+  ".ace_editor",
+].join(", ")
+
+const BLOCK_TAGS = new Set(["DIV", "P", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "SECTION", "ARTICLE"])
+
+type TextControl = HTMLInputElement | HTMLTextAreaElement
+type Field = TextControl | HTMLElement
 type Mode = "hidden" | "dot" | "open" | "recording" | "transcribing"
+type DragOffset = { dx: number; dy: number }
 
 function install(): void {
   const host = document.createElement("div")
@@ -29,6 +56,7 @@ function install(): void {
   const buttons = [dot, gear, close, mic]
 
   let field: Field | null = null
+  let savedRange: Range | null = null
   let mode: Mode = "hidden"
   let dismissed: Field | null = null
   let busy = false
@@ -38,6 +66,9 @@ function install(): void {
   let showTimer = 0
   let capTimer = 0
   let disabled = false
+  let dragging = false
+  let suppressClickUntil = 0
+  const dragOffsets = new WeakMap<HTMLElement, DragOffset>()
   const site = siteHost()
 
   void chrome.storage.local.get("disabledSites").then((stored) => applySites(stored.disabledSites))
@@ -62,6 +93,7 @@ function install(): void {
     if (mode === "recording") void send({ target: "sw", action: "cancel" })
     if (mode !== "transcribing") {
       field = null
+      savedRange = null
       setMode("hidden")
     }
   }
@@ -71,16 +103,24 @@ function install(): void {
     item.addEventListener("pointerdown", (event) => {
       event.preventDefault()
       event.stopPropagation()
+      if (event.button === 0 && (item === mic || item === dot)) {
+        startDrag(item, event)
+      }
+    })
+    item.addEventListener("mousedown", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
     })
     item.addEventListener("pointerenter", () => {
+      if (dragging) return
       window.clearTimeout(collapseTimer)
       if (mode === "dot") setMode("open")
       else if (mode === "open") armGear()
     })
     item.addEventListener("pointerleave", () => {
-      if (mode !== "open") return
+      if (dragging || mode !== "open") return
       window.setTimeout(() => {
-        if (mode !== "open" || buttons.some((button) => button.matches(":hover"))) return
+        if (dragging || mode !== "open" || buttons.some((button) => button.matches(":hover"))) return
         window.clearTimeout(gearTimer)
         gearTimer = 0
         armCollapse()
@@ -88,21 +128,87 @@ function install(): void {
     })
   }
 
+  function startDrag(handle: HTMLButtonElement, downEvent: PointerEvent): void {
+    const activeField = field
+    if (!activeField) return
+    const pointerId = downEvent.pointerId
+    const startX = downEvent.clientX
+    const startY = downEvent.clientY
+    const initial = dragOffsets.get(activeField) ?? { dx: 0, dy: 0 }
+    let moved = false
+
+    const onMove = (moveEvent: PointerEvent): void => {
+      if (moveEvent.pointerId !== pointerId) return
+      const deltaX = moveEvent.clientX - startX
+      const deltaY = moveEvent.clientY - startY
+      if (!moved) {
+        if (Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD_PX) return
+        moved = true
+        dragging = true
+        host.classList.add("dragging")
+        window.clearTimeout(collapseTimer)
+        clearGear()
+        try {
+          handle.setPointerCapture(pointerId)
+        } catch {
+          // Ignore pointer capture errors
+        }
+      }
+      dragOffsets.set(activeField, { dx: initial.dx + deltaX, dy: initial.dy + deltaY })
+      place()
+    }
+
+    const finish = (endEvent: PointerEvent): void => {
+      if (endEvent.pointerId !== pointerId) return
+      window.removeEventListener("pointermove", onMove, true)
+      window.removeEventListener("pointerup", finish, true)
+      window.removeEventListener("pointercancel", finish, true)
+      if (!moved) return
+      dragging = false
+      host.classList.remove("dragging")
+      suppressClickUntil = performance.now() + 250
+      try {
+        if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
+      } catch {
+        // Ignore pointer capture errors
+      }
+      if (mode === "open" && !buttons.some((button) => button.matches(":hover"))) {
+        armCollapse()
+      }
+    }
+
+    window.addEventListener("pointermove", onMove, true)
+    window.addEventListener("pointerup", finish, true)
+    window.addEventListener("pointercancel", finish, true)
+  }
+
   dot.addEventListener("click", (event) => {
     event.preventDefault()
+    if (performance.now() < suppressClickUntil) {
+      event.stopPropagation()
+      return
+    }
+    if (mode === "dot") setMode("open")
   })
   gear.addEventListener("click", (event) => {
     event.preventDefault()
+    if (performance.now() < suppressClickUntil) return
     void send({ target: "sw", action: "panel" })
   })
   close.addEventListener("click", (event) => {
     event.preventDefault()
+    if (performance.now() < suppressClickUntil) return
     if (mode === "recording" || mode === "transcribing") return
+    if (field) dragOffsets.delete(field)
     dismissed = field
     setMode("hidden")
   })
   mic.addEventListener("click", (event) => {
     event.preventDefault()
+    if (performance.now() < suppressClickUntil) {
+      event.stopPropagation()
+      return
+    }
     if (mode === "open") void begin()
     else if (mode === "recording") void end()
   })
@@ -119,19 +225,28 @@ function install(): void {
 
   document.addEventListener("focusout", () => {
     window.setTimeout(() => {
-      if (mode === "recording" || mode === "transcribing") return
+      if (dragging || mode === "recording" || mode === "transcribing") return
       if (field && focusedField() === field) return
       dismissed = null
       const active = focusedField()
       if (active && !disabled) {
+        if (active !== field) savedRange = null
         field = active
         setMode("dot")
         return
       }
       field = null
+      savedRange = null
       setMode("hidden")
     }, 0)
   }, true)
+
+  document.addEventListener("selectionchange", () => {
+    if (!field || isTextControl(field)) return
+    if (mode === "recording" || mode === "transcribing") return
+    const nextRange = captureRange(field)
+    if (nextRange) savedRange = nextRange
+  })
 
   window.addEventListener("pagehide", () => {
     if (mode === "recording") void send({ target: "sw", action: "cancel" })
@@ -168,25 +283,34 @@ function install(): void {
       return
     }
     const own = field.getBoundingClientRect()
+    if (own.width < 4 || own.height < 4) return
     const box = visibleFieldBox(field)
     const computed = getComputedStyle(field)
     const lineHeight = Number.parseFloat(computed.lineHeight)
     const fontSize = Number.parseFloat(computed.fontSize)
     const singleLine = field instanceof HTMLInputElement
-    const spots = widgetSpots({
-      left: box.left,
-      firstLineCenter: singleLine
-        ? box.top + box.height / 2
-        : firstLineCenter(
-          { top: own.top, height: own.height },
-          {
-            singleLine: false,
-            borderTop: Number.parseFloat(computed.borderTopWidth) || 0,
-            paddingTop: Number.parseFloat(computed.paddingTop) || 0,
-            lineHeight: Number.isFinite(lineHeight) ? lineHeight : (Number.isFinite(fontSize) ? fontSize * 1.2 : 20),
-          },
-        ),
-    })
+    const offset = dragOffsets.get(field) ?? { dx: 0, dy: 0 }
+    const baseFirstLine = singleLine
+      ? box.top + box.height / 2
+      : firstLineCenter(
+        { top: own.top, height: own.height },
+        {
+          singleLine: false,
+          borderTop: Number.parseFloat(computed.borderTopWidth) || 0,
+          paddingTop: Number.parseFloat(computed.paddingTop) || 0,
+          lineHeight: Number.isFinite(lineHeight) ? lineHeight : (Number.isFinite(fontSize) ? fontSize * 1.2 : 20),
+        },
+      )
+    const spots = widgetSpots(
+      {
+        left: box.left + offset.dx,
+        firstLineCenter: baseFirstLine + offset.dy,
+      },
+      {
+        width: document.documentElement.clientWidth || window.innerWidth,
+        height: document.documentElement.clientHeight || window.innerHeight,
+      },
+    )
     move(dot, spots.dot)
     move(gear, spots.gear)
     move(close, spots.close)
@@ -195,6 +319,10 @@ function install(): void {
 
   async function begin(): Promise<void> {
     if (busy || !field) return
+    if (!isTextControl(field)) {
+      const range = captureRange(field)
+      if (range) savedRange = range
+    }
     busy = true
     stopWanted = false
     window.clearTimeout(collapseTimer)
@@ -222,12 +350,14 @@ function install(): void {
     busy = true
     window.clearTimeout(capTimer)
     const target = field
+    const targetRange = savedRange
     setMode("transcribing")
     const result = await send({ target: "sw", action: "stop" })
     busy = false
     if (result.ok && result.text && target?.isConnected) {
       try {
-        write(target, result.text)
+        write(target, result.text, targetRange)
+        if (!isTextControl(target)) savedRange = captureRange(target)
       } catch (error) {
         console.warn(`SayEase: writing the text failed: ${error instanceof Error ? error.message : error}`)
       }
@@ -237,16 +367,17 @@ function install(): void {
       armCollapse()
     } else {
       field = null
+      savedRange = null
       setMode("hidden")
     }
     if (!result.ok && needsOptionsPage(result.error)) void send({ target: "sw", action: "options" })
   }
 
   function armGear(): void {
-    if (mode !== "open" || gear.classList.contains("ready") || gearTimer) return
+    if (dragging || mode !== "open" || gear.classList.contains("ready") || gearTimer) return
     gearTimer = window.setTimeout(() => {
       gearTimer = 0
-      if (mode === "open") gear.classList.add("ready")
+      if (mode === "open" && !dragging) gear.classList.add("ready")
     }, GEAR_MS)
   }
 
@@ -259,7 +390,7 @@ function install(): void {
   function armCollapse(): void {
     window.clearTimeout(collapseTimer)
     collapseTimer = window.setTimeout(() => {
-      if (mode === "open" && !buttons.some((item) => item.matches(":hover"))) setMode("dot")
+      if (!dragging && mode === "open" && !buttons.some((item) => item.matches(":hover"))) setMode("dot")
     }, COLLAPSE_MS)
   }
 
@@ -274,6 +405,7 @@ function install(): void {
   function watch(next: Field): void {
     if (disabled) return
     if ((mode === "recording" || mode === "transcribing") && next !== field) return
+    if (next !== field) savedRange = null
     field = next
     if (next === dismissed) return
     window.clearTimeout(showTimer)
@@ -290,7 +422,19 @@ function install(): void {
   if (current) watch(current)
 }
 
-function write(field: Field, transcript: string): void {
+function isTextControl(field: Field): field is TextControl {
+  return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+}
+
+function write(field: Field, transcript: string, savedRange: Range | null): void {
+  if (isTextControl(field)) {
+    writeTextControl(field, transcript)
+    return
+  }
+  writeContentEditable(field, transcript, savedRange)
+}
+
+function writeTextControl(field: TextControl, transcript: string): void {
   const selectable = field.selectionStart !== null
   const start = field.selectionStart ?? field.value.length
   const end = field.selectionEnd ?? start
@@ -306,6 +450,136 @@ function write(field: Field, transcript: string): void {
   Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(field, inserted.value)
   if (selectable) field.setSelectionRange(inserted.caret, inserted.caret)
   field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: inserted.text }))
+}
+
+function writeContentEditable(field: HTMLElement, transcript: string, savedRange: Range | null): void {
+  field.focus()
+  const selection = getSelectionFor(field)
+  if (!selection) return
+
+  const range = restoreRange(field, selection, savedRange)
+  range.collapse(false)
+  selection.removeAllRanges()
+  selection.addRange(range)
+
+  const before = textBeforeCaret(field, range)
+  const text = dictateText(before, transcript)
+  if (!text) return
+
+  const beforeSnapshot = field.textContent ?? ""
+
+  if (document.execCommand("insertText", false, text) && (field.textContent ?? "") !== beforeSnapshot) {
+    return
+  }
+
+  try {
+    const dt = new DataTransfer()
+    dt.setData("text/plain", text)
+    const paste = new ClipboardEvent("paste", {
+      clipboardData: dt,
+      bubbles: true,
+      cancelable: true,
+    })
+    field.dispatchEvent(paste)
+    if ((field.textContent ?? "") !== beforeSnapshot) return
+  } catch {
+    // Fall through to direct Range insertion
+  }
+
+  const liveRange = restoreRange(field, selection, range)
+  liveRange.collapse(false)
+  const fragment = document.createDocumentFragment()
+  const lines = text.split(/\r?\n/)
+  let lastNode: Node | null = null
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      const br = document.createElement("br")
+      fragment.append(br)
+      lastNode = br
+    }
+    if (line.length > 0) {
+      const textNode = document.createTextNode(line)
+      fragment.append(textNode)
+      lastNode = textNode
+    }
+  })
+  liveRange.insertNode(fragment)
+  if (lastNode) {
+    liveRange.setStartAfter(lastNode)
+    liveRange.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(liveRange)
+  }
+  field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
+}
+
+function getSelectionFor(field: HTMLElement): Selection | null {
+  const root = field.getRootNode()
+  if (root instanceof ShadowRoot && "getSelection" in root) {
+    const shadowSel = (root as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.()
+    if (shadowSel) return shadowSel
+  }
+  return window.getSelection()
+}
+
+function captureRange(field: HTMLElement): Range | null {
+  const selection = getSelectionFor(field)
+  if (!selection || selection.rangeCount === 0) return null
+  const range = selection.getRangeAt(0)
+  if (!field.contains(range.endContainer)) return null
+  return range.cloneRange()
+}
+
+function restoreRange(field: HTMLElement, selection: Selection, savedRange: Range | null): Range {
+  if (savedRange && field.contains(savedRange.endContainer)) {
+    return savedRange.cloneRange()
+  }
+  if (selection.rangeCount > 0) {
+    const current = selection.getRangeAt(0)
+    if (field.contains(current.endContainer)) return current.cloneRange()
+  }
+  const fallback = document.createRange()
+  fallback.selectNodeContents(field)
+  fallback.collapse(false)
+  return fallback
+}
+
+function textBeforeCaret(field: HTMLElement, caretRange: Range): string {
+  try {
+    const { endContainer, endOffset } = caretRange
+    if (endContainer instanceof HTMLElement) {
+      if (endOffset === 0) {
+        if (endContainer === field || BLOCK_TAGS.has(endContainer.tagName)) return "\n"
+      } else {
+        const prev = endContainer.childNodes[endOffset - 1]
+        if (!prev || prev.nodeName === "BR" || (prev instanceof HTMLElement && BLOCK_TAGS.has(prev.tagName))) {
+          return "\n"
+        }
+      }
+    } else if (endContainer.nodeType === Node.TEXT_NODE && endOffset === 0) {
+      let current: Node | null = endContainer
+      while (current && current !== field) {
+        if (current.previousSibling) {
+          const sibling = current.previousSibling
+          if (sibling.nodeName === "BR" || (sibling instanceof HTMLElement && BLOCK_TAGS.has(sibling.tagName))) {
+            return "\n"
+          }
+          break
+        }
+        const parent: HTMLElement | null = current.parentElement
+        if (parent && parent !== field && BLOCK_TAGS.has(parent.tagName)) {
+          return "\n"
+        }
+        current = parent
+      }
+    }
+    const pre = document.createRange()
+    pre.selectNodeContents(field)
+    pre.setEnd(endContainer, endOffset)
+    return pre.toString()
+  } catch {
+    return ""
+  }
 }
 
 async function call(message: SwRequest): Promise<SwResponse> {
@@ -344,7 +618,8 @@ function focusedField(): Field | null {
   const seen = new Set<Element>()
   while (node && !seen.has(node)) {
     seen.add(node)
-    if (isField(node)) return node
+    const resolved = resolveField(node)
+    if (resolved) return resolved
     node = node.shadowRoot?.activeElement ?? null
   }
   return null
@@ -352,14 +627,42 @@ function focusedField(): Field | null {
 
 function fieldFrom(event: Event): Field | null {
   for (const node of event.composedPath()) {
-    if (isField(node)) return node
+    const resolved = resolveField(node)
+    if (resolved) return resolved
   }
   return null
 }
 
-function isField(value: EventTarget | null): value is Field {
-  if (value instanceof HTMLTextAreaElement) return isDictationCandidate("textarea", "", value.disabled, value.readOnly)
-  if (value instanceof HTMLInputElement) return isDictationCandidate("input", value.type, value.disabled, value.readOnly)
+function resolveField(value: EventTarget | null): Field | null {
+  if (value instanceof HTMLTextAreaElement) {
+    return isDictationCandidate("textarea", "", value.disabled, value.readOnly) ? value : null
+  }
+  if (value instanceof HTMLInputElement) {
+    return isDictationCandidate("input", value.type, value.disabled, value.readOnly) ? value : null
+  }
+  if (!(value instanceof HTMLElement) || !value.isContentEditable) return null
+
+  let root: HTMLElement = value
+  while (root.parentElement?.isContentEditable) {
+    root = root.parentElement
+  }
+
+  const readOnly = root.getAttribute("aria-readonly") === "true" || root.getAttribute("aria-disabled") === "true"
+  const excluded = isExcludedEditor(root)
+  const ok = isContentEditableCandidate(
+    root.tagName.toLowerCase(),
+    root.getAttribute("contenteditable"),
+    root.isContentEditable,
+    readOnly,
+    excluded,
+  )
+  return ok ? root : null
+}
+
+function isExcludedEditor(root: HTMLElement): boolean {
+  const host = location.hostname
+  if (host === "docs.google.com") return true
+  if (root.matches(EXCLUDED_EDITOR_SELECTOR) || root.closest(EXCLUDED_EDITOR_SELECTOR) !== null) return true
   return false
 }
 
@@ -473,10 +776,16 @@ const WIDGET_CSS = `
     border-radius: 50%;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     cursor: pointer;
+    touch-action: none;
+    user-select: none;
     pointer-events: none;
     opacity: 0;
     transform: scale(0.6);
     transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  :host(.dragging) button {
+    cursor: grabbing;
+    transition: none;
   }
   button svg { display: block; }
   #cluster.show button {

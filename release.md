@@ -122,6 +122,13 @@ npm run ship -- --full
 
 装正式包时，解压 `chrome/release/sayease-<版本>.zip`，在 `chrome://extensions` 里移除旧的 SayEase，加载解压目录。不要加载 `chrome/dist`。安装后点一次 Allow microphone，再在网页输入框里说一句。
 
+在 `chrome/` 目录本地加载测试（解压到 `D:\workspace\indie\expo-go\sayease-<version>`，与 `full-test.md` 步骤 2 一致）：
+
+```powershell
+npm run load-test          # 跑测试、打 release 包、解压覆盖
+npm run load-test:unpack   # 只解压当前 manifest 版本对应的 zip（须先 package）
+```
+
 ## Chrome 商店
 
 Chrome Web Store API 不能创建第一条商品，也不能替你填写商店文案、隐私声明和可见性。这些只做一次。之后每次发版把 `static/manifest.json` 的 `version` 加一，再由脚本上传 zip 并提交审核。

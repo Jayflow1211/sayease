@@ -1,6 +1,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { dictateInsert, firstLineCenter, isDictationCandidate, needsOptionsPage, outerFieldEdge, widgetSpots } from "./field.js"
+import {
+  dictateInsert,
+  dictateText,
+  firstLineCenter,
+  isContentEditableCandidate,
+  isDictationCandidate,
+  needsOptionsPage,
+  outerFieldEdge,
+  widgetSpots,
+} from "./field.js"
 
 test("places the mic against the field and the dot on the mic center", () => {
   const spots = widgetSpots({ left: 102, firstLineCenter: 63 })
@@ -36,6 +45,13 @@ test("shifts the whole cluster onto the screen when the field is at the left edg
   assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
 })
 
+test("clamps the cluster inside the right and bottom viewport edges when dragged", () => {
+  const spots = widgetSpots({ left: 900, firstLineCenter: 700 }, { width: 800, height: 600 })
+  assert.ok(spots.mic.x + spots.mic.size <= 796)
+  assert.ok(spots.mic.y + spots.mic.size <= 596)
+  assert.equal(spots.dot.x + spots.dot.size / 2, spots.mic.x + spots.mic.size / 2)
+})
+
 test("puts the gear left of the mic when that side has room", () => {
   const spots = widgetSpots({ left: 300, firstLineCenter: 200 })
   assert.equal(spots.mic.x, 250)
@@ -53,14 +69,14 @@ test("keeps the dot on the first line when the field is near the top", () => {
 
 test("uses the visible box around an input and stops at a large parent", () => {
   const input = { left: 140, top: 40, right: 640, bottom: 76, width: 500, height: 36 }
-  const pill = { left: 96, top: 36, right: 660, bottom: 84, width: 564, height: 48 }
+  const pill = { left: 82, top: 36, right: 720, bottom: 132, width: 638, height: 96 }
   const page = { left: 0, top: 0, right: 1200, bottom: 800, width: 1200, height: 800 }
   const wrapped = outerFieldEdge(input, pill, true)
   assert.equal(wrapped.stop, false)
-  assert.equal(wrapped.box.left, 96)
+  assert.equal(wrapped.box.left, 82)
   const stopped = outerFieldEdge(wrapped.box, page, true)
   assert.equal(stopped.stop, true)
-  assert.equal(stopped.box.left, 96)
+  assert.equal(stopped.box.left, 82)
 })
 
 test("does not use a toolbar that is only a little taller than the input", () => {
@@ -109,4 +125,26 @@ test("opens the microphone setup page only for microphone failures", () => {
   assert.equal(needsOptionsPage("Requested device not found: microphone"), true)
   assert.equal(needsOptionsPage("Your free minutes are used up. Upgrade to keep dictating."), false)
   assert.equal(needsOptionsPage("Transcription failed. Please try again."), false)
+})
+
+test("formats transcript spacing for contenteditable and CJK fields", () => {
+  assert.equal(dictateText("", "Hello"), "Hello")
+  assert.equal(dictateText("Hi Jordan,", "How are you?"), " How are you?")
+  assert.equal(dictateText("Hi Jordan,", "(test)"), " (test)")
+  assert.equal(dictateText("Hi Jordan,\n", "How are you?"), "How are you?")
+  assert.equal(dictateText("Hi Jordan, ", "How are you?"), "How are you?")
+  assert.equal(dictateText("你好，", "现在测试"), "现在测试")
+  assert.equal(dictateText("第一段结束。", "第二段开始"), "第二段开始")
+  assert.equal(dictateText("第一段结束", "第二段开始"), "第二段开始")
+  assert.equal(dictateText("Hi", "   "), null)
+})
+
+test("accepts standard contenteditable hosts and skips excluded or readonly ones", () => {
+  assert.equal(isContentEditableCandidate("div", "true", true, false, false), true)
+  assert.equal(isContentEditableCandidate("div", "", true, false, false), true)
+  assert.equal(isContentEditableCandidate("div", "plaintext-only", true, false, false), true)
+  assert.equal(isContentEditableCandidate("div", "false", false, false, false), false)
+  assert.equal(isContentEditableCandidate("div", "true", true, true, false), false)
+  assert.equal(isContentEditableCandidate("div", "true", true, false, true), false)
+  assert.equal(isContentEditableCandidate("body", "true", true, false, false), false)
 })
