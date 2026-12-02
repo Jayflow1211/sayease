@@ -1,0 +1,28 @@
+{
+  "product": {
+    "sandbox": "pro_01m86a90708x6sj1rr253v1rbq",
+    "live": "pro_01m8p10q90gf0cqnb6q4vrasy0"
+  },
+  "prices": {
+    "monthly": {
+      "sandbox": "pri_01m86a90a6my66bcz5j2t0yjj8",
+      "live": "pri_01m8p10qc0g4w02ke50wtcjrq8"
+    },
+    "yearly": {
+      "sandbox": "pri_01m86a90ddea7rtzg4k0916wpm",
+      "live": "pri_01m8p10qf3f5x3r6skvx110478"
+    },
+    "lifetime": {
+      "sandbox": "pri_01m86a90gg7w4qykfaynh7gb28",
+      "live": "pri_01m8p10qj6ve3p8qphsrzygre8"
+    }
+  },
+  "client_token": {
+    "sandbox_id": "ctkn_01m86gjfnmqs8c106avh8gpfb4",
+    "live_id": "ctkn_01m8p10qnbxwdgshedzt5z29qb"
+  },
+  "notification_destination": {
+    "sandbox_id": "ntfset_01m86gay0vd1pvjresr2dygcad",
+    "live_id": "ntfset_01m8p10qya5qrdtn5x89v8cj5f"
+  }
+}

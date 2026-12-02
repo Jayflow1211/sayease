@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SayEase — Voice Dictation for Gmail, ChatGPT, Claude & Gemini</title>
+  <meta name="description" content="Speak instead of typing in Chrome. Automatic punctuation, clean formatting, draggable mic widget, and 30 free minutes with no sign-up.">
+  <style>
+    
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #e2e8f0;
+  --teal: #149c9a;
+  --teal-dark: #0f766e;
+  --green: #3ee680;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+a { color: var(--teal); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+header {
+  background: rgba(255,255,255,0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.nav {
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--teal);
+  text-decoration: none !important;
+}
+.nav-links { display: flex; gap: 24px; align-items: center; font-size: 15px; font-weight: 500; }
+.nav-links a { color: var(--muted); }
+.nav-links a:hover { color: var(--text); text-decoration: none; }
+.btn {
+  display: inline-block;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  transition: opacity 0.15s;
+}
+.btn:hover { opacity: 0.9; text-decoration: none; }
+.btn-primary { background: var(--teal); color: #fff !important; }
+.btn-outline { border: 1.5px solid var(--border); background: #fff; color: var(--text) !important; }
+footer {
+  border-top: 1px solid var(--border);
+  background: #fff;
+  padding: 40px 0;
+  margin-top: 80px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
+.footer-links a { color: var(--muted); }
+.legal-wrap {
+  max-width: 780px;
+  margin: 48px auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 44px;
+}
+.legal-wrap h1 { font-size: 32px; margin-bottom: 8px; }
+.legal-wrap .updated { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+.legal-wrap h2 { font-size: 19px; margin: 26px 0 10px; }
+.legal-wrap p, .legal-wrap li { color: #334155; font-size: 15.5px; margin-bottom: 10px; }
+.legal-wrap ul { padding-left: 22px; margin-bottom: 14px; }
+
+    .hero {
+      padding: 80px 0 64px;
+      text-align: center;
+      background: radial-gradient(circle at 20% 10%, rgba(62,230,128,0.14), transparent 45%),
+                  radial-gradient(circle at 80% 20%, rgba(20,156,154,0.12), transparent 45%);
+    }
+    .pill {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(20,156,154,0.10);
+      border: 1px solid rgba(20,156,154,0.25);
+      color: var(--teal-dark);
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 52px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      max-width: 820px;
+      margin: 0 auto 18px;
+    }
+    .hero p {
+      font-size: 19px;
+      color: var(--muted);
+      max-width: 640px;
+      margin: 0 auto 30px;
+    }
+    .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .section { padding: 64px 0; }
+    .section-title { text-align: center; font-size: 32px; margin-bottom: 10px; }
+    .section-sub { text-align: center; color: var(--muted); margin-bottom: 42px; font-size: 17px; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 22px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 4px 16px rgba(15,23,42,0.04);
+    }
+    .card h3 { font-size: 19px; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 15px; }
+    .price-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .price-card.featured {
+      border: 2px solid var(--teal);
+      box-shadow: 0 12px 32px rgba(20,156,154,0.12);
+    }
+    .price { font-size: 36px; font-weight: 800; margin: 14px 0 6px; }
+    .price span { font-size: 15px; font-weight: 500; color: var(--muted); }
+    .price-list { list-style: none; margin: 18px 0 24px; }
+    .price-list li { padding: 6px 0; font-size: 14.5px; color: #334155; }
+    .price-list li::before { content: "✓ "; color: var(--teal); font-weight: 700; }
+  </style>
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script>
+    Paddle.Initialize({
+      token: "live_e39fe3f3e34042af6d872c9ce8f"
+    });
+  </script>
+</head>
+<body>
+  <header>
+  <div class="container nav">
+    <a class="brand" href="/"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+  <rect x="3" y="9" width="2.6" height="6" rx="1.3" fill="#5eead4"/>
+  <rect x="7.5" y="5" width="2.6" height="14" rx="1.3" fill="#149c9a"/>
+  <rect x="12" y="3" width="2.6" height="18" rx="1.3" fill="#149c9a"/>
+  <rect x="16.5" y="7" width="2.6" height="10" rx="1.3" fill="#5eead4"/>
+</svg><span>SayEase</span></a>
+    <nav class="nav-links">
+      <a href="/#features">Features</a>
+      <a href="/#pricing">Pricing</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+      <a class="btn btn-primary" href="/#pricing">Get Started</a>
+    </nav>
+  </div>
+</header>
+
+  <section class="hero">
+    <div class="container">
+      <div class="pill">Chrome Extension · 30 Free Minutes · No Sign-up</div>
+      <h1>Speak Instead of Typing — Right in Gmail &amp; AI Chats</h1>
+      <p>SayEase turns your voice into clean, punctuated, ready-to-send text inside Gmail, ChatGPT, Claude, Gemini, and everyday web inputs. Zero setup, no multi-gigabyte model downloads.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#pricing">View Plans</a>
+        <a class="btn btn-outline" href="#features">How It Works</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="section">
+    <div class="container">
+      <h2 class="section-title">Built for Everyday Browser Writing</h2>
+      <p class="section-sub">Fast, lightweight dictation that works on Windows, Mac, and Chromebooks.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Gmail &amp; AI Workspaces</h3>
+          <p>Works seamlessly in Gmail Compose, ChatGPT, Claude, Gemini, and standard web forms. Dictated text activates Send buttons automatically.</p>
+        </div>
+        <div class="card">
+          <h3>Auto Punctuation &amp; Polish</h3>
+          <p>Automatically removes verbal fillers, adds natural punctuation, fixes common homophones, and splits long emails into clean paragraphs.</p>
+        </div>
+        <div class="card">
+          <h3>Draggable Floating Widget</h3>
+          <p>Drag the green dot or microphone anywhere around your input box so it never blocks original buttons or toolbars.</p>
+        </div>
+        <div class="card">
+          <h3>Built-in Side Panel</h3>
+          <p>Dictate directly in the Chrome Side Panel, toggle SayEase on or off per website, and track your remaining minutes at a glance.</p>
+        </div>
+        <div class="card">
+          <h3>Private by Design</h3>
+          <p>Audio is transcribed in real time and discarded immediately. SayEase never stores your voice recordings or trains on your data.</p>
+        </div>
+        <div class="card">
+          <h3>Zero Setup Required</h3>
+          <p>Install in one click with 30 free minutes included. No account required to start, no API keys, and no heavy local models.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" class="section">
+    <div class="container">
+      <h2 class="section-title">Simple, Transparent Pricing</h2>
+      <p class="section-sub">Start with 30 free minutes. Upgrade anytime directly from the SayEase Side Panel. 14-day money-back guarantee.</p>
+      <div class="grid-3">
+        <div class="card price-card">
+          <div>
+            <h3>Pro Monthly</h3>
+            <div class="price">$8.49<span> / month</span></div>
+            <p>For everyday use — billed monthly.</p>
+            <ul class="price-list">
+              <li>Unlimited recording time</li>
+              <li>Priority support</li>
+              <li>Your suggestions get priority</li>
+              <li>Cancel anytime</li>
+            </ul>
+          </div>
+          <a class="btn btn-outline" href="mailto:jxs1211@gmail.com?subject=SayEase%20Pro%20Monthly">Choose this plan</a>
+        </div>
+
+        <div class="card price-card featured">
+          <div>
+            <h3>Pro Annual (Save 20%)</h3>
+            <div class="price">$6.83<span> / month</span></div>
+            <p>For everyday use — billed annually.</p>
+            <ul class="price-list">
+              <li>Unlimited recording time</li>
+              <li>Priority support</li>
+              <li>Your suggestions get priority</li>
+              <li>14-day money-back guarantee</li>
+            </ul>
+          </div>
+          <a class="btn btn-primary" href="mailto:jxs1211@gmail.com?subject=SayEase%20Pro%20Annual">Choose this plan</a>
+        </div>
+
+        <div class="card price-card">
+          <div>
+            <h3>Lifetime plan</h3>
+            <div class="price">$260.00<span> one-time</span></div>
+            <p>Pay once, use forever — limited time offer.</p>
+            <ul class="price-list">
+              <li>Unlimited recording time</li>
+              <li>Priority support</li>
+              <li>Future updates included</li>
+              <li>14-day money-back guarantee</li>
+            </ul>
+          </div>
+          <a class="btn btn-outline" href="mailto:jxs1211@gmail.com?subject=SayEase%20Lifetime">Choose this plan</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+  <div class="container footer-inner">
+    <div>© 2026 SayEase. All rights reserved. Support: <a href="mailto:jxs1211@gmail.com">jxs1211@gmail.com</a></div>
+    <div class="footer-links">
+      <a href="/#pricing">Pricing</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/refunds">Refund Policy</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

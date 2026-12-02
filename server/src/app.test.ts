@@ -23,7 +23,7 @@ const config: Config = {
 
 type Call = { url: string; init?: RequestInit }
 
-function setup(groq: { text?: string; duration?: number; status?: number } = {}, license: object = {}) {
+function setup(groq: { text?: string; duration?: number; status?: number } = {}, license: object = {}, configOverrides: Partial<Config> = {}) {
   const store = new MemoryStore()
   const calls: Call[] = []
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -34,9 +34,12 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
       return Response.json({ text: ` ${groq.text ?? "Hello there."} `, duration: groq.duration ?? 4.2 })
     }
     if (url.includes("/licenses/")) return Response.json(license)
+    if (url.includes("api.paddle.com/ips")) {
+      return Response.json({ data: { ipv4_cidrs: ["52.11.166.252/32"] } })
+    }
     throw new Error(`unexpected fetch ${url}`)
   }) as typeof fetch
-  const deps = { store, config, fetch: fakeFetch, now: () => NOW }
+  const deps = { store, config: { ...config, ...configOverrides }, fetch: fakeFetch, now: () => NOW }
   const call = (path: string, init: RequestInit & { id?: string; ip?: string } = {}) => {
     const headers = new Headers(init.headers)
     if (init.id !== undefined) headers.set("X-Install-Id", init.id)
@@ -49,10 +52,20 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
     const signature = createHmac("sha256", secret).update(body).digest("hex")
     return call("/v1/webhooks/lemonsqueezy", { method: "POST", body, headers: { "X-Signature": signature } })
   }
-  const paddle = (payload: object, secret = config.paddleWebhookSecret, timestamp = Math.floor(Date.now() / 1000)) => {
+  const paddle = (
+    payload: object,
+    secret = deps.config.paddleWebhookSecret,
+    timestamp = Math.floor(Date.now() / 1000),
+    headers: Record<string, string> = {},
+  ) => {
     const body = JSON.stringify(payload)
     const signature = createHmac("sha256", secret).update(`${timestamp}:${body}`).digest("hex")
-    return call("/v1/webhooks/paddle", { method: "POST", body, headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}` } })
+    return call("/v1/webhooks/paddle", {
+      method: "POST",
+      body,
+      ip: headers["CF-Connecting-IP"],
+      headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}`, ...headers },
+    })
   }
   return { store, calls, call, audio, hook, paddle }
 }
@@ -220,6 +233,19 @@ test("a license key restores pro on a new install", async () => {
   assert.match(String(calls[0].init!.body), new RegExp(`instance_name=${OTHER}`))
 })
 
+test("Paddle webhooks from non-Paddle IPs are refused in production", async () => {
+  const { paddle } = setup(
+    {},
+    {},
+    {
+      paddleEnvironment: "production",
+      paddle: { environment: "production", apiKey: "pdl_live", prices: { monthly: "pri_m", yearly: "pri_y", lifetime: "pri_l" } },
+    },
+  )
+  const response = await paddle(completed("pri_lifetime"), "paddle-secret", Math.floor(Date.now() / 1000), { "CF-Connecting-IP": "203.0.113.1" })
+  assert.equal(response.status, 403)
+})
+
 test("Paddle notifications with a bad signature are refused", async () => {
   const { paddle, store } = setup()
   const response = await paddle({ event_type: "transaction.completed", data: { id: "txn_1", custom_data: { install_id: ID } } }, "wrong")
@@ -348,7 +374,7 @@ test("checkout page stays closed until a public client token is configured", asy
   const missing = await call("/checkout")
   assert.equal(missing.status, 503)
 
-  const ready = await handle(new Request("https://api.example/checkout"), {
+  const ready = await handle(new Request("https://api.example/checkout?customer_id=ctm_01abc"), {
     store: new MemoryStore(),
     config: { ...config, paddleClientToken: "test_public", paddleEnvironment: "sandbox" },
     fetch: fetch,
@@ -359,6 +385,7 @@ test("checkout page stays closed until a public client token is configured", asy
   assert.match(html, /cdn\.paddle\.com\/paddle\/v2\/paddle\.js/)
   assert.match(html, /test_public/)
   assert.match(html, /Paddle\.Environment\.set\('sandbox'\)/)
+  assert.match(html, /pwCustomer:\s*\{\s*id:\s*"ctm_01abc"/)
 })
 
 test("a license from another store is rejected", async () => {

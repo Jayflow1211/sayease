@@ -1,3 +1,14 @@
 GROQ_API_KEY=gsk_...
 LEMON_WEBHOOK_SECRET=any-local-secret
 IP_SALT=any-local-salt
+
+# Local wrangler dev: stay on sandbox so you do not charge live cards.
+PADDLE_ENV=sandbox
+PADDLE_API_KEY=pdl_sdbx_apikey_...
+PADDLE_CLIENT_TOKEN=test_...
+PADDLE_WEBHOOK_SECRET=...
+PADDLE_PRICE_MONTHLY=pri_01m86a90a6my66bcz5j2t0yjj8
+PADDLE_PRICE_YEARLY=pri_01m86a90ddea7rtzg4k0916wpm
+PADDLE_PRICE_LIFETIME=pri_01m86a90gg7w4qykfaynh7gb28
+
+# Deployed Worker uses production IDs in wrangler.toml; see paddle-sandbox-to-live-map.json.

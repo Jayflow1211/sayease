@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkout — SayEase</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --teal: #149c9a;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 40px 32px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.06);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--teal);
+      margin-bottom: 24px;
+    }
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #e2e8f0;
+      border-top-color: var(--teal);
+      border-radius: 50%;
+      margin: 0 auto 18px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { font-size: 20px; margin-bottom: 10px; }
+    p { font-size: 14.5px; color: var(--muted); line-height: 1.6; }
+    .btn {
+      display: inline-block;
+      margin-top: 22px;
+      padding: 10px 22px;
+      border-radius: 10px;
+      background: var(--teal);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14.5px;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { opacity: 0.9; }
+    .hidden { display: none; }
+  </style>
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+</head>
+<body>
+  <div class="box">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+        <rect x="3" y="9" width="2.6" height="6" rx="1.3" fill="#5eead4"/>
+        <rect x="7.5" y="5" width="2.6" height="14" rx="1.3" fill="#149c9a"/>
+        <rect x="12" y="3" width="2.6" height="18" rx="1.3" fill="#149c9a"/>
+        <rect x="16.5" y="7" width="2.6" height="10" rx="1.3" fill="#5eead4"/>
+      </svg>
+      <span>SayEase</span>
+    </div>
+
+    <div id="spinner" class="spinner"></div>
+    <h1 id="title">Opening secure checkout…</h1>
+    <p id="desc">Please wait a moment while we load Paddle's secure payment window.</p>
+    <button id="reopenBtn" class="btn hidden" type="button">Reopen Checkout</button>
+    <a id="homeLink" class="btn hidden" href="/">Back to SayEase</a>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const ptxn = params.get("_ptxn");
+    const spinner = document.getElementById("spinner");
+    const title = document.getElementById("title");
+    const desc = document.getElementById("desc");
+    const reopenBtn = document.getElementById("reopenBtn");
+    const homeLink = document.getElementById("homeLink");
+    let isCompleted = false;
+
+    if (!ptxn) {
+      spinner.classList.add("hidden");
+      title.textContent = "No active checkout found";
+      desc.textContent = "Start an upgrade from the SayEase Chrome extension Side Panel.";
+      homeLink.classList.remove("hidden");
+    } else {
+      Paddle.Initialize({
+        token: "live_e39fe3f3e34042af6d872c9ce8f",
+        eventCallback: function (data) {
+          if (data.name === "checkout.loaded") {
+            spinner.classList.add("hidden");
+            title.textContent = "Secure checkout is open";
+            desc.textContent = "Complete your payment in the Paddle window.";
+          } else if (data.name === "checkout.completed") {
+            isCompleted = true;
+            spinner.classList.add("hidden");
+            reopenBtn.classList.add("hidden");
+            title.textContent = "Payment successful!";
+            desc.textContent = "Your SayEase Pro plan is activating now. You can close this tab and return to the extension.";
+          } else if (data.name === "checkout.closed" && !isCompleted) {
+            spinner.classList.add("hidden");
+            title.textContent = "Checkout closed";
+            desc.textContent = "You can close this tab, or click below to continue your checkout.";
+            reopenBtn.classList.remove("hidden");
+          }
+        }
+      });
+
+      reopenBtn.addEventListener("click", function () {
+        reopenBtn.classList.add("hidden");
+        spinner.classList.remove("hidden");
+        title.textContent = "Opening secure checkout…";
+        Paddle.Checkout.open({ transactionId: ptxn });
+      });
+    }
+  </script>
+</body>
+</html>

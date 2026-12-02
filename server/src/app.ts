@@ -1,5 +1,6 @@
 import { transcribe } from "./groq.js"
 import { activateLicense, validateLicense, verifySignature } from "./lemon.js"
+import { isPaddleWebhookIp } from "./paddle-ip.js"
 import { decidePaddleEvent, verifyPaddleSignature, type PaddlePrices } from "./paddle.js"
 import {
   LICENSE_RECHECK_MS,
@@ -47,7 +48,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/license") return await license(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/lemonsqueezy") return await webhook(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
-    if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(deps.config)
+    if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(request, deps.config)
     return json({ error: "not_found" }, 404)
   } catch (error) {
     console.error("Unhandled", error instanceof Error ? error.message : String(error))
@@ -71,14 +72,17 @@ async function checkout(request: Request, deps: Deps): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as { plan?: unknown }
   const plan = body.plan === "monthly" || body.plan === "yearly" || body.plan === "lifetime" ? body.plan : ""
   if (!plan) return json({ error: "bad_plan" }, 400)
+  const transactionBody: Record<string, unknown> = {
+    items: [{ price_id: paddle.prices[plan], quantity: 1 }],
+    custom_data: { install_id: install.id },
+    collection_mode: "automatic",
+  }
+  const customerId = install.paddleCustomerId
+  if (customerId?.startsWith("ctm_")) transactionBody.customer_id = customerId
   const response = await deps.fetch(`${paddle.environment === "sandbox" ? "https://sandbox-api.paddle.com" : "https://api.paddle.com"}/transactions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${paddle.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      items: [{ price_id: paddle.prices[plan], quantity: 1 }],
-      custom_data: { install_id: install.id },
-      collection_mode: "automatic",
-    }),
+    body: JSON.stringify(transactionBody),
   })
   const payload = (await response.json().catch(() => ({}))) as { data?: { checkout?: { url?: unknown } } }
   const url = payload.data?.checkout?.url
@@ -149,24 +153,34 @@ type WebhookPayload = {
   }
 }
 
-function checkoutPage(config: Config): Response {
+function checkoutPage(request: Request, config: Config): Response {
   if (!config.paddleClientToken || !config.paddleEnvironment) {
     return new Response("Checkout is not configured.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })
   }
   const sandbox = config.paddleEnvironment === "sandbox" ? "Paddle.Environment.set('sandbox');" : ""
+  const customerParam = new URL(request.url).searchParams.get("customer_id") ?? ""
+  const pwCustomer = customerParam.startsWith("ctm_") ? `, pwCustomer: { id: ${JSON.stringify(customerParam)} }` : ""
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>SayEase checkout</title></head>
 <body>
 <p>Opening secure checkout…</p>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>${sandbox}Paddle.Initialize({ token: ${JSON.stringify(config.paddleClientToken)} });</script>
+<script>${sandbox}Paddle.Initialize({ token: ${JSON.stringify(config.paddleClientToken)}${pwCustomer} });</script>
 </body>
 </html>`
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })
 }
 
 async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
+  if (deps.config.paddleEnvironment === "production") {
+    try {
+      const allowed = await isPaddleWebhookIp(request.headers.get("CF-Connecting-IP"), deps.fetch, deps.now())
+      if (!allowed) return json({ error: "forbidden_ip" }, 403)
+    } catch {
+      return json({ error: "paddle_ips_unavailable" }, 503)
+    }
+  }
   const raw = await request.text()
   if (!(await verifyPaddleSignature(raw, request.headers.get("Paddle-Signature"), deps.config.paddleWebhookSecret))) {
     return json({ error: "bad_signature" }, 401)
