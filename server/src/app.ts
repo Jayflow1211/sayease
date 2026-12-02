@@ -1,3 +1,4 @@
+import { sendAlert } from "./alert.js"
 import { transcribe } from "./groq.js"
 import { activateLicense, validateLicense, verifySignature } from "./lemon.js"
 import { isPaddleWebhookIp } from "./paddle-ip.js"
@@ -34,9 +35,23 @@ export type Config = {
   paddlePrices: PaddlePrices | null
   paddleClientToken: string
   paddleEnvironment: "sandbox" | "production" | ""
+  alertWebhookUrl?: string
 }
 
-export type Deps = { store: Store; config: Config; fetch: typeof fetch; now: () => number }
+export type Deps = {
+  store: Store
+  config: Config
+  fetch: typeof fetch
+  now: () => number
+  waitUntil?: (promise: Promise<unknown>) => void
+}
+
+function notifyAlert(deps: Deps, key: string, title: string, detail: string): void {
+  if (!deps.config.alertWebhookUrl) return
+  const promise = sendAlert(deps.config.alertWebhookUrl, { key, title, detail, now: deps.now() }, deps.fetch)
+  if (deps.waitUntil) deps.waitUntil(promise)
+  else void promise
+}
 
 export async function handle(request: Request, deps: Deps): Promise<Response> {
   const url = new URL(request.url)
@@ -51,7 +66,9 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(request, deps.config)
     return json({ error: "not_found" }, 404)
   } catch (error) {
-    console.error("Unhandled", error instanceof Error ? error.message : String(error))
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("Unhandled", message)
+    notifyAlert(deps, `unhandled:${url.pathname}`, "Worker unhandled 500", `Route: ${request.method} ${url.pathname}\nError: ${message}`)
     return json({ error: "server_error" }, 500)
   }
 }
@@ -84,10 +101,41 @@ async function checkout(request: Request, deps: Deps): Promise<Response> {
     headers: { Authorization: `Bearer ${paddle.apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(transactionBody),
   })
-  const payload = (await response.json().catch(() => ({}))) as { data?: { checkout?: { url?: unknown } } }
+  const payload = (await response.json().catch(() => ({}))) as { data?: { id?: unknown; checkout?: { url?: unknown } } }
   const url = payload.data?.checkout?.url
-  if (!response.ok || typeof url !== "string") return json({ error: "checkout_failed" }, 502)
+  const transactionId = typeof payload.data?.id === "string" ? payload.data.id : null
+  if (!response.ok || typeof url !== "string") {
+    await recordCheckoutBestEffort(deps.store, {
+      installId: install.id,
+      plan,
+      transactionId,
+      status: "failed",
+      createdAt: deps.now(),
+    })
+    notifyAlert(
+      deps,
+      `checkout:${response.status}`,
+      `Paddle checkout failed (${response.status})`,
+      `Plan: ${plan}, Env: ${paddle.environment}, Install: ${install.id.slice(0, 8)}`,
+    )
+    return json({ error: "checkout_failed" }, 502)
+  }
+  await recordCheckoutBestEffort(deps.store, {
+    installId: install.id,
+    plan,
+    transactionId,
+    status: "created",
+    createdAt: deps.now(),
+  })
   return json({ url })
+}
+
+async function recordCheckoutBestEffort(store: Store, event: Parameters<Store["recordCheckout"]>[0]): Promise<void> {
+  try {
+    await store.recordCheckout(event)
+  } catch (error) {
+    console.error("Checkout event log failed", error instanceof Error ? error.message : String(error))
+  }
 }
 
 async function transcribeRoute(request: Request, deps: Deps): Promise<Response> {
@@ -109,7 +157,9 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
     const type = request.headers.get("Content-Type") || "audio/webm"
     transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch)
   } catch (error) {
-    console.error("Transcription failed", error instanceof Error ? error.message : String(error))
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("Transcription failed", message)
+    notifyAlert(deps, `transcribe:${message}`, "Groq transcription failed (502)", `Error: ${message}, Install: ${install.id.slice(0, 8)}`)
     return json({ error: "transcription_failed" }, 502)
   }
 

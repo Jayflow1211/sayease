@@ -1,9 +1,12 @@
 const TRANSCRIBE_ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
 const CHAT_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 const WHISPER_MODEL = "whisper-large-v3-turbo"
-const POLISH_MODEL = "llama-3.1-8b-instant"
+// llama-3.1-8b-instant left Groq's free and Developer tiers on 2026-08-16 (Enterprise only).
+// gpt-oss-20b is Groq's free-tier replacement. Free caps: 30 RPM, 1,000 RPD, 8K TPM, 200K TPD.
+const POLISH_MODEL = "openai/gpt-oss-20b"
 const TRANSCRIBE_TIMEOUT_MS = 30_000
 const POLISH_TIMEOUT_MS = 4_000
+const RATE_LIMIT_RETRY_MS = 800
 
 const WHISPER_PROMPT = "SayEase, Gmail, ChatGPT, Claude, Gemini. Hello, how are you? 你好，今天进展很顺利，请使用全角中文标点符号断句。"
 
@@ -21,18 +24,8 @@ const POLISH_SYSTEM_PROMPT = [
 export type Transcript = { text: string; duration: number }
 
 export async function transcribe(audio: Blob, apiKey: string, fetchImpl: typeof fetch): Promise<Transcript> {
-  const body = new FormData()
-  body.append("file", audio, "audio.webm")
-  body.append("model", WHISPER_MODEL)
-  body.append("temperature", "0")
-  body.append("prompt", WHISPER_PROMPT)
-  body.append("response_format", "verbose_json")
-  const response = await fetchImpl(TRANSCRIBE_ENDPOINT, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body,
-    signal: AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS),
-  })
+  const response = await postTranscriptionWithRetry(audio, apiKey, fetchImpl)
+  warnIfWhisperQuotaLow(response)
   const raw = await response.text()
   if (!response.ok) throw new Error(`Groq ${response.status}`)
   const parsed = JSON.parse(raw) as { text?: unknown; duration?: unknown }
@@ -58,7 +51,8 @@ async function polishTranscript(rawText: string, apiKey: string, fetchImpl: type
       body: JSON.stringify({
         model: POLISH_MODEL,
         temperature: 0,
-        max_tokens: Math.min(2048, Math.max(128, Math.ceil(rawText.length * 2))),
+        reasoning_effort: "low",
+        max_tokens: Math.min(512, Math.max(128, Math.ceil(rawText.length * 2))),
         messages: [
           { role: "system", content: POLISH_SYSTEM_PROMPT },
           { role: "user", content: `<transcript>\n${rawText}\n</transcript>` },
@@ -74,7 +68,7 @@ async function polishTranscript(rawText: string, apiKey: string, fetchImpl: type
     const content = parsed.choices?.[0]?.message?.content
     if (typeof content !== "string") return rawText
 
-    const cleaned = content.replace(/^<transcript>\s*|\s*<\/transcript>$/gi, "").trim()
+    const cleaned = stripReasoning(content).replace(/^<transcript>\s*|\s*<\/transcript>$/gi, "").trim()
     if (!cleaned) return rawText
     if (cleaned.length > rawText.length * 1.8 + 40 || cleaned.length < rawText.length * 0.4) {
       return rawText
@@ -83,6 +77,51 @@ async function polishTranscript(rawText: string, apiKey: string, fetchImpl: type
   } catch {
     return rawText
   }
+}
+
+function postTranscription(audio: Blob, apiKey: string, fetchImpl: typeof fetch, timeoutMs = TRANSCRIBE_TIMEOUT_MS): Promise<Response> {
+  const body = new FormData()
+  body.append("file", audio, "audio.webm")
+  body.append("model", WHISPER_MODEL)
+  body.append("temperature", "0")
+  body.append("prompt", WHISPER_PROMPT)
+  body.append("response_format", "verbose_json")
+  return fetchImpl(TRANSCRIBE_ENDPOINT, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body,
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+}
+
+async function postTranscriptionWithRetry(audio: Blob, apiKey: string, fetchImpl: typeof fetch): Promise<Response> {
+  const first = await postTranscription(audio, apiKey, fetchImpl)
+  if (first.status !== 429) return first
+  await first.arrayBuffer().catch(() => undefined)
+  await delay(retryDelayMs(first))
+  return postTranscription(audio, apiKey, fetchImpl, TRANSCRIBE_TIMEOUT_MS - RATE_LIMIT_RETRY_MS)
+}
+
+function retryDelayMs(response: Response): number {
+  const header = Number(response.headers.get("retry-after"))
+  if (Number.isFinite(header) && header >= 0) return Math.min(header * 1000, RATE_LIMIT_RETRY_MS)
+  return RATE_LIMIT_RETRY_MS
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function warnIfWhisperQuotaLow(response: Response): void {
+  const raw = response.headers.get("x-ratelimit-remaining-requests")
+  const remaining = raw === null ? Number.NaN : Number(raw)
+  if (Number.isFinite(remaining) && remaining <= 3) {
+    console.warn(`Groq whisper quota low: ${remaining} requests left in this window`)
+  }
+}
+
+function stripReasoning(text: string): string {
+  return text.replace(/<(think|reasoning|analysis)>[\s\S]*?<\/\1>/gi, "").trim()
 }
 
 export function normalizeChinesePunctuation(text: string): string {

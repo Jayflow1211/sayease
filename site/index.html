@@ -126,6 +126,68 @@ footer {
       margin: 0 auto 30px;
     }
     .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .hero-note {
+      margin-top: 16px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .demo-section { padding: 12px 0 64px; }
+    .demo-shell {
+      max-width: 920px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 16px 40px rgba(15,23,42,0.08);
+    }
+    .demo-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .demo-tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .demo-tab:hover { color: var(--text); border-color: #cbd5e1; }
+    .demo-tab[aria-selected="true"] {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+    .demo-stage {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      aspect-ratio: 16 / 10;
+    }
+    .demo-stage img,
+    .demo-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .demo-caption {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 15px;
+      color: var(--muted);
+    }
+    .demo-caption strong { color: var(--text); }
     .section { padding: 64px 0; }
     .section-title { text-align: center; font-size: 32px; margin-bottom: 10px; }
     .section-sub { text-align: center; color: var(--muted); margin-bottom: 42px; font-size: 17px; }
@@ -179,7 +241,7 @@ footer {
       <a href="/#pricing">Pricing</a>
       <a href="/terms">Terms</a>
       <a href="/privacy">Privacy</a>
-      <a class="btn btn-primary" href="/#pricing">Get Started</a>
+      <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Add to Chrome</a>
     </nav>
   </div>
 </header>
@@ -190,8 +252,28 @@ footer {
       <h1>Speak Instead of Typing — Right in Gmail &amp; AI Chats</h1>
       <p>SayEase turns your voice into clean, punctuated, ready-to-send text inside Gmail, ChatGPT, Claude, Gemini, and everyday web inputs. Zero setup, no multi-gigabyte model downloads.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#pricing">View Plans</a>
-        <a class="btn btn-outline" href="#features">How It Works</a>
+        <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Add to Chrome — Free</a>
+        <a class="btn btn-outline" href="#demo">See It in Action</a>
+      </div>
+      <p class="hero-note">30 free minutes included · No credit card or account required · Windows, Mac &amp; Chromebooks</p>
+    </div>
+  </section>
+
+  <section id="demo" class="demo-section">
+    <div class="container">
+      <div class="demo-shell">
+        <div class="demo-tabs" role="tablist" aria-label="SayEase demo scenarios">
+          <button class="demo-tab" type="button" role="tab" aria-selected="true" data-demo="ai">AI Prompts (ChatGPT &amp; Claude)</button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="gmail">Gmail Replies</button>
+          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="draggable">Draggable Mic Widget</button>
+        </div>
+        <div class="demo-stage" id="demo-stage">
+          <img id="demo-image" src="assets/demo-ai-chats.png" alt="Dictating prompts into ChatGPT, Claude, and Gemini with SayEase">
+          <video id="demo-video" autoplay muted loop playsinline controls hidden></video>
+        </div>
+        <p class="demo-caption" id="demo-caption">
+          <strong>AI Chats:</strong> Think out loud with natural pauses — SayEase removes fillers, adds punctuation, and activates the Send button automatically.
+        </p>
       </div>
     </div>
   </section>
@@ -232,7 +314,7 @@ footer {
   <section id="pricing" class="section">
     <div class="container">
       <h2 class="section-title">Simple, Transparent Pricing</h2>
-      <p class="section-sub">Start with 30 free minutes. Upgrade anytime directly from the SayEase Side Panel. 14-day money-back guarantee.</p>
+      <p class="section-sub">Start with 30 free minutes — no sign-up required. Upgrade anytime in one click from the SayEase Side Panel. 14-day money-back guarantee.</p>
       <div class="grid-3">
         <div class="card price-card">
           <div>
@@ -246,14 +328,14 @@ footer {
               <li>Cancel anytime</li>
             </ul>
           </div>
-          <a class="btn btn-outline" href="mailto:jxs1211@gmail.com?subject=SayEase%20Pro%20Monthly">Choose this plan</a>
+          <a class="btn btn-outline" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
         </div>
 
         <div class="card price-card featured">
           <div>
             <h3>Pro Annual (Save 20%)</h3>
             <div class="price">$6.83<span> / month</span></div>
-            <p>For everyday use — billed annually.</p>
+            <p>For everyday use — billed annually ($82/year).</p>
             <ul class="price-list">
               <li>Unlimited recording time</li>
               <li>Priority support</li>
@@ -261,7 +343,7 @@ footer {
               <li>14-day money-back guarantee</li>
             </ul>
           </div>
-          <a class="btn btn-primary" href="mailto:jxs1211@gmail.com?subject=SayEase%20Pro%20Annual">Choose this plan</a>
+          <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Add to Chrome — Free</a>
         </div>
 
         <div class="card price-card">
@@ -276,7 +358,7 @@ footer {
               <li>14-day money-back guarantee</li>
             </ul>
           </div>
-          <a class="btn btn-outline" href="mailto:jxs1211@gmail.com?subject=SayEase%20Lifetime">Choose this plan</a>
+          <a class="btn btn-outline" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
         </div>
       </div>
     </div>
@@ -293,5 +375,65 @@ footer {
     </div>
   </div>
 </footer>
+<script>
+  (function () {
+    // Flip to true after dropping demo-ai-prompt.mp4, demo-gmail.mp4, demo-draggable.mp4 into site/assets/
+    var ENABLE_DEMO_VIDEOS = false;
+    var DEMOS = {
+      ai: {
+        image: "assets/demo-ai-chats.png",
+        video: "assets/demo-ai-prompt.mp4",
+        alt: "Dictating prompts into ChatGPT, Claude, and Gemini with SayEase",
+        caption: "<strong>AI Chats:</strong> Think out loud with natural pauses — SayEase removes fillers, adds punctuation, and activates the Send button automatically."
+      },
+      gmail: {
+        image: "assets/demo-gmail.png",
+        video: "assets/demo-gmail.mp4",
+        alt: "Dictating a formatted email reply in Gmail with SayEase",
+        caption: "<strong>Gmail Replies:</strong> Speak a full reply in 20 seconds — SayEase formats greetings, paragraphs, and closings automatically."
+      },
+      draggable: {
+        image: "assets/demo-draggable.png",
+        video: "assets/demo-draggable.mp4",
+        alt: "Dragging the SayEase floating microphone widget away from webpage buttons",
+        caption: "<strong>Draggable Mic:</strong> Grab the green dot or microphone and move it anywhere around your input box so it never blocks original buttons."
+      }
+    };
+
+    var tabs = document.querySelectorAll(".demo-tab");
+    var img = document.getElementById("demo-image");
+    var video = document.getElementById("demo-video");
+    var caption = document.getElementById("demo-caption");
+
+    function selectDemo(key) {
+      var item = DEMOS[key];
+      if (!item) return;
+      tabs.forEach(function (tab) {
+        tab.setAttribute("aria-selected", tab.dataset.demo === key ? "true" : "false");
+      });
+      caption.innerHTML = item.caption;
+      if (ENABLE_DEMO_VIDEOS && item.video) {
+        img.hidden = true;
+        video.hidden = false;
+        video.poster = item.image;
+        video.src = item.video;
+        video.load();
+        video.play().catch(function () {});
+      } else {
+        video.pause();
+        video.hidden = true;
+        img.hidden = false;
+        img.src = item.image;
+        img.alt = item.alt;
+      }
+    }
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        selectDemo(tab.dataset.demo);
+      });
+    });
+  })();
+</script>
 </body>
 </html>

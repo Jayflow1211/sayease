@@ -26,4 +26,4 @@ PADDLE_PRICE_LIFETIME = "pri_01m8p10qj6ve3p8qphsrzygre8"
 PADDLE_CLIENT_TOKEN = "live_e39fe3f3e34042af6d872c9ce8f"
 
 # Secrets, set with `npx wrangler secret put <NAME>`:
-# GROQ_API_KEY, LEMON_WEBHOOK_SECRET, IP_SALT
+# GROQ_API_KEY, LEMON_WEBHOOK_SECRET, IP_SALT, ALERT_WEBHOOK_URL (optional)

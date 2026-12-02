@@ -18,6 +18,11 @@ type Env = {
   PADDLE_PRICE_LIFETIME?: string
   PADDLE_WEBHOOK_SECRET?: string
   PADDLE_CLIENT_TOKEN?: string
+  ALERT_WEBHOOK_URL?: string
+}
+
+type WorkerContext = {
+  waitUntil(promise: Promise<unknown>): void
 }
 
 function paddlePrices(env: Env): Config["paddlePrices"] {
@@ -42,11 +47,12 @@ function paddleConfig(env: Env): Config["paddle"] {
 }
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
+  fetch(request: Request, env: Env, ctx?: WorkerContext): Promise<Response> {
     return handle(request, {
       store: new D1Store(env.DB),
       fetch: (input, init) => fetch(input, init),
       now: () => Date.now(),
+      waitUntil: ctx ? (promise) => ctx.waitUntil(promise) : undefined,
       config: {
         groqApiKey: env.GROQ_API_KEY,
         webhookSecret: env.LEMON_WEBHOOK_SECRET,
@@ -63,6 +69,7 @@ export default {
         paddlePrices: paddlePrices(env),
         paddleClientToken: env.PADDLE_CLIENT_TOKEN ?? "",
         paddleEnvironment: env.PADDLE_ENV === "sandbox" || env.PADDLE_ENV === "production" ? env.PADDLE_ENV : "",
+        alertWebhookUrl: env.ALERT_WEBHOOK_URL,
       },
     })
   },

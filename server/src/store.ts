@@ -10,6 +10,14 @@ export type ProFields = {
   email?: string
 }
 
+export type CheckoutEvent = {
+  installId: string
+  plan: "monthly" | "yearly" | "lifetime"
+  transactionId: string | null
+  status: "created" | "failed"
+  createdAt: number
+}
+
 export interface Store {
   getInstall(id: string): Promise<Install | null>
   createInstall(id: string, now: number): Promise<Install>
@@ -17,6 +25,7 @@ export interface Store {
   dailySeconds(key: string, day: string): Promise<number>
   addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
   setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
+  recordCheckout(event: CheckoutEvent): Promise<void>
 }
 
 type D1Result<T> = { results: T[] }
@@ -102,6 +111,13 @@ export class D1Store implements Store {
         fields.email ?? null,
         id,
       )
+      .run()
+  }
+
+  async recordCheckout(event: CheckoutEvent): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO checkout_events (install_id, plan, transaction_id, status, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(event.installId, event.plan, event.transactionId, event.status, event.createdAt)
       .run()
   }
 }

@@ -1,9 +1,10 @@
 import type { Install } from "./plan.js"
-import type { ProFields, Store } from "./store.js"
+import type { CheckoutEvent, ProFields, Store } from "./store.js"
 
 export class MemoryStore implements Store {
   readonly installs = new Map<string, Install>()
   readonly daily = new Map<string, number>()
+  readonly checkouts: CheckoutEvent[] = []
 
   async getInstall(id: string): Promise<Install | null> {
     const install = this.installs.get(id)
@@ -58,5 +59,9 @@ export class MemoryStore implements Store {
     install.paddleTransactionId = fields.paddleTransactionId ?? install.paddleTransactionId
     install.paddleCustomerId = fields.paddleCustomerId ?? install.paddleCustomerId
     install.email = fields.email ?? install.email
+  }
+
+  async recordCheckout(event: CheckoutEvent): Promise<void> {
+    this.checkouts.push({ ...event })
   }
 }

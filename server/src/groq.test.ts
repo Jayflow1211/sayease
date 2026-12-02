@@ -1,0 +1,47 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { transcribe } from "./groq.js"
+
+const audio = new Blob([new Uint8Array(32)], { type: "audio/webm" })
+
+test("polish calls the free-tier gpt-oss model and drops reasoning text", async () => {
+  let polish: { model?: string; reasoning_effort?: string } = {}
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes("/audio/transcriptions")) return Response.json({ text: "um hello there", duration: 1.2 })
+    polish = JSON.parse(String(init?.body)) as typeof polish
+    return Response.json({
+      choices: [{ message: { content: "<think>cleanup</think>\nHello there." } }],
+    })
+  }) as typeof fetch
+
+  const result = await transcribe(audio, "test-key", fetchImpl)
+  assert.equal(polish.model, "openai/gpt-oss-20b")
+  assert.equal(polish.reasoning_effort, "low")
+  assert.equal(result.text, "Hello there.")
+  assert.equal(result.duration, 1.2)
+})
+
+test("a whisper 429 is retried once", async () => {
+  let attempts = 0
+  const fetchImpl = (async (input: string | URL | Request) => {
+    if (!String(input).includes("/audio/transcriptions")) return new Response("unused", { status: 500 })
+    attempts += 1
+    if (attempts === 1) return new Response("busy", { status: 429, headers: { "retry-after": "0" } })
+    return Response.json({ text: "Hi.", duration: 1 })
+  }) as typeof fetch
+
+  const result = await transcribe(audio, "test-key", fetchImpl)
+  assert.equal(attempts, 2)
+  assert.equal(result.text, "Hi.")
+})
+
+test("polish failure keeps the whisper text", async () => {
+  const fetchImpl = (async (input: string | URL | Request) => {
+    if (String(input).includes("/audio/transcriptions")) return Response.json({ text: "hello there", duration: 2 })
+    return new Response("gone", { status: 404 })
+  }) as typeof fetch
+
+  const result = await transcribe(audio, "test-key", fetchImpl)
+  assert.equal(result.text, "hello there")
+})

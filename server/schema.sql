@@ -21,3 +21,15 @@ CREATE TABLE IF NOT EXISTS daily_usage (
   seconds REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (key, day)
 );
+
+CREATE TABLE IF NOT EXISTS checkout_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  install_id TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  transaction_id TEXT,
+  status TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS checkout_events_install ON checkout_events (install_id);
+CREATE INDEX IF NOT EXISTS checkout_events_created ON checkout_events (created_at);

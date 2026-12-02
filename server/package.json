@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/plan.test.js dist/lemon.test.js dist/paddle-ip.test.js dist/app.test.js",
+    "test": "npm run build && node --test dist/plan.test.js dist/lemon.test.js dist/paddle-ip.test.js dist/alert.test.js dist/groq.test.js dist/app.test.js",
     "db:local": "npx wrangler d1 execute sayease --local --file=schema.sql",
     "db:remote": "npx wrangler d1 execute sayease --remote --file=schema.sql",
+    "metrics": "node scripts/metrics.mjs",
+    "metrics:local": "node scripts/metrics.mjs --local",
     "local": "npm run build && node scripts/local.mjs",
     "dev": "npx wrangler dev --local --port 8787",
     "deploy": "npx wrangler deploy"

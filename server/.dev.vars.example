@@ -12,3 +12,5 @@ PADDLE_PRICE_YEARLY=pri_01m86a90ddea7rtzg4k0916wpm
 PADDLE_PRICE_LIFETIME=pri_01m86a90gg7w4qykfaynh7gb28
 
 # Deployed Worker uses production IDs in wrangler.toml; see paddle-sandbox-to-live-map.json.
+# Optional: Feishu / Slack / Discord webhook URL for 502 / Paddle 401 alerts.
+# ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/...

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import test from "node:test"
+import { clearAlertCooldownForTests } from "./alert.js"
 import { handle, type Config } from "./app.js"
 import { MemoryStore } from "./memory-store.js"
 
@@ -104,7 +105,7 @@ test("checkout creates a Paddle transaction for the install", async () => {
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       sent = String(init?.body)
       assert.equal(String(input), "https://sandbox-api.paddle.com/transactions")
-      return Response.json({ data: { checkout: { url: "https://sandbox-checkout.paddle.com/pay?_ptxn=txn_test" } } })
+      return Response.json({ data: { id: "txn_test", checkout: { url: "https://sandbox-checkout.paddle.com/pay?_ptxn=txn_test" } } })
     }) as typeof fetch,
     now: () => NOW,
   })
@@ -112,6 +113,51 @@ test("checkout creates a Paddle transaction for the install", async () => {
   assert.equal((await response.json()).url, "https://sandbox-checkout.paddle.com/pay?_ptxn=txn_test")
   assert.match(sent, /pri_yearly/)
   assert.match(sent, new RegExp(ID))
+  assert.deepEqual(store.checkouts, [
+    { installId: ID, plan: "yearly", transactionId: "txn_test", status: "created", createdAt: NOW },
+  ])
+})
+
+test("failed checkout logs failure and sends async alert", async () => {
+  clearAlertCooldownForTests()
+  const store = new MemoryStore()
+  const alerts: Array<{ url: string; body: string }> = []
+  const pending: Promise<unknown>[] = []
+  const response = await handle(new Request("https://api.example/v1/checkout", {
+    method: "POST",
+    headers: { "X-Install-Id": ID, "Content-Type": "application/json" },
+    body: JSON.stringify({ plan: "monthly" }),
+  }), {
+    store,
+    config: {
+      ...config,
+      alertWebhookUrl: "https://open.feishu.cn/open-apis/bot/v2/hook/test",
+      paddle: {
+        environment: "production",
+        apiKey: "pdl_expired",
+        prices: { monthly: "pri_monthly", yearly: "pri_yearly", lifetime: "pri_lifetime" },
+      },
+    },
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes("feishu.cn")) {
+        alerts.push({ url, body: String(init?.body ?? "") })
+        return new Response("ok", { status: 200 })
+      }
+      return new Response("unauthorized", { status: 401 })
+    }) as typeof fetch,
+    now: () => NOW,
+    waitUntil: (promise) => {
+      pending.push(promise)
+    },
+  })
+  assert.equal(response.status, 502)
+  await Promise.all(pending)
+  assert.deepEqual(store.checkouts, [
+    { installId: ID, plan: "monthly", transactionId: null, status: "failed", createdAt: NOW },
+  ])
+  assert.equal(alerts.length, 1)
+  assert.match(alerts[0].body, /Paddle checkout failed \(401\)/)
 })
 
 test("a malformed install id is rejected", async () => {

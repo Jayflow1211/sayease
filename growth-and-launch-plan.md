@@ -1,0 +1,89 @@
+# SayEase v1.1.3 审核期及 100 Paid Users 推进计划评估
+
+* **评估日期**：2026-12-02
+* **当前版本**：`v1.1.3`（Extension ID：`jkbdnagkhjbifmlgkkanhandgcdakmfk`，Chrome Web Store 审核队列中）
+* **目标里程碑**：完成种子验证与商业化收口，达成 **100 个 Paid Users**（MRR 约 `$700–$850`，跨过中银香港 `$500` 打款门槛）
+
+---
+
+## 一、原始推进计划摘要（待评估基准）
+
+1. **审核等待期（3–5 天）4 件事**：
+   * 修复官网 `sayease.pages.dev` 定价区 `mailto:` 断层，接入正式商店链接。
+   * 录制 3 条 15–20 秒短视频 / GIF（AI Prompt 去语气词并点亮发送键、Gmail 英文回复自动分段、拖拽悬浮麦克风避开原网页按钮）。
+   * 在 Cloudflare D1 准备 4 条漏斗监控 SQL（安装数 → >2 分钟 → >20 分钟触达付费墙 → 发起 Checkout / 完成付费）。
+   * 提前写好首发文案库（Reddit、Show HN、Product Hunt、种子用户私信模板）。
+2. **种子测试用户招募（20–30 人）**：
+   * 中文圈（V2EX、即刻、小红书）快拿反馈与好评；英文圈（Reddit `r/ChatGPT`、`r/ClaudeAI`、`r/productivity`、`r/ADHD`、`r/RSI`）切入真实高付费人群。
+   * 用 Paddle 限量早鸟码换反馈 + 商店评价，首周攒出 5–10 条带文字真实好评。
+3. **冲刺 100 Paid Users 三阶段**：
+   * **Phase 1（第 1–3 周）**：0 → 15 付费（约 300–500 安装），社区精准回复 + 短视频 + 1 对 1 跟进修 Bug + 攒 10 条好评。核心指标：>2 分钟激活率 40%+。
+   * **Phase 2（第 4–6 周）**：15 → 50 付费（累计约 1,500 安装），带着 10+ 好评上 Product Hunt & Show HN + 提交 20+ 导航站 + 扒竞品差评优化商店页。核心指标：付费墙触达与转化率。
+   * **Phase 3（第 2–4 个月）**：50 → 100 付费（累计约 3,000–4,000 安装），Chrome 商店 ASO + 多语言本地化 + 官网高意图 SEO 页 + `v1.1.4` 快捷键与好评引导弹窗。核心指标：自然安装 30–50/天。
+   * 铁律：前 10 个陌生人付费之前绝不投广告。
+
+---
+
+## 二、对照当前代码库发现的 5 个关键缺口（需逐一讨论确认）
+
+> 以下问题均基于对当前仓库 `site/`、`server/`、`chrome/` 的直接核查。
+
+### 缺口 1：信任与合规硬伤（发 Reddit / Show HN 极易翻车）
+* [ ] **清理 `chrome/static/pricing.html` 中的假好评**：第 68–84 行硬编码了 `Nicholas Cino` 的五星评价。面向技术社区（Show HN / Reddit）发帖时，若被截图曝光会严重损伤口碑。
+* [ ] **统一退款周期文案**：官网 `site/index.html` 与 `site/refunds.html` 为 **14-day money-back guarantee**，但扩展内 `chrome/static/pricing.html` 仍写 **7-day money-back guarantee**。需在 `v1.1.4` 统一为 14 天，满足 Paddle 合规与一致性要求。
+* [ ] **规避 Chrome 商店“利益交换好评”红线**：Chrome Web Store 政策禁止 Incentivized Reviews。早鸟码（如 `EARLY20`）只能用来换**真实吐槽 / Bug 反馈**，**不能**在招募帖中写成“送 Pro 换 5 星好评”；好评只能作为无条件的顺手请求。
+
+### 缺口 2：付费后体验断点（收钱前需确定处理方案）
+* [ ] **无账号体系下的“恢复 Pro”机制缺失**：当前权限绑定本地 `install_id`，但 `chrome/static/sidepanel.html` 仍保留旧版 Lemon Squeezy 的 `Enter license key`（Paddle 不发 license key）。若付费用户重装扩展、清缓存或换电脑（尤其是 `$82` 年付 / `$260` 终身版），缺乏自助恢复路径会直接引发退款和差评。
+* [ ] **缺少自助“管理/取消订阅”入口**：`sidepanel.html` 的 Pro 卡片仅展示到期日，没有跳转 Paddle Customer Portal 的按钮。用户找不到退订入口容易直接发起信用卡拒付（chargeback）。
+
+### 缺口 3：官网 `site/index.html` 转化结构需要重构（不仅是修 `mailto:`）
+* [x] **首屏主 CTA 指向错误**：已将 `site/index.html`（及 `privacy/terms/refunds.html`）顶部与 Hero 主按钮改为 `Add to Chrome — Free` 直达商店页。
+* [x] **缺少首屏视觉演示**：已在 Hero 下方新增 3 场景交互演示区（先展示 `site/assets/demo-*.png`，录制完 3 条 MP4 后切开关即可播放视频）。
+* [x] **定价区按钮收口**：已将 3 个 `mailto:jxs1211@gmail.com` 按钮全部改为直达商店安装链接。
+
+### 缺口 4：D1 漏斗监控缺少“发起 Checkout”与活跃统计口径对齐
+* [x] **`POST /v1/checkout` 已补齐 D1 落库**：已在 `server/schema.sql` 新增 `checkout_events` 表，并在 `server/src/app.ts` 中对每次结账请求记录 `created` / `failed`（best-effort 写入，不阻塞正常结账）。
+* [x] **4 条监控 SQL 已落盘**：写入 `server/funnel.sql`（含 `daily_usage` 覆盖 Free+Pro 的 DAU/留存口径），上线后直接跑 `cd server && npm run metrics` 即可查看。
+
+### 缺口 5：峰值流量与运维兜底（发 PH / Show HN 前必须确认）
+* [x] **Groq 账户层级与限流（2026-12-02，Worker 已部署）**：Developer 升级被 Groq 临时关闭，线上留在 **Free**。`whisper-large-v3-turbo` 上限是 **20 RPM / 2,000 RPD / 7,200 音频秒每小时 / 28,800 音频秒每天**。润色模型已改为 `openai/gpt-oss-20b`，转写 429 会重试一次。新 `GROQ_API_KEY` 已写入 Worker。
+* [x] **Worker `502` / Paddle `401` 异步告警代码已就绪**（`server/src/alert.ts` + `server/src/app.ts`，支持飞书/Discord/Slack/通用 Webhook，带 60s 冷却防刷屏；只需 `npx wrangler secret put ALERT_WEBHOOK_URL` 后部署生效）。
+* [x] **Paddle API Key 权限收窄与延长有效期（2026-12-02）**：已修改新 Key，待在 `v1.1.3` 上跑通一笔 `EARLY20` 生产测试单做端到端验真。
+
+---
+
+## 三、策略层面的校准建议
+
+| 维度 | 原计划观点 | 校准建议 |
+| :--- | :--- | :--- |
+| **转化率与安装体量** | 2%–5% → 需要 2,000–5,000 安装 | 建议按 **1%–3% 做底线预算（3,500–8,000 安装）**。`$8.49/月` 属中高端定价，早期陌生人转化常落在 1%–2%，找到核心刚需场景后再拉升至 3%+。 |
+| **中/英文圈定位** | 中文圈拿反馈好评，英文圈拿付费 | 切分目标：**中文圈**重点拿真机兼容 Bug、中英混说反馈、首批 5–10 条评价、外贸/跨境用户；**英文圈**重点打高付费人群（写邮件、重度 AI Prompt、ADHD、RSI）。 |
+| **Reddit 投放节奏** | 直接去 `r/ChatGPT` / `r/ClaudeAI` 评论 | 上述大版块对推广极严，易删帖封号。建议先去允许自荐的 `r/SideProject`、`r/chrome_extensions` 试水视频与文案，再进痛点社区软植入。 |
+| **PH / Show HN 时机** | 第 4–6 周上线 | **按“门槛”而非“周数”触发**：同时满足 ① 已有 5–10 个真实陌生人付费、② 已清假评价并补齐退订/恢复 Pro、③ Groq 并发兜底完成，再打一次性曝光红利。 |
+| **`v1.1.4` 优先级** | 好评引导弹窗 + 快捷键 | **快捷键（`chrome.commands`）优先级远高于好评弹窗**。当前版本无全局快捷键，高频用户操作摩擦大；同时需根据反馈评估放宽 **60 秒单次录音上限**。 |
+| **商店多语言 ASO** | 第 2–4 个月再做 | **可提前到 Phase 2 末期**。Whisper v3 turbo 多语言表现强，商店描述与截图本地化（西/日/德/中）研发成本几乎为零，非英语区竞争小。 |
+
+---
+
+## 四、修正后的执行优先级清单
+
+### P0：审核等待期（3–5 天，过审前必须完成）
+1. [x] **改造官网 `site/index.html`（代码已更新，待确认商店链接可访问/过审后同步发 Cloudflare Pages）**：全站（含 `privacy.html` / `terms.html` / `refunds.html`）主 CTA 改为指向正式商店链接 `https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk`，清掉定价区 `mailto:`，新增首屏 3 场景交互演示区（已接入 3 张高清截图并预留 `.mp4` 一键切换开关）。
+2. [ ] **录制 3 条 15–20 秒核心演示视频 / GIF**：已输出可直接开录的分镜脚本 [`demo-recording-script.md`](./demo-recording-script.md)，录完放入 `site/assets/` 并将 `ENABLE_DEMO_VIDEOS` 设为 `true` 即可上线。
+3. [ ] **后端观测与防翻车底座**（代码已完成并通过 43/43 单测，已部署 Worker 与 D1）：
+   * [x] Checkout 漏斗落库（`checkout_events`）+ 4 条 D1 监控 SQL（`server/funnel.sql`，`npm run metrics`）；
+   * [x] Worker `502` / Paddle `401` 异步告警（`ALERT_WEBHOOK_URL`，支持飞书/Slack/Discord）；
+   * [x] 已执行 `npm run db:remote` 与 `npm run deploy`。`EARLY20` 使用次数为 20，只免月付的第一笔。
+   * [x] Groq 维持 Free；润色模型已切到 `openai/gpt-oss-20b` 并完成 `npm run deploy`。
+   * [ ] Paddle API Key 收窄权限并延长有效期，再用 `EARLY20` 跑通一笔生产测试单后取消或退款。
+
+### P1：过审即发（启动首批 20–30 名种子用户）
+4. [ ] **起草中/英双语种子招募文案**：合规表述（早鸟码换反馈不绑好评），列出首批发布渠道清单。
+5. [ ] **收口 `v1.1.3` Git 提交与线上版本对齐**，准备切出 `v1.1.4` 迭代分支。
+
+### P2：`v1.1.4` 商业化与留存收口（发 PH / Show HN 前完成）
+6. [ ] 删掉 `pricing.html` 假好评，统一退款文案为 14 天。
+7. [ ] 移除旧版 Lemon Squeezy 的 `Enter license key`，补齐 **Paddle 账单邮箱恢复 Pro + Customer Portal 管理/退订入口**。
+8. [ ] 新增**全局快捷键录音**（`chrome.commands`）。
+9. [ ] 视种子反馈评估放宽 60 秒录音限制，并加入温和的好评引导弹窗。

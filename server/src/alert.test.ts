@@ -1,0 +1,45 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { clearAlertCooldownForTests, formatAlertPayload, sendAlert } from "./alert.js"
+
+const NOW = Date.parse("2026-12-02T05:00:00Z")
+
+test("formatAlertPayload adapts to Feishu, Discord, Slack, and generic webhooks", () => {
+  const event = { key: "k", title: "Checkout failed", detail: "Paddle 401", now: NOW }
+  const feishu = formatAlertPayload("https://open.feishu.cn/open-apis/bot/v2/hook/abc", event) as {
+    msg_type?: string
+    content?: { text?: string }
+  }
+  assert.equal(feishu.msg_type, "text")
+  assert.match(feishu.content?.text ?? "", /Checkout failed/)
+
+  const discord = formatAlertPayload("https://discord.com/api/webhooks/1/2", event) as { content?: string }
+  assert.match(discord.content ?? "", /Paddle 401/)
+
+  const slack = formatAlertPayload("https://hooks.slack.com/services/T/B/X", event) as { text?: string }
+  assert.match(slack.text ?? "", /SayEase Alert/)
+
+  const generic = formatAlertPayload("https://example.com/hook", event) as { title?: string; detail?: string }
+  assert.equal(generic.title, "Checkout failed")
+  assert.equal(generic.detail, "Paddle 401")
+})
+
+test("sendAlert throttles duplicate keys within cooldown and swallows network errors", async () => {
+  clearAlertCooldownForTests()
+  let count = 0
+  const okFetch = (async () => {
+    count++
+    return new Response("ok", { status: 200 })
+  }) as typeof fetch
+
+  assert.equal(await sendAlert(undefined, { key: "x", title: "T", detail: "D", now: NOW }, okFetch), false)
+  assert.equal(await sendAlert("https://hooks.slack.com/services/a/b/c", { key: "x", title: "T", detail: "D", now: NOW }, okFetch), true)
+  assert.equal(await sendAlert("https://hooks.slack.com/services/a/b/c", { key: "x", title: "T", detail: "D", now: NOW + 10_000 }, okFetch), false)
+  assert.equal(await sendAlert("https://hooks.slack.com/services/a/b/c", { key: "x", title: "T", detail: "D", now: NOW + 61_000 }, okFetch), true)
+  assert.equal(count, 2)
+
+  const failFetch = (async () => {
+    throw new Error("network down")
+  }) as typeof fetch
+  assert.equal(await sendAlert("https://example.com/hook", { key: "y", title: "T", detail: "D", now: NOW }, failFetch), false)
+})
