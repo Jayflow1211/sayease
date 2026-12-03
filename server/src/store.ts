@@ -23,6 +23,7 @@ export interface Store {
   createInstall(id: string, now: number): Promise<Install>
   findBySubscription(subscriptionId: string): Promise<Install | null>
   dailySeconds(key: string, day: string): Promise<number>
+  addDaily(key: string, amount: number, day: string): Promise<void>
   addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
   setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
   recordCheckout(event: CheckoutEvent): Promise<void>
@@ -77,6 +78,13 @@ export class D1Store implements Store {
   async dailySeconds(key: string, day: string): Promise<number> {
     const row = await this.db.prepare("SELECT seconds FROM daily_usage WHERE key = ? AND day = ?").bind(key, day).first<{ seconds: number }>()
     return row?.seconds ?? 0
+  }
+
+  async addDaily(key: string, amount: number, day: string): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO daily_usage (key, day, seconds) VALUES (?, ?, ?) ON CONFLICT (key, day) DO UPDATE SET seconds = seconds + excluded.seconds")
+      .bind(key, day, amount)
+      .run()
   }
 
   async addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void> {

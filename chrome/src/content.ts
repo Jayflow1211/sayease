@@ -6,17 +6,25 @@ import {
   isDictationCandidate,
   needsOptionsPage,
   outerFieldEdge,
+  polishAnchorSpots,
+  replaceTextControl,
   widgetSpots,
   type EdgeBox,
   type Spots,
 } from "./field.js"
-import type { SwRequest, SwResponse } from "./protocol.js"
+import type { RewriteMode, SwRequest, SwResponse } from "./protocol.js"
 
 const COLLAPSE_MS = 3_000
+const POST_DICTATION_COLLAPSE_MS = 6_000
+const UNDO_MS = 10_000
+const POST_HOVER_MS = 5_000
+const FLASH_MS = 900
 const GEAR_MS = 5_000
 const SHOW_MS = 100
 const MAX_RECORDING_MS = 60_000
 const DRAG_THRESHOLD_PX = 5
+const POLISH_SELECTION_STYLE_ID = "sayease-polish-selection-style"
+const POLISH_ATTR = "data-sayease-polish"
 
 const EXCLUDED_EDITOR_SELECTOR = [
   ".kix-appview-editor",
@@ -35,6 +43,10 @@ type TextControl = HTMLInputElement | HTMLTextAreaElement
 type Field = TextControl | HTMLElement
 type Mode = "hidden" | "dot" | "open" | "recording" | "transcribing"
 type DragOffset = { dx: number; dy: number }
+type PolishTarget =
+  | { kind: "text"; field: TextControl; start: number; end: number; text: string }
+  | { kind: "editable"; field: HTMLElement; range: Range; text: string }
+type UndoState = { field: Field; target: PolishTarget; originalText: string }
 
 function install(): void {
   const host = document.createElement("div")
@@ -51,9 +63,11 @@ function install(): void {
     "border: 0",
   ].join(" !important; ") + " !important;"
   const shadow = host.attachShadow({ mode: "closed" })
-  const { dot, gear, close, mic, cluster } = buildWidget(shadow)
+  const { dot, gear, close, mic, polish, undo, menu, menuNote, highlights, cluster } = buildWidget(shadow)
   document.documentElement.append(host)
-  const buttons = [dot, gear, close, mic]
+  const clusterButtons = [dot, gear, close, mic]
+  const polishButtons = [polish, undo]
+  const buttons = [...clusterButtons, ...polishButtons]
 
   let field: Field | null = null
   let savedRange: Range | null = null
@@ -65,9 +79,18 @@ function install(): void {
   let gearTimer = 0
   let showTimer = 0
   let capTimer = 0
+  let undoTimer = 0
+  let flashTimer = 0
+  let generatedHintTimer = 0
   let disabled = false
   let dragging = false
   let suppressClickUntil = 0
+  let lastGenerated: PolishTarget | null = null
+  let generatedHintActive = false
+  let polishTarget: PolishTarget | null = null
+  let polishMenuOpen = false
+  let rewriting = false
+  let lastUndo: UndoState | null = null
   const dragOffsets = new WeakMap<HTMLElement, DragOffset>()
   const site = siteHost()
 
@@ -92,10 +115,22 @@ function install(): void {
     }
     if (mode === "recording") void send({ target: "sw", action: "cancel" })
     if (mode !== "transcribing") {
+      closePolishMenu()
+      clearUndo()
+      clearGeneratedHint()
+      lastGenerated = null
       field = null
       savedRange = null
       setMode("hidden")
     }
+  }
+
+  function isClusterHovered(): boolean {
+    return clusterButtons.some((button) => button.matches(":hover"))
+  }
+
+  function isPolishHovered(): boolean {
+    return polishButtons.some((button) => button.matches(":hover")) || menu.matches(":hover")
   }
 
   for (const item of buttons) {
@@ -111,6 +146,9 @@ function install(): void {
       event.preventDefault()
       event.stopPropagation()
     })
+  }
+
+  for (const item of clusterButtons) {
     item.addEventListener("pointerenter", () => {
       if (dragging) return
       window.clearTimeout(collapseTimer)
@@ -118,15 +156,58 @@ function install(): void {
       else if (mode === "open") armGear()
     })
     item.addEventListener("pointerleave", () => {
-      if (dragging || mode !== "open") return
+      if (dragging || mode !== "open" || polishMenuOpen || rewriting) return
       window.setTimeout(() => {
-        if (dragging || mode !== "open" || buttons.some((button) => button.matches(":hover"))) return
+        if (dragging || mode !== "open" || polishMenuOpen || rewriting || isClusterHovered()) return
         window.clearTimeout(gearTimer)
         gearTimer = 0
         armCollapse()
       }, 0)
     })
   }
+
+  for (const item of polishButtons) {
+    item.addEventListener("pointerenter", () => {
+      window.clearTimeout(generatedHintTimer)
+      window.clearTimeout(undoTimer)
+    })
+    item.addEventListener("pointerleave", () => {
+      window.setTimeout(() => {
+        if (polishMenuOpen || rewriting || isPolishHovered()) return
+        if (generatedHintActive) armGeneratedHint(POST_HOVER_MS)
+        if (lastUndo) scheduleUndoExpiry(POST_HOVER_MS)
+      }, 0)
+    })
+  }
+
+  menu.addEventListener("pointerenter", () => {
+    window.clearTimeout(generatedHintTimer)
+    window.clearTimeout(undoTimer)
+  })
+  menu.addEventListener("pointerleave", () => {
+    window.setTimeout(() => {
+      if (polishMenuOpen || rewriting || isPolishHovered()) return
+      if (generatedHintActive) armGeneratedHint(POST_HOVER_MS)
+      if (lastUndo) scheduleUndoExpiry(POST_HOVER_MS)
+    }, 0)
+  })
+
+  menu.addEventListener("pointerdown", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  menu.addEventListener("mousedown", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  menu.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const option = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-mode]")
+    const selectedMode = option?.dataset.mode as RewriteMode | undefined
+    if (!selectedMode) return
+    void runPolish(selectedMode)
+  })
 
   function startDrag(handle: HTMLButtonElement, downEvent: PointerEvent): void {
     const activeField = field
@@ -172,7 +253,7 @@ function install(): void {
       } catch {
         // Ignore pointer capture errors
       }
-      if (mode === "open" && !buttons.some((button) => button.matches(":hover"))) {
+      if (mode === "open" && !polishMenuOpen && !rewriting && !isClusterHovered()) {
         armCollapse()
       }
     }
@@ -198,7 +279,10 @@ function install(): void {
   close.addEventListener("click", (event) => {
     event.preventDefault()
     if (performance.now() < suppressClickUntil) return
-    if (mode === "recording" || mode === "transcribing") return
+    if (mode === "recording" || mode === "transcribing" || rewriting) return
+    closePolishMenu()
+    clearUndo()
+    clearGeneratedHint()
     if (field) dragOffsets.delete(field)
     dismissed = field
     setMode("hidden")
@@ -209,8 +293,27 @@ function install(): void {
       event.stopPropagation()
       return
     }
+    if (rewriting) return
+    if (polishMenuOpen) closePolishMenu()
     if (mode === "open") void begin()
     else if (mode === "recording") void end()
+  })
+  polish.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (performance.now() < suppressClickUntil || rewriting) return
+    if (mode === "hidden" || mode === "recording" || mode === "transcribing") return
+    if (polishMenuOpen) {
+      closePolishMenu()
+      return
+    }
+    openPolishMenu()
+  })
+  undo.addEventListener("click", (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (performance.now() < suppressClickUntil || rewriting) return
+    performUndo()
   })
 
   document.addEventListener("focusin", (event) => {
@@ -219,34 +322,85 @@ function install(): void {
   }, true)
 
   document.addEventListener("pointerdown", (event) => {
+    if (polishMenuOpen && !event.composedPath().includes(host)) {
+      closePolishMenu()
+    }
     const next = fieldFrom(event)
     if (next) watch(next)
   }, true)
 
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && polishMenuOpen) {
+      event.preventDefault()
+      closePolishMenu()
+    }
+  }, true)
+
+  document.addEventListener("input", (event) => {
+    if (!field || rewriting) return
+    const target = fieldFrom(event)
+    if (target !== field) return
+    if (lastUndo && lastUndo.field === field) clearUndo()
+    if (generatedHintActive) clearGeneratedHint()
+    if (polishMenuOpen) closePolishMenu()
+    place()
+  }, true)
+
   document.addEventListener("focusout", () => {
     window.setTimeout(() => {
-      if (dragging || mode === "recording" || mode === "transcribing") return
+      if (dragging || mode === "recording" || mode === "transcribing" || polishMenuOpen || rewriting) return
       if (field && focusedField() === field) return
       dismissed = null
+      closePolishMenu()
+      clearUndo()
+      clearGeneratedHint()
       const active = focusedField()
       if (active && !disabled) {
-        if (active !== field) savedRange = null
+        if (active !== field) {
+          savedRange = null
+          lastGenerated = null
+        }
         field = active
         setMode("dot")
         return
       }
       field = null
       savedRange = null
+      lastGenerated = null
       setMode("hidden")
     }, 0)
   }, true)
 
-  document.addEventListener("selectionchange", () => {
-    if (!field || isTextControl(field)) return
-    if (mode === "recording" || mode === "transcribing") return
-    const nextRange = captureRange(field)
-    if (nextRange) savedRange = nextRange
-  })
+  const handleSelectionUpdate = (): void => {
+    if (!field || mode === "recording" || mode === "transcribing" || rewriting) return
+    if (!isTextControl(field)) {
+      const nextRange = captureRange(field)
+      if (nextRange) savedRange = nextRange
+    }
+    const manual = manualSelectionTarget(field)
+    if (manual) {
+      if (generatedHintActive) clearGeneratedHint(false)
+      if (polishMenuOpen) {
+        polishTarget = manual
+        applyPolishHighlight(manual)
+        setMenuNote("")
+      } else {
+        ensureSelectionStyle()
+        field.setAttribute(POLISH_ATTR, "1")
+      }
+    } else if (!polishMenuOpen && !rewriting) {
+      field.removeAttribute(POLISH_ATTR)
+    }
+    place()
+  }
+
+  document.addEventListener("selectionchange", handleSelectionUpdate)
+  document.addEventListener("mouseup", () => {
+    if (field && isTextControl(field)) handleSelectionUpdate()
+  }, true)
+  document.addEventListener("keyup", () => {
+    if (field && isTextControl(field)) handleSelectionUpdate()
+  }, true)
 
   window.addEventListener("pagehide", () => {
     if (mode === "recording") void send({ target: "sw", action: "cancel" })
@@ -267,6 +421,11 @@ function install(): void {
       clearGear()
       armGear()
     }
+    if (next === "hidden" || next === "recording" || next === "transcribing") {
+      if (polishMenuOpen) closePolishMenu()
+      clearGeneratedHint(false)
+      if (field && !rewriting) field.removeAttribute(POLISH_ATTR)
+    }
     dot.classList.toggle("show", next === "dot")
     cluster.classList.toggle("show", next === "open" || next === "recording" || next === "transcribing")
     mic.classList.toggle("recording", next === "recording")
@@ -275,15 +434,64 @@ function install(): void {
     place()
   }
 
+  function activePolishAnchor(): PolishTarget | null {
+    if (!field || !field.isConnected) return null
+    if (mode === "hidden" || mode === "recording" || mode === "transcribing") return null
+    if ((polishMenuOpen || rewriting) && polishTarget && polishTarget.field === field) {
+      return polishTarget
+    }
+    const manual = manualSelectionTarget(field)
+    if (manual) return manual
+    if (generatedHintActive && lastGenerated && lastGenerated.field === field) {
+      const valid = validateTarget(lastGenerated)
+      if (valid) return valid
+    }
+    if (lastUndo && lastUndo.field === field) {
+      const valid = validateTarget(lastUndo.target)
+      if (valid) return valid
+    }
+    return null
+  }
+
+  function syncPolishButton(hasAnchor: boolean): void {
+    const showPolish = Boolean(
+      field &&
+      mode !== "hidden" &&
+      mode !== "recording" &&
+      mode !== "transcribing" &&
+      (rewriting || polishMenuOpen || hasAnchor),
+    )
+    polish.classList.toggle("ready", showPolish)
+    polish.classList.toggle("active", polishMenuOpen)
+    polish.classList.toggle("busy", rewriting)
+    const hasManualSelection = Boolean(field && manualSelectionTarget(field))
+    const showUndo = Boolean(
+      showPolish &&
+      !rewriting &&
+      !polishMenuOpen &&
+      !hasManualSelection &&
+      lastUndo &&
+      lastUndo.field === field,
+    )
+    undo.classList.toggle("ready", showUndo)
+  }
+
   function place(): void {
-    if (!field || mode === "hidden") return
+    if (!field || mode === "hidden") {
+      syncPolishButton(false)
+      return
+    }
     if (!field.isConnected) {
       if (mode === "recording") void end()
       else if (mode !== "transcribing") setMode("hidden")
+      syncPolishButton(false)
       return
     }
     const own = field.getBoundingClientRect()
-    if (own.width < 4 || own.height < 4) return
+    if (own.width < 4 || own.height < 4) {
+      syncPolishButton(false)
+      return
+    }
     const box = visibleFieldBox(field)
     const computed = getComputedStyle(field)
     const lineHeight = Number.parseFloat(computed.lineHeight)
@@ -301,24 +509,246 @@ function install(): void {
           lineHeight: Number.isFinite(lineHeight) ? lineHeight : (Number.isFinite(fontSize) ? fontSize * 1.2 : 20),
         },
       )
+    const viewport = {
+      width: document.documentElement.clientWidth || window.innerWidth,
+      height: document.documentElement.clientHeight || window.innerHeight,
+    }
     const spots = widgetSpots(
       {
         left: box.left + offset.dx,
         firstLineCenter: baseFirstLine + offset.dy,
       },
-      {
-        width: document.documentElement.clientWidth || window.innerWidth,
-        height: document.documentElement.clientHeight || window.innerHeight,
-      },
+      viewport,
     )
     move(dot, spots.dot)
     move(gear, spots.gear)
     move(close, spots.close)
     move(mic, spots.mic)
+
+    const anchor = activePolishAnchor()
+    const anchorBox = anchor ? targetSelectionBox(anchor) : null
+    if (anchor && anchorBox) {
+      const anchorSpots = polishAnchorSpots(anchorBox, viewport, {
+        width: 224,
+        height: menu.offsetHeight || 224,
+      })
+      move(polish, anchorSpots.polish)
+      move(undo, anchorSpots.undo)
+      if (polishMenuOpen) {
+        menu.style.left = `${anchorSpots.menu.x}px`
+        menu.style.top = `${anchorSpots.menu.y}px`
+      }
+      syncPolishButton(true)
+    } else {
+      syncPolishButton(false)
+    }
+    if (polishTarget && (polishMenuOpen || rewriting)) renderEditableHighlight(highlights, polishTarget)
+  }
+
+  function openPolishMenu(): void {
+    if (!field) return
+    const target = activePolishAnchor() ?? resolvePolishTarget(field, lastGenerated)
+    if (!target) return
+    window.clearTimeout(collapseTimer)
+    window.clearTimeout(generatedHintTimer)
+    window.clearTimeout(undoTimer)
+    polishTarget = target
+    polishMenuOpen = true
+    setMenuNote("")
+    selectPolishTarget(target)
+    applyPolishHighlight(target)
+    menu.classList.add("show")
+    place()
+  }
+
+  function closePolishMenu(): void {
+    polishMenuOpen = false
+    menu.classList.remove("show")
+    setMenuNote("")
+    if (!rewriting) {
+      const targetField = polishTarget?.field ?? field
+      clearPolishHighlight(highlights, targetField)
+      polishTarget = null
+      if (field && manualSelectionTarget(field)) {
+        ensureSelectionStyle()
+        field.setAttribute(POLISH_ATTR, "1")
+      }
+      if (!isPolishHovered()) {
+        if (generatedHintActive) armGeneratedHint(POST_HOVER_MS)
+        if (lastUndo) scheduleUndoExpiry(POST_HOVER_MS)
+      }
+    }
+    place()
+  }
+
+  function setMenuNote(text: string, isError = false): void {
+    menuNote.textContent = text
+    menuNote.classList.toggle("error", isError)
+    menuNote.hidden = !text
+  }
+
+  function applyPolishHighlight(target: PolishTarget): void {
+    window.clearTimeout(flashTimer)
+    highlights.classList.remove("flash", "pulsing")
+    ensureSelectionStyle()
+    if (target.kind === "text") {
+      highlights.replaceChildren()
+      target.field.setAttribute(POLISH_ATTR, "1")
+      return
+    }
+    target.field.setAttribute(POLISH_ATTR, "overlay")
+    renderEditableHighlight(highlights, target)
+  }
+
+  function handleMyStylePlaceholder(): void {
+    // Reserved entry point for future My Style customization.
+    setMenuNote("My Style is coming soon.")
+  }
+
+  async function runPolish(selectedMode: RewriteMode): Promise<void> {
+    if (rewriting || !field || !polishTarget) return
+    if (selectedMode === "my_style") {
+      handleMyStylePlaceholder()
+      return
+    }
+    const target = polishTarget
+    const liveText = readTargetText(target)
+    if (!liveText.trim()) {
+      closePolishMenu()
+      return
+    }
+
+    rewriting = true
+    clearUndo()
+    polishMenuOpen = false
+    menu.classList.remove("show")
+    setMenuNote("")
+    highlights.classList.add("pulsing")
+    place()
+
+    const result = await send({ target: "sw", action: "rewrite", mode: selectedMode, text: liveText })
+    highlights.classList.remove("pulsing")
+
+    if (!result.ok || !result.text) {
+      rewriting = false
+      clearPolishHighlight(highlights, target.field)
+      if (target.field.isConnected && field === target.field) {
+        polishTarget = target
+        polishMenuOpen = true
+        applyPolishHighlight(target)
+        menu.classList.add("show")
+        setMenuNote(result.ok ? "Polish returned empty text." : result.error, true)
+        place()
+      } else {
+        polishTarget = null
+        place()
+      }
+      return
+    }
+
+    clearPolishHighlight(highlights, target.field)
+    polishTarget = null
+    let replaced: PolishTarget | null = null
+    if (target.field.isConnected) {
+      replaced = replaceTarget(target, result.text)
+    }
+    rewriting = false
+    if (replaced && target.field.isConnected) {
+      lastGenerated = replaced
+      if (!isTextControl(target.field)) savedRange = captureRange(target.field)
+      if (result.text.trim() !== liveText.trim()) {
+        armUndo({ field: target.field, target: replaced, originalText: liveText })
+      }
+      armGeneratedHint(UNDO_MS)
+      flashReplacedTarget(replaced)
+    }
+    if (field && focusedField() === field) {
+      place()
+      if (mode === "open") armCollapse(POST_DICTATION_COLLAPSE_MS)
+    } else {
+      place()
+    }
+  }
+
+  function flashReplacedTarget(target: PolishTarget): void {
+    window.clearTimeout(flashTimer)
+    if (target.kind !== "editable") return
+    highlights.classList.remove("pulsing")
+    renderEditableHighlight(highlights, target)
+    highlights.classList.add("flash")
+    flashTimer = window.setTimeout(() => {
+      highlights.classList.remove("flash")
+      if (!polishMenuOpen && !rewriting) highlights.replaceChildren()
+    }, FLASH_MS)
+  }
+
+  function armGeneratedHint(delayMs = POST_DICTATION_COLLAPSE_MS): void {
+    window.clearTimeout(generatedHintTimer)
+    generatedHintActive = true
+    generatedHintTimer = window.setTimeout(() => {
+      if (!polishMenuOpen && !rewriting && !isPolishHovered()) {
+        clearGeneratedHint()
+      }
+    }, delayMs)
+  }
+
+  function clearGeneratedHint(shouldPlace = true): void {
+    window.clearTimeout(generatedHintTimer)
+    generatedHintTimer = 0
+    generatedHintActive = false
+    if (shouldPlace) place()
+  }
+
+  function scheduleUndoExpiry(delayMs = UNDO_MS): void {
+    window.clearTimeout(undoTimer)
+    undoTimer = window.setTimeout(() => {
+      if (!polishMenuOpen && !rewriting && !isPolishHovered()) {
+        clearUndo()
+      }
+    }, delayMs)
+  }
+
+  function armUndo(state: UndoState): void {
+    lastUndo = state
+    place()
+    scheduleUndoExpiry(UNDO_MS)
+  }
+
+  function clearUndo(): void {
+    window.clearTimeout(undoTimer)
+    undoTimer = 0
+    lastUndo = null
+    place()
+  }
+
+  function performUndo(): void {
+    const state = lastUndo
+    if (!state || !state.field.isConnected) {
+      clearUndo()
+      return
+    }
+    clearUndo()
+    rewriting = true
+    let restored: PolishTarget | null = null
+    try {
+      restored = replaceTarget(state.target, state.originalText)
+    } finally {
+      rewriting = false
+    }
+    if (restored) {
+      lastGenerated = restored
+      if (!isTextControl(state.field)) savedRange = captureRange(state.field)
+      armGeneratedHint(POST_DICTATION_COLLAPSE_MS)
+      flashReplacedTarget(restored)
+    }
+    place()
+    if (mode === "open") armCollapse(POST_DICTATION_COLLAPSE_MS)
   }
 
   async function begin(): Promise<void> {
     if (busy || !field) return
+    clearUndo()
+    clearGeneratedHint(false)
     if (!isTextControl(field)) {
       const range = captureRange(field)
       if (range) savedRange = range
@@ -354,20 +784,27 @@ function install(): void {
     setMode("transcribing")
     const result = await send({ target: "sw", action: "stop" })
     busy = false
+    let generated: PolishTarget | null = null
     if (result.ok && result.text && target?.isConnected) {
       try {
-        write(target, result.text, targetRange)
+        generated = write(target, result.text, targetRange)
         if (!isTextControl(target)) savedRange = captureRange(target)
       } catch (error) {
         console.warn(`SayEase: writing the text failed: ${error instanceof Error ? error.message : error}`)
       }
     }
+    if (generated) {
+      lastGenerated = generated
+      armGeneratedHint(POST_DICTATION_COLLAPSE_MS)
+    }
     if (target && focusedField() === target) {
       setMode("open")
-      armCollapse()
+      armCollapse(generated ? POST_DICTATION_COLLAPSE_MS : COLLAPSE_MS)
     } else {
       field = null
       savedRange = null
+      lastGenerated = null
+      clearGeneratedHint(false)
       setMode("hidden")
     }
     if (!result.ok && needsOptionsPage(result.error)) void send({ target: "sw", action: "options" })
@@ -387,11 +824,11 @@ function install(): void {
     gear.classList.remove("ready")
   }
 
-  function armCollapse(): void {
+  function armCollapse(delayMs = COLLAPSE_MS): void {
     window.clearTimeout(collapseTimer)
     collapseTimer = window.setTimeout(() => {
-      if (!dragging && mode === "open" && !buttons.some((item) => item.matches(":hover"))) setMode("dot")
-    }, COLLAPSE_MS)
+      if (!dragging && mode === "open" && !polishMenuOpen && !rewriting && !isClusterHovered()) setMode("dot")
+    }, delayMs)
   }
 
   async function send(message: SwRequest): Promise<SwResponse> {
@@ -404,8 +841,14 @@ function install(): void {
 
   function watch(next: Field): void {
     if (disabled) return
-    if ((mode === "recording" || mode === "transcribing") && next !== field) return
-    if (next !== field) savedRange = null
+    if ((mode === "recording" || mode === "transcribing" || rewriting) && next !== field) return
+    if (next !== field) {
+      closePolishMenu()
+      clearUndo()
+      clearGeneratedHint(false)
+      savedRange = null
+      lastGenerated = null
+    }
     field = next
     if (next === dismissed) return
     window.clearTimeout(showTimer)
@@ -426,36 +869,40 @@ function isTextControl(field: Field): field is TextControl {
   return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
 }
 
-function write(field: Field, transcript: string, savedRange: Range | null): void {
+function write(field: Field, transcript: string, savedRange: Range | null): PolishTarget | null {
   if (isTextControl(field)) {
-    writeTextControl(field, transcript)
-    return
+    return writeTextControl(field, transcript)
   }
-  writeContentEditable(field, transcript, savedRange)
+  return writeContentEditable(field, transcript, savedRange)
 }
 
-function writeTextControl(field: TextControl, transcript: string): void {
+function writeTextControl(field: TextControl, transcript: string): PolishTarget | null {
   const selectable = field.selectionStart !== null
   const start = field.selectionStart ?? field.value.length
   const end = field.selectionEnd ?? start
   const inserted = dictateInsert(field.value, start, end, transcript)
-  if (!inserted) return
+  if (!inserted) return null
+  const caret = Math.max(start, end)
+  const leading = inserted.text.length - inserted.text.trimStart().length
+  const coreText = inserted.text.trim()
   field.focus()
   if (selectable) {
-    const caret = Math.max(start, end)
     field.setSelectionRange(caret, caret)
-    if (document.execCommand("insertText", false, inserted.text)) return
+    if (document.execCommand("insertText", false, inserted.text)) {
+      return coreText ? { kind: "text", field, start: caret + leading, end: caret + leading + coreText.length, text: coreText } : null
+    }
   }
   const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(field, inserted.value)
   if (selectable) field.setSelectionRange(inserted.caret, inserted.caret)
   field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: inserted.text }))
+  return coreText ? { kind: "text", field, start: caret + leading, end: caret + leading + coreText.length, text: coreText } : null
 }
 
-function writeContentEditable(field: HTMLElement, transcript: string, savedRange: Range | null): void {
+function writeContentEditable(field: HTMLElement, transcript: string, savedRange: Range | null): PolishTarget | null {
   field.focus()
   const selection = getSelectionFor(field)
-  if (!selection) return
+  if (!selection) return null
 
   const range = restoreRange(field, selection, savedRange)
   range.collapse(false)
@@ -464,12 +911,13 @@ function writeContentEditable(field: HTMLElement, transcript: string, savedRange
 
   const before = textBeforeCaret(field, range)
   const text = dictateText(before, transcript)
-  if (!text) return
+  if (!text) return null
+  const coreText = text.trim()
 
   const beforeSnapshot = field.textContent ?? ""
 
   if (document.execCommand("insertText", false, text) && (field.textContent ?? "") !== beforeSnapshot) {
-    return
+    return editableTargetFromEnd(field, coreText)
   }
 
   try {
@@ -481,7 +929,7 @@ function writeContentEditable(field: HTMLElement, transcript: string, savedRange
       cancelable: true,
     })
     field.dispatchEvent(paste)
-    if ((field.textContent ?? "") !== beforeSnapshot) return
+    if ((field.textContent ?? "") !== beforeSnapshot) return editableTargetFromEnd(field, coreText)
   } catch {
     // Fall through to direct Range insertion
   }
@@ -511,6 +959,422 @@ function writeContentEditable(field: HTMLElement, transcript: string, savedRange
     selection.addRange(liveRange)
   }
   field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
+  return editableTargetFromEnd(field, coreText)
+}
+
+function validateTarget(target: PolishTarget): PolishTarget | null {
+  if (!target.field.isConnected) return null
+  if (target.kind === "text") {
+    const current = target.field.value.slice(target.start, target.end)
+    if (current === target.text && current.trim().length >= 2) return { ...target }
+    return null
+  }
+  const range = target.range
+  if (!range.startContainer.isConnected || !range.endContainer.isConnected) return null
+  if (!target.field.contains(range.startContainer) || !target.field.contains(range.endContainer)) return null
+  const current = range.toString()
+  if (current.trim().length < 2) return null
+  return { kind: "editable", field: target.field, range: range.cloneRange(), text: current }
+}
+
+function manualSelectionTarget(field: Field): PolishTarget | null {
+  if (isTextControl(field)) {
+    const start = field.selectionStart
+    const end = field.selectionEnd
+    if (start === null || end === null || end <= start) return null
+    const selected = field.value.slice(start, end)
+    if (selected.trim().length < 2) return null
+    return { kind: "text", field, start, end, text: selected }
+  }
+  const range = captureRange(field)
+  if (!range || range.collapsed) return null
+  const selected = range.toString()
+  if (selected.trim().length < 2) return null
+  return { kind: "editable", field, range, text: selected }
+}
+
+function resolvePolishTarget(field: Field, lastGenerated: PolishTarget | null): PolishTarget | null {
+  const manual = manualSelectionTarget(field)
+  if (manual) return manual
+  if (lastGenerated && lastGenerated.field === field) {
+    if (lastGenerated.kind === "text" && isTextControl(field)) {
+      const current = field.value.slice(lastGenerated.start, lastGenerated.end)
+      if (current === lastGenerated.text && current.trim().length >= 2) {
+        return { ...lastGenerated }
+      }
+    } else if (lastGenerated.kind === "editable" && !isTextControl(field)) {
+      const range = lastGenerated.range
+      if (range.startContainer.isConnected && range.endContainer.isConnected && field.contains(range.startContainer) && field.contains(range.endContainer)) {
+        const current = range.toString()
+        if (current.trim().length >= 2) {
+          return { kind: "editable", field, range: range.cloneRange(), text: current }
+        }
+      }
+    }
+  }
+  if (isTextControl(field)) {
+    const value = field.value
+    if (value.trim().length < 2) return null
+    return { kind: "text", field, start: 0, end: value.length, text: value }
+  }
+  const fullText = (field.textContent ?? "").trim()
+  if (fullText.length < 2) return null
+  const range = document.createRange()
+  range.selectNodeContents(field)
+  return { kind: "editable", field, range, text: range.toString() }
+}
+
+function selectPolishTarget(target: PolishTarget): void {
+  target.field.focus()
+  if (target.kind === "text") {
+    if (target.field.selectionStart !== null) {
+      target.field.setSelectionRange(target.start, target.end)
+    }
+    return
+  }
+  const selection = getSelectionFor(target.field)
+  if (!selection) return
+  selection.removeAllRanges()
+  selection.addRange(target.range.cloneRange())
+}
+
+function readTargetText(target: PolishTarget): string {
+  if (target.kind === "text") {
+    return target.field.value.slice(target.start, target.end) || target.text
+  }
+  if (target.range.startContainer.isConnected && target.range.endContainer.isConnected) {
+    return target.range.toString() || target.text
+  }
+  return target.text
+}
+
+function replaceTarget(target: PolishTarget, replacement: string): PolishTarget | null {
+  const next = replacement.trim()
+  if (!next) return null
+  if (next === readTargetText(target).trim()) return target
+  if (target.kind === "text") {
+    const field = target.field
+    const replaced = replaceTextControl(field.value, target.start, target.end, next)
+    if (!replaced) return null
+    field.focus()
+    if (field.selectionStart !== null) {
+      field.setSelectionRange(target.start, target.end)
+      if (document.execCommand("insertText", false, replaced.text)) {
+        return { kind: "text", field, start: replaced.start, end: replaced.end, text: replaced.text }
+      }
+    }
+    const prototype = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(field, replaced.value)
+    if (field.selectionStart !== null) field.setSelectionRange(replaced.end, replaced.end)
+    field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: replaced.text }))
+    return { kind: "text", field, start: replaced.start, end: replaced.end, text: replaced.text }
+  }
+
+  const field = target.field
+  field.focus()
+  const selection = getSelectionFor(field)
+  if (!selection) return null
+  const range = restoreRange(field, selection, target.range)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  const beforeSnapshot = field.textContent ?? ""
+
+  if (document.execCommand("insertText", false, next) && (field.textContent ?? "") !== beforeSnapshot) {
+    return editableTargetFromEnd(field, next)
+  }
+
+  try {
+    const dt = new DataTransfer()
+    dt.setData("text/plain", next)
+    const paste = new ClipboardEvent("paste", {
+      clipboardData: dt,
+      bubbles: true,
+      cancelable: true,
+    })
+    field.dispatchEvent(paste)
+    if ((field.textContent ?? "") !== beforeSnapshot) return editableTargetFromEnd(field, next)
+  } catch {
+    // Fall through to direct Range replacement
+  }
+
+  const liveRange = restoreRange(field, selection, range)
+  liveRange.deleteContents()
+  const fragment = document.createDocumentFragment()
+  const lines = next.split(/\r?\n/)
+  let lastNode: Node | null = null
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      const br = document.createElement("br")
+      fragment.append(br)
+      lastNode = br
+    }
+    if (line.length > 0) {
+      const textNode = document.createTextNode(line)
+      fragment.append(textNode)
+      lastNode = textNode
+    }
+  })
+  liveRange.insertNode(fragment)
+  if (lastNode) {
+    liveRange.setStartAfter(lastNode)
+    liveRange.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(liveRange)
+  }
+  field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: next }))
+  return editableTargetFromEnd(field, next)
+}
+
+function editableTargetFromEnd(field: HTMLElement, coreText: string): PolishTarget | null {
+  if (!coreText) return null
+  const endRange = captureRange(field)
+  const range = endRange ? rangeForInsertedText(field, endRange, coreText) : null
+  if (!range) return null
+  return { kind: "editable", field, range, text: range.toString() || coreText }
+}
+
+function rangeForInsertedText(field: HTMLElement, endRange: Range, expected: string): Range | null {
+  const nonWsCount = expected.replace(/\s+/g, "").length
+  if (nonWsCount === 0) return null
+  const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT)
+  const segments: Array<{ node: Text; endOffset: number }> = []
+  let node = walker.nextNode() as Text | null
+  while (node) {
+    const probe = document.createRange()
+    probe.setStart(node, 0)
+    probe.setEnd(node, 0)
+    const cmpStart = probe.compareBoundaryPoints(Range.START_TO_END, endRange)
+    if (cmpStart > 0) break
+    let endOffset = node.data.length
+    if (node === endRange.endContainer) {
+      endOffset = endRange.endOffset
+      segments.push({ node, endOffset })
+      break
+    }
+    const probeEnd = document.createRange()
+    probeEnd.setStart(node, node.data.length)
+    probeEnd.setEnd(node, node.data.length)
+    if (probeEnd.compareBoundaryPoints(Range.START_TO_END, endRange) <= 0) {
+      segments.push({ node, endOffset })
+    } else {
+      segments.push({ node, endOffset })
+      break
+    }
+    node = walker.nextNode() as Text | null
+  }
+  if (segments.length === 0) return null
+
+  let endNode: Text | null = null
+  let endOffset = 0
+  let startNode: Text | null = null
+  let startOffset = 0
+  let remaining = nonWsCount
+
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const seg = segments[i]
+    const data = seg.node.data
+    for (let pos = seg.endOffset - 1; pos >= 0; pos--) {
+      if (/\s/.test(data[pos])) continue
+      if (!endNode) {
+        endNode = seg.node
+        endOffset = pos + 1
+      }
+      remaining--
+      if (remaining === 0) {
+        startNode = seg.node
+        startOffset = pos
+        break
+      }
+    }
+    if (remaining === 0) break
+  }
+  if (!startNode || !endNode) return null
+  const result = document.createRange()
+  result.setStart(startNode, startOffset)
+  result.setEnd(endNode, endOffset)
+  return result
+}
+
+function renderEditableHighlight(container: HTMLElement, target: PolishTarget): void {
+  container.replaceChildren()
+  if (target.kind !== "editable") return
+  if (!target.range.startContainer.isConnected || !target.range.endContainer.isConnected) return
+  const fieldRect = target.field.getBoundingClientRect()
+  const rects = Array.from(target.range.getClientRects())
+  for (const rect of rects) {
+    if (rect.width < 1 || rect.height < 1) continue
+    const left = Math.max(rect.left, fieldRect.left)
+    const top = Math.max(rect.top, fieldRect.top)
+    const right = Math.min(rect.right, fieldRect.right)
+    const bottom = Math.min(rect.bottom, fieldRect.bottom)
+    if (right <= left || bottom <= top) continue
+    const box = document.createElement("div")
+    box.className = "hl-rect"
+    box.style.left = `${left - 1}px`
+    box.style.top = `${top}px`
+    box.style.width = `${right - left + 2}px`
+    box.style.height = `${bottom - top}px`
+    container.append(box)
+  }
+}
+
+function clearPolishHighlight(container: HTMLElement, field: Field | null): void {
+  container.classList.remove("pulsing", "flash")
+  container.replaceChildren()
+  if (field) field.removeAttribute(POLISH_ATTR)
+}
+
+function ensureSelectionStyle(): void {
+  if (document.getElementById(POLISH_SELECTION_STYLE_ID)) return
+  const style = document.createElement("style")
+  style.id = POLISH_SELECTION_STYLE_ID
+  style.textContent = [
+    `[${POLISH_ATTR}="1"]::selection, [${POLISH_ATTR}="1"] *::selection { background: rgba(20, 156, 154, 0.28) !important; color: inherit !important; }`,
+    `[${POLISH_ATTR}="overlay"]::selection, [${POLISH_ATTR}="overlay"] *::selection { background: transparent !important; color: inherit !important; }`,
+  ].join("\n")
+  ;(document.head || document.documentElement).append(style)
+}
+
+type SelectionBounds = { left: number; top: number; right: number; bottom: number; endRight: number; endBottom: number }
+
+function targetSelectionBox(target: PolishTarget): SelectionBounds | null {
+  if (!target.field.isConnected) return null
+  const fieldRect = target.field.getBoundingClientRect()
+  if (fieldRect.width < 4 || fieldRect.height < 4) return null
+  if (target.kind === "text") {
+    return textControlSelectionBox(target.field, target.start, target.end, fieldRect)
+  }
+  if (!target.range.startContainer.isConnected || !target.range.endContainer.isConnected) return null
+  const trimmed = trimRangeTrailingWhitespace(target.range)
+  const rawRects = Array.from(trimmed.getClientRects()).filter((rect) => rect.width >= 0.5 && rect.height >= 0.5)
+  const rects = rawRects.length > 0 ? rawRects : Array.from(target.range.getClientRects()).filter((rect) => rect.width >= 0.5 && rect.height >= 0.5)
+  if (rects.length === 0) return null
+  let left = Number.POSITIVE_INFINITY
+  let top = Number.POSITIVE_INFINITY
+  let right = Number.NEGATIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+  let last: DOMRect | null = null
+  for (const rect of rects) {
+    const cLeft = Math.max(rect.left, fieldRect.left)
+    const cTop = Math.max(rect.top, fieldRect.top)
+    const cRight = Math.min(rect.right, fieldRect.right)
+    const cBottom = Math.min(rect.bottom, fieldRect.bottom)
+    if (cRight <= cLeft || cBottom <= cTop) continue
+    left = Math.min(left, cLeft)
+    top = Math.min(top, cTop)
+    right = Math.max(right, cRight)
+    bottom = Math.max(bottom, cBottom)
+    last = rect
+  }
+  if (!last || !Number.isFinite(left)) return null
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    endRight: Math.min(last.right, fieldRect.right),
+    endBottom: Math.min(last.bottom, fieldRect.bottom),
+  }
+}
+
+function trimRangeTrailingWhitespace(range: Range): Range {
+  const clone = range.cloneRange()
+  if (clone.endContainer.nodeType === Node.TEXT_NODE) {
+    const text = (clone.endContainer as Text).data
+    let end = clone.endOffset
+    while (end > 0 && /\s/.test(text[end - 1])) end--
+    if (clone.endContainer !== clone.startContainer || end > clone.startOffset) {
+      clone.setEnd(clone.endContainer, end)
+    }
+  }
+  return clone
+}
+
+function textControlSelectionBox(field: TextControl, start: number, end: number, fieldRect: DOMRect): SelectionBounds | null {
+  const value = field.value
+  const safeStart = Math.max(0, Math.min(value.length, Math.min(start, end)))
+  let safeEnd = Math.max(safeStart, Math.min(value.length, Math.max(start, end)))
+  while (safeEnd > safeStart && /\s/.test(value[safeEnd - 1])) safeEnd--
+  if (safeEnd <= safeStart) safeEnd = Math.max(safeStart + 1, Math.min(value.length, Math.max(start, end)))
+
+  const style = getComputedStyle(field)
+  const mirror = document.createElement("div")
+  const props = [
+    "boxSizing",
+    "width",
+    "height",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "borderTopWidth",
+    "borderRightWidth",
+    "borderBottomWidth",
+    "borderLeftWidth",
+    "fontFamily",
+    "fontSize",
+    "fontStyle",
+    "fontVariant",
+    "fontWeight",
+    "letterSpacing",
+    "lineHeight",
+    "textAlign",
+    "textIndent",
+    "textTransform",
+    "wordSpacing",
+    "tabSize",
+  ] as const
+  mirror.style.position = "fixed"
+  mirror.style.left = `${fieldRect.left}px`
+  mirror.style.top = `${fieldRect.top}px`
+  mirror.style.visibility = "hidden"
+  mirror.style.pointerEvents = "none"
+  mirror.style.overflow = "hidden"
+  mirror.style.borderStyle = "solid"
+  mirror.style.whiteSpace = field instanceof HTMLInputElement ? "pre" : "pre-wrap"
+  mirror.style.wordWrap = field instanceof HTMLInputElement ? "normal" : "break-word"
+  for (const prop of props) {
+    mirror.style[prop] = style[prop]
+  }
+
+  const beforeNode = document.createTextNode(value.slice(0, safeStart))
+  const span = document.createElement("span")
+  span.textContent = value.slice(safeStart, safeEnd)
+  const afterNode = document.createTextNode(value.slice(safeEnd) || "\u200b")
+  mirror.append(beforeNode, span, afterNode)
+  ;(document.body || document.documentElement).append(mirror)
+  mirror.scrollLeft = field.scrollLeft
+  mirror.scrollTop = field.scrollTop
+  const rects = Array.from(span.getClientRects()).filter((rect) => rect.width >= 0.5 && rect.height >= 0.5)
+  mirror.remove()
+
+  if (rects.length === 0) return null
+  let left = Number.POSITIVE_INFINITY
+  let top = Number.POSITIVE_INFINITY
+  let right = Number.NEGATIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+  let last: DOMRect | null = null
+  for (const rect of rects) {
+    const cLeft = Math.max(rect.left, fieldRect.left)
+    const cTop = Math.max(rect.top, fieldRect.top)
+    const cRight = Math.min(rect.right, fieldRect.right)
+    const cBottom = Math.min(rect.bottom, fieldRect.bottom)
+    if (cRight <= cLeft || cBottom <= cTop) continue
+    left = Math.min(left, cLeft)
+    top = Math.min(top, cTop)
+    right = Math.max(right, cRight)
+    bottom = Math.max(bottom, cBottom)
+    last = rect
+  }
+  if (!last || !Number.isFinite(left)) return null
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    endRight: Math.min(last.right, fieldRect.right),
+    endBottom: Math.min(last.bottom, fieldRect.bottom),
+  }
 }
 
 function getSelectionFor(field: HTMLElement): Selection | null {
@@ -702,10 +1566,17 @@ function buildWidget(shadow: ShadowRoot): {
   gear: HTMLButtonElement
   close: HTMLButtonElement
   mic: HTMLButtonElement
+  polish: HTMLButtonElement
+  undo: HTMLButtonElement
+  menu: HTMLElement
+  menuNote: HTMLElement
+  highlights: HTMLElement
   cluster: HTMLElement
 } {
   const style = document.createElement("style")
   style.textContent = WIDGET_CSS
+  const highlights = document.createElement("div")
+  highlights.id = "highlights"
   const dot = control("dot", "Voice input")
   const cluster = document.createElement("div")
   cluster.id = "cluster"
@@ -719,9 +1590,66 @@ function buildWidget(shadow: ShadowRoot): {
   const spin = document.createElement("span")
   spin.className = "spin"
   mic.append(icon("0 0 24 24", "18", micParts()), red, spin)
+
+  const polish = control("polish", "Polish text")
+  const polishSpin = document.createElement("span")
+  polishSpin.className = "spin"
+  polish.append(icon("0 0 24 24", "15", sparkleParts()), polishSpin)
+
+  const undo = control("undo", "Undo polish")
+  undo.append(icon("0 0 24 24", "14", undoParts()))
+
+  const menu = document.createElement("div")
+  menu.id = "polish-menu"
+  menu.setAttribute("role", "menu")
+  menu.setAttribute("aria-label", "Polish options")
+
+  const options: Array<{ mode: RewriteMode; title: string; sub: string; iconParts: () => SVGElement[]; badge?: string }> = [
+    { mode: "proofread", title: "Proofread", sub: "Fix typos & punctuation", iconParts: checkParts },
+    { mode: "email", title: "Email", sub: "Polite, structured email", iconParts: mailParts },
+    { mode: "shorter", title: "Shorter", sub: "Concise & direct", iconParts: cutParts },
+    { mode: "my_style", title: "My Style", sub: "Personal writing style", iconParts: styleParts, badge: "Soon" },
+  ]
+
+  for (const opt of options) {
+    const item = document.createElement("button")
+    item.type = "button"
+    item.className = opt.badge ? "menu-item placeholder" : "menu-item"
+    item.setAttribute("role", "menuitem")
+    item.dataset.mode = opt.mode
+    item.tabIndex = -1
+
+    const glyphWrap = document.createElement("span")
+    glyphWrap.className = "menu-icon"
+    glyphWrap.append(icon("0 0 24 24", "15", opt.iconParts()))
+
+    const copy = document.createElement("span")
+    copy.className = "menu-copy"
+    const titleRow = document.createElement("span")
+    titleRow.className = "menu-title"
+    titleRow.textContent = opt.title
+    if (opt.badge) {
+      const badge = document.createElement("span")
+      badge.className = "menu-badge"
+      badge.textContent = opt.badge
+      titleRow.append(badge)
+    }
+    const sub = document.createElement("span")
+    sub.className = "menu-sub"
+    sub.textContent = opt.sub
+    copy.append(titleRow, sub)
+    item.append(glyphWrap, copy)
+    menu.append(item)
+  }
+
+  const menuNote = document.createElement("div")
+  menuNote.id = "polish-note"
+  menuNote.hidden = true
+  menu.append(menuNote)
+
   cluster.append(gear, mic, close)
-  shadow.append(style, dot, cluster)
-  return { dot, gear, close, mic, cluster }
+  shadow.append(style, highlights, dot, cluster, polish, undo, menu)
+  return { dot, gear, close, mic, polish, undo, menu, menuNote, highlights, cluster }
 }
 
 function control(id: string, label: string): HTMLButtonElement {
@@ -752,6 +1680,44 @@ function micParts(): SVGElement[] {
     svg("rect", { x: "9", y: "3", width: "6", height: "10", rx: "3", fill: "currentColor" }),
     svg("path", { d: "M7 11a5 5 0 0 0 10 0", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }),
     svg("path", { d: "M12 16v3.5M9 19.5h6", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }),
+  ]
+}
+
+function sparkleParts(): SVGElement[] {
+  return [
+    svg("path", { fill: "currentColor", d: "M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5z" }),
+  ]
+}
+
+function undoParts(): SVGElement[] {
+  return [
+    svg("path", { d: "M9 8H4v5", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    svg("path", { d: "M4.5 12.5A7.5 7.5 0 1 1 7 18", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round" }),
+  ]
+}
+
+function checkParts(): SVGElement[] {
+  return [
+    svg("path", { d: "M4.5 12.5 9.5 17.5 19.5 6.5", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+  ]
+}
+
+function mailParts(): SVGElement[] {
+  return [
+    svg("rect", { x: "3", y: "5", width: "18", height: "14", rx: "2.5", fill: "none", stroke: "currentColor", "stroke-width": "1.9" }),
+    svg("path", { d: "m4.5 7 7.5 5.5L19.5 7", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+  ]
+}
+
+function cutParts(): SVGElement[] {
+  return [
+    svg("path", { d: "M5 7h14M5 12h10M5 17h7", fill: "none", stroke: "currentColor", "stroke-width": "2.1", "stroke-linecap": "round" }),
+  ]
+}
+
+function styleParts(): SVGElement[] {
+  return [
+    svg("path", { fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linejoin": "round", d: "m12 3.5 2.4 5 5.5.7-4 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5-4-3.8 5.5-.7L12 3.5z" }),
   ]
 }
 
@@ -802,6 +1768,199 @@ const WIDGET_CSS = `
     pointer-events: auto;
     opacity: 1;
     transform: scale(1);
+  }
+  #polish,
+  #undo {
+    color: #149c9a;
+    border: 1px solid rgba(20, 156, 154, 0.24);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+    transition:
+      opacity 0.2s ease,
+      transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+      background 0.18s ease,
+      border-color 0.18s ease,
+      box-shadow 0.22s ease;
+  }
+  #polish.ready,
+  #undo.ready {
+    pointer-events: auto;
+    opacity: 1;
+    transform: scale(1);
+  }
+  #polish svg {
+    transition: opacity 0.15s ease;
+  }
+  #polish.ready:hover {
+    background: #e6f8f8;
+    border-color: rgba(20, 156, 154, 0.55);
+    transform: scale(1.16);
+    box-shadow: 0 0 0 4px rgba(20, 156, 154, 0.22), 0 4px 12px rgba(20, 156, 154, 0.3);
+  }
+  #polish.ready:not(.active):not(.busy):hover svg {
+    animation: spin 2.8s linear infinite;
+  }
+  #polish.ready:active {
+    transform: scale(1.04);
+  }
+  #polish.ready.active {
+    background: #e6f8f8;
+    border-color: #149c9a;
+    transform: scale(1.1);
+    box-shadow: 0 0 0 3px rgba(20, 156, 154, 0.28), 0 3px 10px rgba(20, 156, 154, 0.24);
+  }
+  #polish.ready.active svg {
+    animation: none;
+    transform: none;
+  }
+  #polish > * { grid-area: 1 / 1; }
+  #polish .spin {
+    width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    border: 2px solid rgba(20, 156, 154, 0.25);
+    border-top-color: #149c9a;
+    border-radius: 50%;
+    opacity: 0;
+  }
+  #polish.busy { cursor: default; }
+  #polish.busy svg { opacity: 0; }
+  #polish.busy .spin {
+    opacity: 1;
+    animation: spin 0.85s linear infinite;
+  }
+  #undo.ready:hover {
+    background: #e6f8f8;
+    border-color: rgba(20, 156, 154, 0.55);
+    transform: scale(1.14);
+    box-shadow: 0 0 0 3px rgba(20, 156, 154, 0.2), 0 3px 10px rgba(20, 156, 154, 0.25);
+  }
+  #undo.ready:active {
+    transform: scale(1.02);
+  }
+  #highlights {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+  #highlights .hl-rect {
+    position: fixed;
+    border-radius: 4px;
+    background: rgba(20, 156, 154, 0.24);
+    box-shadow: 0 0 0 1px rgba(20, 156, 154, 0.36);
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  #highlights.pulsing .hl-rect {
+    animation: hl-pulse 1.1s ease-in-out infinite;
+  }
+  #highlights.flash .hl-rect {
+    background: rgba(20, 156, 154, 0.32);
+    animation: hl-fade 0.9s ease-out forwards;
+  }
+  #polish-menu {
+    position: fixed;
+    width: 224px;
+    padding: 6px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    box-sizing: border-box;
+  }
+  #polish-menu.show {
+    pointer-events: auto;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  #polish-menu .menu-item {
+    position: static;
+    width: 100%;
+    height: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: transparent;
+    color: #0f172a;
+    box-shadow: none;
+    text-align: left;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    transition: background 0.12s ease;
+  }
+  #polish-menu .menu-item:hover {
+    background: rgba(20, 156, 154, 0.1);
+  }
+  #polish-menu .menu-item.placeholder {
+    color: #64748b;
+  }
+  #polish-menu .menu-item.placeholder:hover {
+    background: #f8fafc;
+  }
+  #polish-menu .menu-icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 156, 154, 0.12);
+    color: #149c9a;
+  }
+  #polish-menu .menu-item.placeholder .menu-icon {
+    background: #f1f5f9;
+    color: #94a3b8;
+  }
+  #polish-menu .menu-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  #polish-menu .menu-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  #polish-menu .menu-sub {
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.3;
+    margin-top: 1px;
+  }
+  #polish-menu .menu-badge {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(20, 156, 154, 0.12);
+    color: #0f766e;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  #polish-note {
+    margin: 4px 6px 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(20, 156, 154, 0.08);
+    color: #0f766e;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  #polish-note.error {
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+  #polish-note[hidden] {
+    display: none;
   }
   #close {
     z-index: 1;
@@ -860,10 +2019,21 @@ const WIDGET_CSS = `
   @keyframes spin {
     to { transform: rotate(360deg); }
   }
+  @keyframes hl-pulse {
+    0%, 100% { opacity: 0.95; }
+    50% { opacity: 0.45; }
+  }
+  @keyframes hl-fade {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #dot.show { animation: none; box-shadow: 0 0 3.5px 2px rgba(62, 230, 128, 0.8); }
     #mic.recording .red { animation: none; }
     #mic.transcribing .spin { animation: none; }
+    #polish.busy .spin { animation: none; }
+    #polish.ready:hover svg { animation: none; }
+    #highlights.pulsing .hl-rect { animation: none; }
   }
 `
 

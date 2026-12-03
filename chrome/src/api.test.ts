@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { ApiError, activateLicense, fetchStatus, isExhausted, minutesLeft, transcribeAudio, type Status } from "./api.js"
+import { ApiError, activateLicense, fetchStatus, isExhausted, minutesLeft, rewriteText, transcribeAudio, type Status } from "./api.js"
 
 const BASE = "https://api.example"
 const ID = "11111111-2222-4333-8444-555555555555"
@@ -75,4 +75,17 @@ test("exhausted only applies to the free plan", () => {
   assert.equal(isExhausted(status), false)
   assert.equal(isExhausted(null), false)
   assert.equal(minutesLeft(status), 28)
+})
+
+test("rewriteText posts selected text and mode and returns rewritten text", async () => {
+  let payload = ""
+  const fake = (async (url: string, init: RequestInit) => {
+    assert.equal(url, `${BASE}/v1/rewrite`)
+    payload = String(init.body)
+    return Response.json({ text: " Cleaned up. ", status })
+  }) as typeof fetch
+  const result = await rewriteText(BASE, ID, "  um cleaned up ", "proofread", fake)
+  assert.equal(result.text, "Cleaned up.")
+  assert.match(payload, /"mode":"proofread"/)
+  assert.match(payload, /"text":"um cleaned up"/)
 })

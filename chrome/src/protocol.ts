@@ -2,9 +2,13 @@ import { isStatus, type Status } from "./api.js"
 
 export type SwAction = "start" | "stop" | "cancel" | "options" | "panel" | "status"
 
+export const REWRITE_MODES = ["proofread", "email", "shorter", "my_style"] as const
+export type RewriteMode = (typeof REWRITE_MODES)[number]
+
 export type SwRequest =
   | { target: "sw"; action: SwAction }
   | { target: "sw"; action: "license"; licenseKey: string }
+  | { target: "sw"; action: "rewrite"; mode: RewriteMode; text: string }
 
 export type ContentRequest = { target: "content"; action: "host" }
 
@@ -23,11 +27,16 @@ export type OffscreenResponse =
 
 const SW_ACTIONS: readonly unknown[] = ["start", "stop", "cancel", "options", "panel", "status"]
 
+export function isRewriteMode(value: unknown): value is RewriteMode {
+  return typeof value === "string" && (REWRITE_MODES as readonly string[]).includes(value)
+}
+
 export function isSwRequest(value: unknown): value is SwRequest {
   if (typeof value !== "object" || value === null) return false
-  const candidate = value as { target?: unknown; action?: unknown; licenseKey?: unknown }
+  const candidate = value as { target?: unknown; action?: unknown; licenseKey?: unknown; mode?: unknown; text?: unknown }
   if (candidate.target !== "sw") return false
   if (candidate.action === "license") return typeof candidate.licenseKey === "string"
+  if (candidate.action === "rewrite") return isRewriteMode(candidate.mode) && typeof candidate.text === "string"
   return SW_ACTIONS.includes(candidate.action)
 }
 

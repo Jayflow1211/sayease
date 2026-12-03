@@ -262,49 +262,6 @@ body.locked .choose {
   white-space: nowrap;
 }
 
-.review {
-  width: min(320px, 100%);
-  margin: 26px auto 0;
-  padding: 16px 16px 14px;
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 10px 28px rgba(18, 70, 84, 0.08);
-}
-
-.review-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.avatar {
-  display: block;
-  flex: none;
-  border-radius: 50%;
-}
-
-.review-name {
-  margin: 0;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.stars {
-  display: flex;
-  justify-content: center;
-  gap: 3px;
-  margin-top: 4px;
-}
-
-.review-text {
-  margin: 10px 0 0;
-  color: #4a4a4a;
-  font-size: 14.5px;
-  line-height: 1.45;
-}
-
 @media (max-width: 840px) {
   .brand {
     position: static;

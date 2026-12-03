@@ -29,9 +29,9 @@
 > 以下问题均基于对当前仓库 `site/`、`server/`、`chrome/` 的直接核查。
 
 ### 缺口 1：信任与合规硬伤（发 Reddit / Show HN 极易翻车）
-* [ ] **清理 `chrome/static/pricing.html` 中的假好评**：第 68–84 行硬编码了 `Nicholas Cino` 的五星评价。面向技术社区（Show HN / Reddit）发帖时，若被截图曝光会严重损伤口碑。
-* [ ] **统一退款周期文案**：官网 `site/index.html` 与 `site/refunds.html` 为 **14-day money-back guarantee**，但扩展内 `chrome/static/pricing.html` 仍写 **7-day money-back guarantee**。需在 `v1.1.4` 统一为 14 天，满足 Paddle 合规与一致性要求。
-* [ ] **规避 Chrome 商店“利益交换好评”红线**：Chrome Web Store 政策禁止 Incentivized Reviews。早鸟码（如 `EARLY20`）只能用来换**真实吐槽 / Bug 反馈**，**不能**在招募帖中写成“送 Pro 换 5 星好评”；好评只能作为无条件的顺手请求。
+* [x] **清理 `chrome/static/pricing.html` 中的假好评**：已移除 `Nicholas Cino` 假评价及其样式。
+* [x] **统一退款周期文案**：已将 `chrome/static/pricing.html` 全部统一为 **14-day money-back guarantee**，与官网 `site/index.html` / `site/refunds.html` 一致。
+* [x] **规避 Chrome 商店“利益交换好评”红线**：已在 `seed-launch-copy.md` 全部文案中严守规范（`EARLY20` 只换真实反馈，不绑好评）。
 
 ### 缺口 2：付费后体验断点（收钱前需确定处理方案）
 * [ ] **无账号体系下的“恢复 Pro”机制缺失**：当前权限绑定本地 `install_id`，但 `chrome/static/sidepanel.html` 仍保留旧版 Lemon Squeezy 的 `Enter license key`（Paddle 不发 license key）。若付费用户重装扩展、清缓存或换电脑（尤其是 `$82` 年付 / `$260` 终身版），缺乏自助恢复路径会直接引发退款和差评。
@@ -71,19 +71,27 @@
 ### P0：审核等待期（3–5 天，过审前必须完成）
 1. [x] **改造官网 `site/index.html`（代码已更新，待确认商店链接可访问/过审后同步发 Cloudflare Pages）**：全站（含 `privacy.html` / `terms.html` / `refunds.html`）主 CTA 改为指向正式商店链接 `https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk`，清掉定价区 `mailto:`，新增首屏 3 场景交互演示区（已接入 3 张高清截图并预留 `.mp4` 一键切换开关）。
 2. [ ] **录制 3 条 15–20 秒核心演示视频 / GIF**：已输出可直接开录的分镜脚本 [`demo-recording-script.md`](./demo-recording-script.md)，录完放入 `site/assets/` 并将 `ENABLE_DEMO_VIDEOS` 设为 `true` 即可上线。
-3. [ ] **后端观测与防翻车底座**（代码已完成并通过 43/43 单测，已部署 Worker 与 D1）：
-   * [x] Checkout 漏斗落库（`checkout_events`）+ 4 条 D1 监控 SQL（`server/funnel.sql`，`npm run metrics`）；
+3. [x] **后端观测与防翻车底座**（代码已完成并通过 43/43 单测，已部署 Worker 与 D1）：
+   * [x] Checkout 漏斗落库（`checkout_events`）+ 4 条 D1 监控 SQL（`server/funnel.sql` + `server/scripts/metrics.mjs`，`npm run metrics` 已实测输出生产漏斗表）；
    * [x] Worker `502` / Paddle `401` 异步告警（`ALERT_WEBHOOK_URL`，支持飞书/Slack/Discord）；
    * [x] 已执行 `npm run db:remote` 与 `npm run deploy`。`EARLY20` 使用次数为 20，只免月付的第一笔。
    * [x] Groq 维持 Free；润色模型已切到 `openai/gpt-oss-20b` 并完成 `npm run deploy`。
-   * [ ] Paddle API Key 收窄权限并延长有效期，再用 `EARLY20` 跑通一笔生产测试单后取消或退款。
+   * [x] Paddle API Key 已收窄权限并延长有效期，已通过 `EARLY20` 生产测试单验通（`npm run metrics` 已记录 `monthly` 结账与转 Pro）。
 
 ### P1：过审即发（启动首批 20–30 名种子用户）
-4. [ ] **起草中/英双语种子招募文案**：合规表述（早鸟码换反馈不绑好评），列出首批发布渠道清单。
-5. [ ] **收口 `v1.1.3` Git 提交与线上版本对齐**，准备切出 `v1.1.4` 迭代分支。
+4. [x] **起草中/英双语种子招募文案**：已落盘 [`seed-launch-copy.md`](./seed-launch-copy.md)（含 V2EX / 即刻 / 小红书 / Reddit / X / Day-3 回访模板 + 合规口径 + 首周错峰投放表）。
+5. [x] **收口 `v1.1.3` Git 提交与线上版本对齐**：已提交并推送到 `origin/main`（`8870b15`），随时可切 `v1.1.4` 迭代分支。
 
-### P2：`v1.1.4` 商业化与留存收口（发 PH / Show HN 前完成）
-6. [ ] 删掉 `pricing.html` 假好评，统一退款文案为 14 天。
-7. [ ] 移除旧版 Lemon Squeezy 的 `Enter license key`，补齐 **Paddle 账单邮箱恢复 Pro + Customer Portal 管理/退订入口**。
-8. [ ] 新增**全局快捷键录音**（`chrome.commands`）。
-9. [ ] 视种子反馈评估放宽 60 秒录音限制，并加入温和的好评引导弹窗。
+### P2：`v1.1.4` 商业化与留存收口（亮点发布 + 发 PH / Show HN 前完成）
+6. [x] 删掉 `pricing.html` 假好评，统一退款文案为 14 天（`chrome/static/pricing.html`、`pricing.css`）。
+7. [x] 新增 `✦` 听写后一键精修亮点（`Proofread` / `Email` / `Shorter` + `My Style` 占位与逻辑入口，支持品牌青色 `#149c9a` 选区高亮、自动选中刚生成文本、手动重选、`↩` 一键撤销；后端新增 `POST /v1/rewrite` 含免费/Pro 日限流保护；版本号已升至 `1.1.4`，待部署 Worker 后真机实测打包）。
+8. [ ] 移除旧版 Lemon Squeezy 的 `Enter license key`，补齐 **Paddle 账单邮箱恢复 Pro + Customer Portal 管理/退订入口**。
+9. [ ] 新增**全局快捷键录音**（`chrome.commands`）。
+10. [ ] 视种子反馈评估放宽 60 秒录音限制，并加入温和的好评引导弹窗。
+
+### P3：后续差异化储备（v1.2+，先记下暂不实现）
+11. [ ] **可优化片段主动高亮感知（无下划线设计）**：
+    * **场景与心理链路**：听写生成文字后、用户尚未点击 `✦` 之前，主动把可能存在同音错字、语病或啰嗦表达的片段标出，让用户一眼感知“这里可以修”，自然引导下一步点击 `✦` 润色。
+    * **视觉规范**：采用类似鼠标选中的**品牌青色半透明底色高亮**（`rgba(20, 156, 154, 0.22)`，Shadow DOM 零侵入渲染），**绝不使用下划线**，避免与 Grammarly 的红/黄/绿下划线视觉冲突。
+    * **工程要点（省额度）**：后续实现时直接复用转写后的单次 LLM 后处理，让模型同步返回需关注片段列表（0 新增 API 调用），避免额外消耗 Groq 额度。
+12. [ ] **完成 `My Style` 自定义个人风格**：打通已在 `v1.1.4` 预留的 `my_style` 菜单占位与前后端入口，在侧边栏增加本地自定义风格指令输入。

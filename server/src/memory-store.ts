@@ -39,6 +39,10 @@ export class MemoryStore implements Store {
     return this.daily.get(`${key}|${day}`) ?? 0
   }
 
+  async addDaily(key: string, amount: number, day: string): Promise<void> {
+    this.daily.set(`${key}|${day}`, (this.daily.get(`${key}|${day}`) ?? 0) + amount)
+  }
+
   async addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void> {
     const bump = (key: string) => this.daily.set(`${key}|${day}`, (this.daily.get(`${key}|${day}`) ?? 0) + seconds)
     bump(`install:${id}`)

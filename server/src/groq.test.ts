@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { transcribe } from "./groq.js"
+import { rewriteText, transcribe } from "./groq.js"
 
 const audio = new Blob([new Uint8Array(32)], { type: "audio/webm" })
 
@@ -44,4 +44,23 @@ test("polish failure keeps the whisper text", async () => {
 
   const result = await transcribe(audio, "test-key", fetchImpl)
   assert.equal(result.text, "hello there")
+})
+
+test("rewriteText calls gpt-oss-20b, strips tags, normalizes CJK punctuation, and retries once on 429", async () => {
+  let attempts = 0
+  let sentBody: { model?: string; messages?: Array<{ content?: string }> } = {}
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    assert.match(String(input), /chat\/completions/)
+    attempts += 1
+    sentBody = JSON.parse(String(init?.body)) as typeof sentBody
+    if (attempts === 1) return new Response("busy", { status: 429, headers: { "retry-after": "0" } })
+    return Response.json({
+      choices: [{ message: { content: "<think>fix homophones</think><text>今天解封了,明天回去工作.</text>" } }],
+    })
+  }) as typeof fetch
+
+  const result = await rewriteText("今天解放放置了，明天回去工作", "proofread", "test-key", fetchImpl)
+  assert.equal(attempts, 2)
+  assert.equal(sentBody.model, "openai/gpt-oss-20b")
+  assert.equal(result, "今天解封了，明天回去工作。")
 })

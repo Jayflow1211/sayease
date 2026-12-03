@@ -1,4 +1,4 @@
-import { ApiError, activateLicense, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, type Status } from "./api.js"
+import { ApiError, activateLicense, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, rewriteText, type Status } from "./api.js"
 import { API_BASE } from "./config.js"
 import { asOffscreenResponse, isOffscreenRequest, isSwRequest, type SwRequest, type SwResponse } from "./protocol.js"
 
@@ -49,6 +49,23 @@ async function handle(message: SwRequest, owner: string, windowId: number | unde
       const status = await activateLicense(API_BASE, await installId(), message.licenseKey)
       await saveStatus(status)
       return { ok: true, status }
+    }
+    case "rewrite": {
+      // Reserved entry point for future My Style customization.
+      if (message.mode === "my_style") {
+        return { ok: false, error: messageFor("style_not_implemented"), code: "style_not_implemented" }
+      }
+      try {
+        const result = await rewriteText(API_BASE, await installId(), message.text, message.mode)
+        await saveStatus(result.status)
+        return { ok: true, text: result.text, status: result.status }
+      } catch (error) {
+        if (error instanceof ApiError) {
+          if (error.status) await saveStatus(error.status)
+          if (needsPaywall(error.code)) await openPanel(windowId)
+        }
+        throw error
+      }
     }
     case "cancel":
       if (await chrome.offscreen.hasDocument()) await chrome.runtime.sendMessage({ target: "offscreen", action: "cancel", owner })

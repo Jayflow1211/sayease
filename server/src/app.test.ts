@@ -32,6 +32,9 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
     calls.push({ url, init })
     if (url.includes("groq.com")) {
       if (groq.status && groq.status !== 200) return new Response("{}", { status: groq.status })
+      if (url.includes("/chat/completions")) {
+        return Response.json({ choices: [{ message: { content: groq.text ?? "Polished text." } }] })
+      }
       return Response.json({ text: ` ${groq.text ?? "Hello there."} `, duration: groq.duration ?? 4.2 })
     }
     if (url.includes("/licenses/")) return Response.json(license)
@@ -444,4 +447,55 @@ test("a license from another store is rejected", async () => {
   const response = await call("/v1/license", { method: "POST", id: ID, body: JSON.stringify({ licenseKey: "KEY-1" }) })
   assert.equal(response.status, 400)
   assert.equal((await response.json()).error, "license_rejected")
+})
+
+test("rewrite supports proofread/email/shorter and reserves my_style placeholder", async () => {
+  const { call, store } = setup({ text: "Hi Alex,\n\nLet's meet at 3 PM.\n\nBest,\nJordan" })
+  const ok = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "hi alex lets meet at 3pm jordan", mode: "email" }),
+  })
+  assert.equal(ok.status, 200)
+  const body = await ok.json()
+  assert.equal(body.mode, "email")
+  assert.match(body.text, /Hi Alex/)
+  assert.equal(store.daily.get(`rewrite:install:${ID}|2026-11-15`), 1)
+  assert.equal(store.installs.get(ID)!.usedSeconds, 0)
+
+  const reserved = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "hello world", mode: "my_style" }),
+  })
+  assert.equal(reserved.status, 501)
+  assert.equal((await reserved.json()).error, "style_not_implemented")
+
+  const badMode = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "hello", mode: "unknown" }),
+  })
+  assert.equal(badMode.status, 400)
+
+  const tooLong = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "a".repeat(2600), mode: "shorter" }),
+  })
+  assert.equal(tooLong.status, 413)
+
+  store.daily.set(`rewrite:install:${ID}|2026-11-15`, 50)
+  const limited = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "hello world", mode: "proofread" }),
+  })
+  assert.equal(limited.status, 429)
+  assert.equal((await limited.json()).error, "rewrite_limit")
 })

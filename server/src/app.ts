@@ -1,5 +1,5 @@
 import { sendAlert } from "./alert.js"
-import { transcribe } from "./groq.js"
+import { isRewriteMode, rewriteText, transcribe } from "./groq.js"
 import { activateLicense, validateLicense, verifySignature } from "./lemon.js"
 import { isPaddleWebhookIp } from "./paddle-ip.js"
 import { decidePaddleEvent, verifyPaddleSignature, type PaddlePrices } from "./paddle.js"
@@ -17,6 +17,10 @@ import {
 import type { Store } from "./store.js"
 
 const MAX_AUDIO_BYTES = 1_500_000
+const MAX_REWRITE_CHARS = 2_500
+const FREE_DAILY_REWRITES = 50
+const FREE_IP_DAILY_REWRITES = 100
+const PRO_DAILY_REWRITES = 200
 const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type Config = {
@@ -60,6 +64,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/license") return await license(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/lemonsqueezy") return await webhook(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
@@ -167,6 +172,61 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   await deps.store.addUsage(install.id, seconds, day, !verdict.pro, verdict.pro ? null : ipKey)
   const updated = (await deps.store.getInstall(install.id)) ?? install
   return json({ text: transcript.text, seconds, status: await describe(updated, deps) })
+}
+
+async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
+  const install = await loadInstall(request, deps)
+  if (!install) return json({ error: "bad_install_id" }, 400)
+  const body = (await request.json().catch(() => ({}))) as { text?: unknown; mode?: unknown }
+  const mode = body.mode
+  if (!isRewriteMode(mode)) return json({ error: "bad_mode" }, 400)
+  if (mode === "my_style") {
+    return json({ error: "style_not_implemented", message: "My Style is coming soon." }, 501)
+  }
+  const text = typeof body.text === "string" ? body.text.trim() : ""
+  if (!text) return json({ error: "empty_text" }, 400)
+  if (text.length > MAX_REWRITE_CHARS) return json({ error: "text_too_long" }, 413)
+
+  const now = deps.now()
+  const day = utcDay(now)
+  const pro = isPro(install, now)
+  const ipHash = await hash(request.headers.get("CF-Connecting-IP") ?? "unknown", deps.config.ipSalt)
+  const installKey = `rewrite:install:${install.id}`
+  const ipKey = `rewrite:ip:${ipHash}`
+  const [installToday, ipToday] = await Promise.all([
+    deps.store.dailySeconds(installKey, day),
+    deps.store.dailySeconds(ipKey, day),
+  ])
+
+  if (pro) {
+    if (installToday >= PRO_DAILY_REWRITES) {
+      return json({ error: "daily_limit", status: await describe(install, deps) }, 429)
+    }
+  } else {
+    if (remainingFreeSeconds(install, deps.config.limits) <= 0) {
+      return json({ error: "quota_exhausted", status: await describe(install, deps) }, 402)
+    }
+    if (installToday >= FREE_DAILY_REWRITES) {
+      return json({ error: "rewrite_limit", status: await describe(install, deps) }, 429)
+    }
+    if (ipToday >= FREE_IP_DAILY_REWRITES) {
+      return json({ error: "ip_limit", status: await describe(install, deps) }, 429)
+    }
+  }
+
+  let rewritten: string
+  try {
+    rewritten = await rewriteText(text, mode, deps.config.groqApiKey, deps.fetch)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("Rewrite failed", message)
+    notifyAlert(deps, `rewrite:${message}`, "Groq rewrite failed (502)", `Mode: ${mode}, Error: ${message}, Install: ${install.id.slice(0, 8)}`)
+    return json({ error: "rewrite_failed" }, 502)
+  }
+
+  await deps.store.addDaily(installKey, 1, day)
+  if (!pro) await deps.store.addDaily(ipKey, 1, day)
+  return json({ text: rewritten, mode, status: await describe(install, deps) })
 }
 
 async function license(request: Request, deps: Deps): Promise<Response> {

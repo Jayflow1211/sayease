@@ -26,7 +26,12 @@ const MESSAGES: Record<string, string> = {
   quota_exhausted: "Your free minutes are used up. Upgrade to keep dictating.",
   ip_limit: "Too many free minutes from this network today. Try again tomorrow, or upgrade.",
   daily_limit: "You reached today's fair-use limit. It resets at midnight UTC.",
+  rewrite_limit: "You reached today's free polish limit. Try again tomorrow, or upgrade.",
   transcription_failed: "Transcription failed. Please try again.",
+  rewrite_failed: "Polish failed. Please try again.",
+  text_too_long: "Select a shorter passage (up to 2,500 characters).",
+  empty_text: "Select some text to polish.",
+  style_not_implemented: "My Style is coming soon.",
   audio_too_large: "The recording was too long.",
   empty_audio: "No audio captured",
   license_rejected: "This license key was not accepted.",
@@ -62,6 +67,26 @@ export async function transcribeAudio(base: string, installId: string, audio: Bl
   })) as { text?: unknown; seconds?: unknown; status?: unknown }
   if (typeof body.text !== "string" || !isStatus(body.status)) throw new ApiError("bad_response", messageFor("bad_response"))
   return { text: body.text.trim(), seconds: typeof body.seconds === "number" ? body.seconds : 0, status: body.status }
+}
+
+export type RewriteResult = { text: string; status: Status }
+
+export async function rewriteText(
+  base: string,
+  installId: string,
+  text: string,
+  mode: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RewriteResult> {
+  const trimmed = text.trim()
+  if (!trimmed) throw new ApiError("empty_text", messageFor("empty_text"))
+  const body = (await call(fetchImpl, `${base}/v1/rewrite`, {
+    method: "POST",
+    headers: { "X-Install-Id": installId, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: trimmed, mode }),
+  })) as { text?: unknown; status?: unknown }
+  if (typeof body.text !== "string" || !isStatus(body.status)) throw new ApiError("bad_response", messageFor("bad_response"))
+  return { text: body.text.trim(), status: body.status }
 }
 
 export async function activateLicense(base: string, installId: string, licenseKey: string, fetchImpl: typeof fetch = fetch): Promise<Status> {

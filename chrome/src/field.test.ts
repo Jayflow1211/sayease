@@ -8,6 +8,8 @@ import {
   isDictationCandidate,
   needsOptionsPage,
   outerFieldEdge,
+  polishAnchorSpots,
+  replaceTextControl,
   widgetSpots,
 } from "./field.js"
 
@@ -147,4 +149,45 @@ test("accepts standard contenteditable hosts and skips excluded or readonly ones
   assert.equal(isContentEditableCandidate("div", "true", true, true, false), false)
   assert.equal(isContentEditableCandidate("div", "true", true, false, true), false)
   assert.equal(isContentEditableCandidate("body", "true", true, false, false), false)
+})
+
+test("places the polish button centered below the mic without overlapping gear or close", () => {
+  const spots = widgetSpots({ left: 300, firstLineCenter: 200 }, { width: 1200, height: 800 })
+  assert.equal(spots.polish.size, 28)
+  assert.equal(spots.polish.x + spots.polish.size / 2, spots.mic.x + spots.mic.size / 2)
+  assert.equal(spots.polish.y, spots.mic.y + spots.mic.size + 6)
+  assert.equal(spots.undo.x, spots.polish.x)
+  assert.equal(spots.undo.y, spots.polish.y + spots.polish.size + 6)
+
+  const edge = widgetSpots({ left: 10, firstLineCenter: 80 }, { width: 800, height: 600 })
+  assert.ok(edge.gear.y !== edge.polish.y || edge.gear.x !== edge.polish.x)
+})
+
+test("replaceTextControl swaps only the selected span and returns new offsets", () => {
+  assert.deepEqual(replaceTextControl("Hi Alex, um lets meet tomorrow.", 9, 31, "Let's meet tomorrow."), {
+    start: 9,
+    end: 29,
+    text: "Let's meet tomorrow.",
+    value: "Hi Alex, Let's meet tomorrow.",
+  })
+  assert.equal(replaceTextControl("hello", 0, 5, "   "), null)
+})
+
+test("polishAnchorSpots places polish at selection end bottom-right and menu below without covering text", () => {
+  const layout = polishAnchorSpots(
+    { left: 200, top: 120, right: 620, bottom: 185, endRight: 430, endBottom: 185 },
+    { width: 1280, height: 800 },
+    { width: 224, height: 220 },
+  )
+  assert.equal(layout.polish.x, 434)
+  assert.equal(layout.polish.y, 189)
+  assert.ok(layout.menu.y >= layout.polish.y + layout.polish.size)
+  assert.ok(layout.menu.y > 185)
+
+  const nearBottom = polishAnchorSpots(
+    { left: 200, top: 520, right: 620, bottom: 560, endRight: 430, endBottom: 560 },
+    { width: 1280, height: 620 },
+    { width: 224, height: 220 },
+  )
+  assert.ok(nearBottom.menu.y + 220 <= 520)
 })
