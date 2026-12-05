@@ -99,6 +99,7 @@ function install(): void {
   let knownVocab = new Set<string>()
   let vocabCandidate: string | null = null
   let vocabBusy = false
+  let lastUnsavedKey: string | null = null
 
   const applyVocab = (value: unknown): void => {
     const list = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
@@ -636,6 +637,7 @@ function install(): void {
     window.clearTimeout(undoTimer)
     polishTarget = target
     polishMenuOpen = true
+    lastUnsavedKey = null
     setMenuNote("")
     syncMenuVocab(target.text)
     selectPolishTarget(target)
@@ -644,7 +646,7 @@ function install(): void {
     place()
   }
 
-  function syncMenuVocab(text: string, justUnsaved = false): void {
+  function syncMenuVocab(text: string): void {
     const candidate = dictionaryCandidate(text)
     vocabCandidate = candidate
     if (!candidate) {
@@ -655,16 +657,18 @@ function install(): void {
       menuDictSub.textContent = "Select a word or short phrase"
       return
     }
-    const saved = knownVocab.has(candidate.toLowerCase())
+    const key = candidate.toLowerCase()
+    const saved = knownVocab.has(key)
+    const showUnsaved = !saved && lastUnsavedKey === key
     menuDict.disabled = false
     menuDict.classList.remove("placeholder")
     menuDict.classList.toggle("saved", saved)
-    menuDict.classList.toggle("unsaved", !saved && justUnsaved)
+    menuDict.classList.toggle("unsaved", showUnsaved)
     if (saved) {
       menuDictBadge.hidden = false
       menuDictBadge.textContent = "Saved"
       menuDictSub.textContent = `Click to unsave "${candidate}"`
-    } else if (justUnsaved) {
+    } else if (showUnsaved) {
       menuDictBadge.hidden = false
       menuDictBadge.textContent = "Unsave"
       menuDictSub.textContent = `Save "${candidate}" for voice`
@@ -683,9 +687,14 @@ function install(): void {
     const result = await send({ target: "sw", action: currentlySaved ? "remove-vocab" : "add-vocab", term })
     vocabBusy = false
     if (result.ok) {
-      if (currentlySaved) knownVocab.delete(key)
-      else knownVocab.add(key)
-      if (polishTarget) syncMenuVocab(polishTarget.text, currentlySaved)
+      if (currentlySaved) {
+        knownVocab.delete(key)
+        lastUnsavedKey = key
+      } else {
+        knownVocab.add(key)
+        lastUnsavedKey = null
+      }
+      if (polishTarget) syncMenuVocab(polishTarget.text)
     }
   }
 
