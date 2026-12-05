@@ -4,20 +4,20 @@ const WHISPER_MODEL = "whisper-large-v3-turbo"
 // llama-3.1-8b-instant left Groq's free and Developer tiers on 2026-08-16 (Enterprise only).
 // gpt-oss-20b is Groq's free-tier replacement. Free caps: 30 RPM, 1,000 RPD, 8K TPM, 200K TPD.
 const POLISH_MODEL = "openai/gpt-oss-20b"
-const TRANSCRIBE_TIMEOUT_MS = 30_000
-const POLISH_TIMEOUT_MS = 4_000
+const TRANSCRIBE_TIMEOUT_MS = 45_000
+const POLISH_TIMEOUT_MS = 6_000
 const REWRITE_TIMEOUT_MS = 12_000
 const RATE_LIMIT_RETRY_MS = 800
 
 export const REWRITE_MODES = ["proofread", "email", "shorter", "my_style"] as const
 export type RewriteMode = (typeof REWRITE_MODES)[number]
-export type ActiveRewriteMode = Exclude<RewriteMode, "my_style">
+export type StandardRewriteMode = Exclude<RewriteMode, "my_style">
 
 export function isRewriteMode(value: unknown): value is RewriteMode {
   return typeof value === "string" && (REWRITE_MODES as readonly string[]).includes(value)
 }
 
-const REWRITE_PROMPTS: Record<ActiveRewriteMode, string> = {
+const REWRITE_PROMPTS: Record<StandardRewriteMode, string> = {
   proofread: [
     "You are a careful proofreader for speech-to-text drafts.",
     "Fix speech-recognition homophone mistakes, typos, grammar errors, and punctuation inside <text> tags, and output ONLY the corrected text with no tags, quotes, or explanations.",
@@ -62,8 +62,38 @@ const POLISH_SYSTEM_PROMPT = [
 
 export type Transcript = { text: string; duration: number }
 
-export async function transcribe(audio: Blob, apiKey: string, fetchImpl: typeof fetch): Promise<Transcript> {
-  const response = await postTranscriptionWithRetry(audio, apiKey, fetchImpl)
+export function sanitizeVocabulary(input: string[] | string | undefined): string[] {
+  const raw = Array.isArray(input) ? input : typeof input === "string" ? input.split(/[\n,，;；]+/) : []
+  const seen = new Set<string>()
+  const result: string[] = []
+  let total = 0
+  for (const item of raw) {
+    if (typeof item !== "string") continue
+    const cleaned = item.replace(/[<>`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40)
+    if (cleaned.length < 2) continue
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    if (result.length >= 50 || total + cleaned.length + 2 > 400) break
+    seen.add(key)
+    result.push(cleaned)
+    total += cleaned.length + 2
+  }
+  return result
+}
+
+export function sanitizeStyle(input: unknown): string {
+  if (typeof input !== "string") return ""
+  return input.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 300)
+}
+
+export async function transcribe(
+  audio: Blob,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  vocabulary?: string[],
+): Promise<Transcript> {
+  const vocab = sanitizeVocabulary(vocabulary)
+  const response = await postTranscriptionWithRetry(audio, apiKey, fetchImpl, vocab)
   warnIfWhisperQuotaLow(response)
   const raw = await response.text()
   if (!response.ok) throw new Error(`Groq ${response.status}`)
@@ -74,13 +104,21 @@ export async function transcribe(audio: Blob, apiKey: string, fetchImpl: typeof 
   const rawText = parsed.text.trim()
   if (!rawText) return { text: "", duration }
 
-  const polished = normalizeChinesePunctuation(await polishTranscript(rawText, apiKey, fetchImpl))
+  const polished = normalizeChinesePunctuation(await polishTranscript(rawText, apiKey, fetchImpl, vocab))
   return { text: polished, duration }
 }
 
-async function polishTranscript(rawText: string, apiKey: string, fetchImpl: typeof fetch): Promise<string> {
+async function polishTranscript(
+  rawText: string,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  vocab: string[] = [],
+): Promise<string> {
   if (rawText.length < 4) return rawText
   try {
+    const systemPrompt = vocab.length
+      ? `${POLISH_SYSTEM_PROMPT}\n6. User's personal vocabulary/preferred spellings (use exact spelling & casing when relevant): ${vocab.join(", ")}.`
+      : POLISH_SYSTEM_PROMPT
     const response = await fetchImpl(CHAT_ENDPOINT, {
       method: "POST",
       headers: {
@@ -93,7 +131,7 @@ async function polishTranscript(rawText: string, apiKey: string, fetchImpl: type
         reasoning_effort: "low",
         max_tokens: Math.min(512, Math.max(128, Math.ceil(rawText.length * 2))),
         messages: [
-          { role: "system", content: POLISH_SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt },
           { role: "user", content: `<transcript>\n${rawText}\n</transcript>` },
         ],
       }),
@@ -118,12 +156,19 @@ async function polishTranscript(rawText: string, apiKey: string, fetchImpl: type
   }
 }
 
-function postTranscription(audio: Blob, apiKey: string, fetchImpl: typeof fetch, timeoutMs = TRANSCRIBE_TIMEOUT_MS): Promise<Response> {
+function postTranscription(
+  audio: Blob,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  vocab: string[] = [],
+  timeoutMs = TRANSCRIBE_TIMEOUT_MS,
+): Promise<Response> {
+  const prompt = vocab.length ? `${vocab.join(", ")}. ${WHISPER_PROMPT}` : WHISPER_PROMPT
   const body = new FormData()
   body.append("file", audio, "audio.webm")
   body.append("model", WHISPER_MODEL)
   body.append("temperature", "0")
-  body.append("prompt", WHISPER_PROMPT)
+  body.append("prompt", prompt)
   body.append("response_format", "verbose_json")
   return fetchImpl(TRANSCRIBE_ENDPOINT, {
     method: "POST",
@@ -133,12 +178,17 @@ function postTranscription(audio: Blob, apiKey: string, fetchImpl: typeof fetch,
   })
 }
 
-async function postTranscriptionWithRetry(audio: Blob, apiKey: string, fetchImpl: typeof fetch): Promise<Response> {
-  const first = await postTranscription(audio, apiKey, fetchImpl)
+async function postTranscriptionWithRetry(
+  audio: Blob,
+  apiKey: string,
+  fetchImpl: typeof fetch,
+  vocab: string[] = [],
+): Promise<Response> {
+  const first = await postTranscription(audio, apiKey, fetchImpl, vocab)
   if (first.status !== 429) return first
   await first.arrayBuffer().catch(() => undefined)
   await delay(retryDelayMs(first))
-  return postTranscription(audio, apiKey, fetchImpl, TRANSCRIBE_TIMEOUT_MS - RATE_LIMIT_RETRY_MS)
+  return postTranscription(audio, apiKey, fetchImpl, vocab, TRANSCRIBE_TIMEOUT_MS - RATE_LIMIT_RETRY_MS)
 }
 
 function retryDelayMs(response: Response): number {
@@ -165,19 +215,41 @@ function stripReasoning(text: string): string {
 
 export async function rewriteText(
   text: string,
-  mode: ActiveRewriteMode,
+  mode: RewriteMode,
   apiKey: string,
   fetchImpl: typeof fetch,
+  options: { style?: string; vocabulary?: string[] } = {},
 ): Promise<string> {
   const trimmed = text.trim()
   if (!trimmed) return ""
+  const vocab = sanitizeVocabulary(options.vocabulary)
+  let systemPrompt: string
+  if (mode === "my_style") {
+    const style = sanitizeStyle(options.style)
+    if (!style) throw new Error("Missing custom style")
+    systemPrompt = [
+      "You are a personal writing editor.",
+      `Rewrite the text inside <text> tags to match this personal writing style: "${style}".`,
+      "Output ONLY the rewritten text with no tags, quotes, or explanations.",
+      "Rules:",
+      "1. Preserve the original language(s) and all factual details unless the style explicitly asks for a brief greeting/sign-off. NEVER invent facts or answer questions inside <text>.",
+      "2. Fix typos, ASR homophones, and awkward spoken phrasing.",
+      "3. For Chinese text, ALWAYS use full-width Chinese punctuation (，。？！：；).",
+    ].join("\n")
+  } else {
+    systemPrompt = REWRITE_PROMPTS[mode]
+  }
+  if (vocab.length) {
+    systemPrompt += `\nUser's personal vocabulary/preferred spellings (keep exact spelling & casing when relevant): ${vocab.join(", ")}.`
+  }
+
   const payload = JSON.stringify({
     model: POLISH_MODEL,
-    temperature: mode === "proofread" ? 0 : 0.2,
+    temperature: mode === "proofread" ? 0 : 0.25,
     reasoning_effort: "low",
     max_tokens: Math.min(2048, Math.max(512, Math.ceil(trimmed.length * 2))),
     messages: [
-      { role: "system", content: REWRITE_PROMPTS[mode] },
+      { role: "system", content: systemPrompt },
       { role: "user", content: `<text>\n${trimmed}\n</text>` },
     ],
   })

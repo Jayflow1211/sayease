@@ -4,13 +4,10 @@ import { D1Store, type D1Database } from "./store.js"
 type Env = {
   DB: D1Database
   GROQ_API_KEY: string
-  LEMON_WEBHOOK_SECRET: string
   IP_SALT: string
   FREE_SECONDS: string
   FREE_IP_DAILY_SECONDS: string
   PRO_DAILY_SECONDS: string
-  LIFETIME_VARIANT_ID: string
-  LEMON_STORE_ID: string
   PADDLE_ENV?: string
   PADDLE_API_KEY?: string
   PADDLE_PRICE_MONTHLY?: string
@@ -55,15 +52,12 @@ export default {
       waitUntil: ctx ? (promise) => ctx.waitUntil(promise) : undefined,
       config: {
         groqApiKey: env.GROQ_API_KEY,
-        webhookSecret: env.LEMON_WEBHOOK_SECRET,
         ipSalt: env.IP_SALT,
         limits: {
           freeSeconds: Number(env.FREE_SECONDS) || 1800,
           freeIpDailySeconds: Number(env.FREE_IP_DAILY_SECONDS) || 3600,
           proDailySeconds: Number(env.PRO_DAILY_SECONDS) || 10800,
         },
-        lifetimeVariantId: env.LIFETIME_VARIANT_ID,
-        storeId: env.LEMON_STORE_ID === "REPLACE" ? "" : env.LEMON_STORE_ID,
         paddle: paddleConfig(env),
         paddleWebhookSecret: env.PADDLE_WEBHOOK_SECRET ?? "",
         paddlePrices: paddlePrices(env),

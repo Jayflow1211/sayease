@@ -1,4 +1,4 @@
-const TIMEOUT_MS = 40_000
+const TIMEOUT_MS = 55_000
 
 export type Plan = { id: string; label: string; price: string; period: string; url: string }
 
@@ -31,13 +31,66 @@ const MESSAGES: Record<string, string> = {
   rewrite_failed: "Polish failed. Please try again.",
   text_too_long: "Select a shorter passage (up to 2,500 characters).",
   empty_text: "Select some text to polish.",
+  missing_style: "Set your writing style in the SayEase side panel first.",
   style_not_implemented: "My Style is coming soon.",
   audio_too_large: "The recording was too long.",
   empty_audio: "No audio captured",
-  license_rejected: "This license key was not accepted.",
-  missing_license_key: "Paste the license key from your receipt email.",
-  timeout: "SayEase did not answer within 40 seconds. Please try again.",
+  timeout: "SayEase did not answer in time. Please try again.",
   offline: "Could not reach SayEase. Check your internet connection.",
+}
+
+export type ReviewStats = {
+  dictations: number
+  polishes: number
+  dismissed: boolean
+}
+
+export const REVIEW_DICTATION_THRESHOLD = 5
+export const REVIEW_POLISH_THRESHOLD = 3
+export const STORE_REVIEW_URL = "https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk/reviews"
+
+export function normalizeReviewStats(value: unknown): ReviewStats {
+  if (typeof value !== "object" || value === null) return { dictations: 0, polishes: 0, dismissed: false }
+  const candidate = value as Partial<ReviewStats>
+  return {
+    dictations: typeof candidate.dictations === "number" && candidate.dictations > 0 ? Math.floor(candidate.dictations) : 0,
+    polishes: typeof candidate.polishes === "number" && candidate.polishes > 0 ? Math.floor(candidate.polishes) : 0,
+    dismissed: candidate.dismissed === true,
+  }
+}
+
+export function shouldShowReviewPrompt(value: unknown): boolean {
+  const stats = normalizeReviewStats(value)
+  if (stats.dismissed) return false
+  return stats.dictations >= REVIEW_DICTATION_THRESHOLD || stats.polishes >= REVIEW_POLISH_THRESHOLD
+}
+
+export function normalizeVocabulary(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\n,，;；]+/) : []
+  const seen = new Set<string>()
+  const result: string[] = []
+  let total = 0
+  for (const item of raw) {
+    if (typeof item !== "string") continue
+    const cleaned = item.replace(/[<>`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40)
+    if (cleaned.length < 2) continue
+    const key = cleaned.toLowerCase()
+    if (seen.has(key)) continue
+    if (result.length >= 50 || total + cleaned.length + 2 > 400) break
+    seen.add(key)
+    result.push(cleaned)
+    total += cleaned.length + 2
+  }
+  return result
+}
+
+export function addVocabularyTerm(current: string[], term: string): { next: string[]; added: boolean } {
+  const base = normalizeVocabulary(current)
+  const existing = new Set(base.map((item) => item.toLowerCase()))
+  const fresh = normalizeVocabulary(term).filter((item) => !existing.has(item.toLowerCase()))
+  if (fresh.length === 0) return { next: base, added: false }
+  const next = normalizeVocabulary([...fresh, ...base])
+  return { next, added: next.length > base.length }
 }
 
 export function messageFor(code: string): string {
@@ -58,11 +111,23 @@ export async function fetchStatus(base: string, installId: string, fetchImpl: ty
   return body
 }
 
-export async function transcribeAudio(base: string, installId: string, audio: Blob, fetchImpl: typeof fetch = fetch): Promise<Transcript> {
+export async function transcribeAudio(
+  base: string,
+  installId: string,
+  audio: Blob,
+  fetchImpl: typeof fetch = fetch,
+  vocabulary: string[] = [],
+): Promise<Transcript> {
   if (audio.size === 0) throw new ApiError("empty_audio", messageFor("empty_audio"))
+  const vocab = normalizeVocabulary(vocabulary)
+  const headers: Record<string, string> = {
+    "X-Install-Id": installId,
+    "Content-Type": audio.type || "audio/webm",
+  }
+  if (vocab.length > 0) headers["X-SayEase-Vocab"] = encodeURIComponent(vocab.join(", "))
   const body = (await call(fetchImpl, `${base}/v1/transcribe`, {
     method: "POST",
-    headers: { "X-Install-Id": installId, "Content-Type": audio.type || "audio/webm" },
+    headers,
     body: audio,
   })) as { text?: unknown; seconds?: unknown; status?: unknown }
   if (typeof body.text !== "string" || !isStatus(body.status)) throw new ApiError("bad_response", messageFor("bad_response"))
@@ -77,26 +142,22 @@ export async function rewriteText(
   text: string,
   mode: string,
   fetchImpl: typeof fetch = fetch,
+  options: { style?: string; vocabulary?: string[] } = {},
 ): Promise<RewriteResult> {
   const trimmed = text.trim()
   if (!trimmed) throw new ApiError("empty_text", messageFor("empty_text"))
+  const payload: Record<string, unknown> = { text: trimmed, mode }
+  const style = typeof options.style === "string" ? options.style.trim().slice(0, 300) : ""
+  if (style) payload.style = style
+  const vocabulary = normalizeVocabulary(options.vocabulary)
+  if (vocabulary.length > 0) payload.vocabulary = vocabulary
   const body = (await call(fetchImpl, `${base}/v1/rewrite`, {
     method: "POST",
     headers: { "X-Install-Id": installId, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: trimmed, mode }),
+    body: JSON.stringify(payload),
   })) as { text?: unknown; status?: unknown }
   if (typeof body.text !== "string" || !isStatus(body.status)) throw new ApiError("bad_response", messageFor("bad_response"))
   return { text: body.text.trim(), status: body.status }
-}
-
-export async function activateLicense(base: string, installId: string, licenseKey: string, fetchImpl: typeof fetch = fetch): Promise<Status> {
-  const body = await call(fetchImpl, `${base}/v1/license`, {
-    method: "POST",
-    headers: { "X-Install-Id": installId, "Content-Type": "application/json" },
-    body: JSON.stringify({ licenseKey: licenseKey.trim() }),
-  })
-  if (!isStatus(body)) throw new ApiError("bad_response", messageFor("bad_response"))
-  return body
 }
 
 async function call(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<unknown> {

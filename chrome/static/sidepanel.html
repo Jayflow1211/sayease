@@ -21,7 +21,7 @@
           </button>
           <div id="menu" class="menu" role="menu" hidden>
             <button type="button" role="menuitem" data-menu="microphone">Microphone settings</button>
-            <button type="button" role="menuitem" data-menu="license">Enter license key</button>
+            <button type="button" role="menuitem" data-menu="shortcut">Keyboard shortcut</button>
             <button type="button" role="menuitem" data-menu="privacy">Privacy policy</button>
           </div>
         </div>
@@ -48,6 +48,59 @@
         <span class="track"><span class="knob"></span></span>
       </label>
     </div>
+
+    <div class="card shortcut">
+      <svg class="kbd-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <rect x="2.5" y="5.5" width="19" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.9" />
+        <path d="M6.5 10h1.5M10.5 10H12M14.5 10H16M7.5 14h9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+      </svg>
+      <span class="shortcut-label">Dictation shortcut</span>
+      <kbd id="shortcut-key" class="shortcut-kbd">Right Alt</kbd>
+      <button id="shortcut-edit" class="link shortcut-edit" type="button">Edit</button>
+    </div>
+
+    <details id="personalize" class="card personalize">
+      <summary class="personalize-head">
+        <svg class="sparkle-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path fill="currentColor" d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5z" />
+        </svg>
+        <span class="personalize-title">My Style &amp; Dictionary</span>
+        <span id="personalize-badge" class="personalize-badge"></span>
+        <svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M4.5 6 8 9.5 11.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </summary>
+      <div class="personalize-body">
+        <div class="field-group">
+          <div class="field-head">
+            <label for="my-style-input" class="field-label">My Style (for ✦ rewrite)</label>
+            <span id="style-saved" class="saved-tag" hidden>Saved</span>
+          </div>
+          <textarea
+            id="my-style-input"
+            class="style-input"
+            maxlength="300"
+            rows="2"
+            placeholder="e.g. Warm &amp; direct, short sentences, sign off with — Jason"
+          ></textarea>
+          <div class="presets">
+            <button type="button" class="preset" data-style="Warm, friendly, and concise. Short paragraphs, no corporate jargon.">Warm &amp; casual</button>
+            <button type="button" class="preset" data-style="Direct, crisp, and punchy. Cut filler and get straight to the point.">Direct &amp; punchy</button>
+            <button type="button" class="preset" data-style="Polite, confident founder tone. Clear structure and easy to scan.">Founder update</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="vocab-input" class="field-label">Personal Dictionary (names, terms, catchphrases)</label>
+          <p class="field-hint">Tip: highlight any word on a webpage and click ✦ → Remember.</p>
+          <form id="vocab-form" class="vocab-form">
+            <input id="vocab-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. SayEase, Paddle, Wrangler" />
+            <button type="submit" class="vocab-add">Add</button>
+          </form>
+          <div id="vocab-list" class="vocab-list"></div>
+        </div>
+      </div>
+    </details>
 
     <button id="record" class="record" type="button">
       <svg class="record-mic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -91,14 +144,17 @@
 
       <button id="upgrade" class="upgrade" type="button" hidden>Upgrade</button>
       <div id="plans" class="plans" hidden></div>
+    </section>
 
-      <div id="license-area" hidden>
-        <button id="license-link" class="link" type="button">Already paid? Enter license key</button>
-        <form id="license-form" class="license" hidden>
-          <input id="license-key" type="text" autocomplete="off" spellcheck="false" placeholder="License key from your receipt email" />
-          <button type="submit" class="activate">Activate</button>
-          <p id="license-message" class="muted" role="status"></p>
-        </form>
+    <section id="review-card" class="card review" hidden>
+      <div class="review-head">
+        <span class="review-stars" aria-hidden="true">★★★★★</span>
+        <span class="plan-title">Enjoying SayEase?</span>
+      </div>
+      <p class="muted">A quick rating on the Chrome Web Store helps an indie maker a lot.</p>
+      <div class="review-actions">
+        <button id="review-rate" class="review-rate" type="button">Rate on Chrome Web Store</button>
+        <button id="review-dismiss" class="link" type="button">Not now</button>
       </div>
     </section>
 

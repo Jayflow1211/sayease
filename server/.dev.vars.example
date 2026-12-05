@@ -1,5 +1,4 @@
 GROQ_API_KEY=gsk_...
-LEMON_WEBHOOK_SECRET=any-local-secret
 IP_SALT=any-local-salt
 
 # Local wrangler dev: stay on sandbox so you do not charge live cards.

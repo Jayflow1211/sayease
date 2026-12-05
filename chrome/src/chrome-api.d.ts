@@ -42,10 +42,16 @@ declare namespace chrome {
   namespace tabs {
     type Tab = { id?: number; windowId: number; active: boolean }
     function create(properties: { url: string }): Promise<Tab>
-    function query(query: { active?: boolean; currentWindow?: boolean }): Promise<Tab[]>
+    function query(query: { active?: boolean; currentWindow?: boolean; lastFocusedWindow?: boolean }): Promise<Tab[]>
     function sendMessage(tabId: number, message: unknown, options?: { frameId?: number }): Promise<unknown>
     const onActivated: { addListener(callback: (info: { tabId: number; windowId: number }) => void): void }
     const onUpdated: { addListener(callback: (tabId: number, info: { status?: string }) => void): void }
+  }
+
+  namespace commands {
+    type Command = { name?: string; description?: string; shortcut?: string }
+    function getAll(): Promise<Command[]>
+    const onCommand: { addListener(callback: (command: string, tab?: tabs.Tab) => void): void }
   }
 
   namespace windows {

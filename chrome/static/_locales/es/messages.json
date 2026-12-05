@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "SayEase - Dictado por Voz y Mejora con IA"
+  },
+  "extShortName": {
+    "message": "SayEase"
+  },
+  "extDescription": {
+    "message": "Dicta con tu voz en Gmail, ChatGPT y formularios web, y mejora textos en un clic. 30 min gratis, sin registro."
+  },
+  "cmdToggleDictation": {
+    "message": "Iniciar o detener el dictado por voz"
+  }
+}

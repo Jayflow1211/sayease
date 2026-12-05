@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  createRightAltTracker,
   dictateInsert,
   dictateText,
+  dictionaryCandidate,
   firstLineCenter,
   isContentEditableCandidate,
   isDictationCandidate,
@@ -190,4 +192,48 @@ test("polishAnchorSpots places polish at selection end bottom-right and menu bel
     { width: 224, height: 220 },
   )
   assert.ok(nearBottom.menu.y + 220 <= 520)
+})
+
+test("createRightAltTracker triggers on clean Right Alt solo tap and ignores combos or Left Alt", () => {
+  let clock = 1_000
+  const tracker = createRightAltTracker(1_200, () => clock)
+
+  // Clean Right Alt solo tap
+  assert.equal(tracker.onKeyDown({ code: "AltRight", altKey: true }), true)
+  clock += 180
+  assert.equal(tracker.onKeyUp({ code: "AltRight" }), true)
+
+  // Left Alt must not trigger
+  assert.equal(tracker.onKeyDown({ code: "AltLeft", altKey: true }), false)
+  assert.equal(tracker.onKeyUp({ code: "AltLeft" }), false)
+
+  // Right Alt + another key (e.g. AltGr + Q) must not trigger
+  assert.equal(tracker.onKeyDown({ code: "AltRight", altKey: true, ctrlKey: true, getModifierState: (m) => m === "AltGraph" }), true)
+  assert.equal(tracker.onKeyDown({ code: "KeyQ", altKey: true, ctrlKey: true, getModifierState: (m) => m === "AltGraph" }), false)
+  assert.equal(tracker.onKeyUp({ code: "AltRight" }), false)
+
+  // Clean AltGr solo tap (Windows European keyboard) DOES trigger
+  assert.equal(tracker.onKeyDown({ code: "ControlLeft", ctrlKey: true, getModifierState: (m) => m === "AltGraph" }), false)
+  assert.equal(tracker.onKeyDown({ code: "AltRight", altKey: true, ctrlKey: true, getModifierState: (m) => m === "AltGraph" }), true)
+  clock += 120
+  assert.equal(tracker.onKeyUp({ code: "AltRight" }), true)
+
+  // Holding longer than maxTapMs does not trigger
+  assert.equal(tracker.onKeyDown({ code: "AltRight", altKey: true }), true)
+  clock += 2_000
+  assert.equal(tracker.onKeyUp({ code: "AltRight" }), false)
+
+  // Reset cancels pending tap
+  assert.equal(tracker.onKeyDown({ code: "AltRight", altKey: true }), true)
+  tracker.reset()
+  assert.equal(tracker.onKeyUp({ code: "AltRight" }), false)
+})
+
+test("dictionaryCandidate accepts short words/phrases and skips full sentences", () => {
+  assert.equal(dictionaryCandidate("  SayEase, "), "SayEase")
+  assert.equal(dictionaryCandidate("Cloudflare Workers"), "Cloudflare Workers")
+  assert.equal(dictionaryCandidate("“飞书机器人”"), "飞书机器人")
+  assert.equal(dictionaryCandidate("a"), null)
+  assert.equal(dictionaryCandidate("this is a much longer sentence that should not appear"), null)
+  assert.equal(dictionaryCandidate("line one\nline two"), null)
 })

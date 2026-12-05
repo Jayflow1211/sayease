@@ -1,6 +1,8 @@
 import {
+  createRightAltTracker,
   dictateInsert,
   dictateText,
+  dictionaryCandidate,
   firstLineCenter,
   isContentEditableCandidate,
   isDictationCandidate,
@@ -21,7 +23,7 @@ const POST_HOVER_MS = 5_000
 const FLASH_MS = 900
 const GEAR_MS = 5_000
 const SHOW_MS = 100
-const MAX_RECORDING_MS = 60_000
+const MAX_RECORDING_MS = 180_000
 const DRAG_THRESHOLD_PX = 5
 const POLISH_SELECTION_STYLE_ID = "sayease-polish-selection-style"
 const POLISH_ATTR = "data-sayease-polish"
@@ -63,7 +65,7 @@ function install(): void {
     "border: 0",
   ].join(" !important; ") + " !important;"
   const shadow = host.attachShadow({ mode: "closed" })
-  const { dot, gear, close, mic, polish, undo, menu, menuNote, highlights, cluster } = buildWidget(shadow)
+  const { dot, gear, close, mic, polish, undo, menu, menuVocab, menuNote, highlights, cluster } = buildWidget(shadow)
   document.documentElement.append(host)
   const clusterButtons = [dot, gear, close, mic]
   const polishButtons = [polish, undo]
@@ -92,18 +94,62 @@ function install(): void {
   let rewriting = false
   let lastUndo: UndoState | null = null
   const dragOffsets = new WeakMap<HTMLElement, DragOffset>()
+  const rightAlt = createRightAltTracker()
   const site = siteHost()
+  let knownVocab = new Set<string>()
+  let vocabCandidate: string | null = null
 
-  void chrome.storage.local.get("disabledSites").then((stored) => applySites(stored.disabledSites))
+  const applyVocab = (value: unknown): void => {
+    const list = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
+    knownVocab = new Set(list.map((item) => item.trim().toLowerCase()).filter(Boolean))
+    if (polishMenuOpen && polishTarget) syncMenuVocab(polishTarget.text)
+  }
+
+  void chrome.storage.local.get(["disabledSites", "vocabulary"]).then((stored) => {
+    applySites(stored.disabledSites)
+    applyVocab(stored.vocabulary)
+  })
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && "disabledSites" in changes) applySites(changes.disabledSites.newValue)
+    if (area === "local" && "vocabulary" in changes) applyVocab(changes.vocabulary.newValue)
   })
-  if (window === window.top) {
-    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-      const candidate = message as { target?: unknown; action?: unknown } | null
-      if (candidate?.target !== "content" || candidate.action !== "host") return
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    const candidate = message as { target?: unknown; action?: unknown } | null
+    if (candidate?.target !== "content") return
+    if (candidate.action === "host" && window === window.top) {
       sendResponse({ host: site })
-    })
+      return
+    }
+    if (candidate.action === "toggle-dictation") {
+      if (toggleDictation()) sendResponse({ handled: true })
+    }
+  })
+
+  function toggleDictation(): boolean {
+    if (mode === "recording") {
+      void end()
+      return true
+    }
+    if (mode === "transcribing" || rewriting) {
+      return true
+    }
+    if (disabled) return false
+    const active = focusedField()
+    if (!active) return false
+    if (active !== field) {
+      closePolishMenu()
+      clearUndo()
+      clearGeneratedHint(false)
+      savedRange = null
+      lastGenerated = null
+      field = active
+    }
+    dismissed = null
+    window.clearTimeout(showTimer)
+    if (polishMenuOpen) closePolishMenu()
+    setMode("open")
+    void begin()
+    return true
   }
 
   function applySites(value: unknown): void {
@@ -203,7 +249,12 @@ function install(): void {
   menu.addEventListener("click", (event) => {
     event.preventDefault()
     event.stopPropagation()
-    const option = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-mode]")
+    const targetEl = event.target as HTMLElement | null
+    if (targetEl?.closest("#polish-vocab")) {
+      void saveCurrentVocab()
+      return
+    }
+    const option = targetEl?.closest<HTMLButtonElement>("[data-mode]")
     const selectedMode = option?.dataset.mode as RewriteMode | undefined
     if (!selectedMode) return
     void runPolish(selectedMode)
@@ -329,12 +380,41 @@ function install(): void {
     if (next) watch(next)
   }, true)
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && polishMenuOpen) {
-      event.preventDefault()
-      closePolishMenu()
+  window.addEventListener("keydown", (event) => {
+    if (event.code === "AltRight") {
+      const canToggle = mode === "recording" || (!disabled && Boolean(focusedField()))
+      if (canToggle && rightAlt.onKeyDown(event)) {
+        event.preventDefault()
+      }
+      return
+    }
+    rightAlt.onKeyDown(event)
+    if (event.key === "Escape") {
+      if (polishMenuOpen) {
+        event.preventDefault()
+        closePolishMenu()
+        return
+      }
+      if (mode === "recording" && !busy) {
+        event.preventDefault()
+        window.clearTimeout(capTimer)
+        void send({ target: "sw", action: "cancel" })
+        setMode("open")
+        armCollapse()
+      }
     }
   }, true)
+
+  window.addEventListener("keyup", (event) => {
+    if (rightAlt.onKeyUp(event)) {
+      if (toggleDictation()) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }
+  }, true)
+
+  window.addEventListener("blur", () => rightAlt.reset())
 
   document.addEventListener("input", (event) => {
     if (!field || rewriting) return
@@ -383,6 +463,7 @@ function install(): void {
       if (polishMenuOpen) {
         polishTarget = manual
         applyPolishHighlight(manual)
+        syncMenuVocab(manual.text)
         setMenuNote("")
       } else {
         ensureSelectionStyle()
@@ -555,10 +636,39 @@ function install(): void {
     polishTarget = target
     polishMenuOpen = true
     setMenuNote("")
+    syncMenuVocab(target.text)
     selectPolishTarget(target)
     applyPolishHighlight(target)
     menu.classList.add("show")
     place()
+  }
+
+  function syncMenuVocab(text: string): void {
+    const candidate = dictionaryCandidate(text)
+    vocabCandidate = candidate
+    if (!candidate) {
+      menuVocab.hidden = true
+      return
+    }
+    const saved = knownVocab.has(candidate.toLowerCase())
+    menuVocab.hidden = false
+    menuVocab.disabled = saved
+    menuVocab.classList.toggle("saved", saved)
+    menuVocab.textContent = saved ? `✓ "${candidate}" in dictionary` : `+ Remember "${candidate}"`
+  }
+
+  async function saveCurrentVocab(): Promise<void> {
+    if (!vocabCandidate || menuVocab.disabled) return
+    const term = vocabCandidate
+    menuVocab.disabled = true
+    const result = await send({ target: "sw", action: "add-vocab", term })
+    if (result.ok) {
+      knownVocab.add(term.toLowerCase())
+      menuVocab.classList.add("saved")
+      menuVocab.textContent = `✓ Saved "${term}" to dictionary`
+    } else {
+      menuVocab.disabled = false
+    }
   }
 
   function closePolishMenu(): void {
@@ -600,17 +710,8 @@ function install(): void {
     renderEditableHighlight(highlights, target)
   }
 
-  function handleMyStylePlaceholder(): void {
-    // Reserved entry point for future My Style customization.
-    setMenuNote("My Style is coming soon.")
-  }
-
   async function runPolish(selectedMode: RewriteMode): Promise<void> {
     if (rewriting || !field || !polishTarget) return
-    if (selectedMode === "my_style") {
-      handleMyStylePlaceholder()
-      return
-    }
     const target = polishTarget
     const liveText = readTargetText(target)
     if (!liveText.trim()) {
@@ -1569,6 +1670,7 @@ function buildWidget(shadow: ShadowRoot): {
   polish: HTMLButtonElement
   undo: HTMLButtonElement
   menu: HTMLElement
+  menuVocab: HTMLButtonElement
   menuNote: HTMLElement
   highlights: HTMLElement
   cluster: HTMLElement
@@ -1608,7 +1710,7 @@ function buildWidget(shadow: ShadowRoot): {
     { mode: "proofread", title: "Proofread", sub: "Fix typos & punctuation", iconParts: checkParts },
     { mode: "email", title: "Email", sub: "Polite, structured email", iconParts: mailParts },
     { mode: "shorter", title: "Shorter", sub: "Concise & direct", iconParts: cutParts },
-    { mode: "my_style", title: "My Style", sub: "Personal writing style", iconParts: styleParts, badge: "Soon" },
+    { mode: "my_style", title: "My Style", sub: "Your personal writing style", iconParts: styleParts },
   ]
 
   for (const opt of options) {
@@ -1642,6 +1744,13 @@ function buildWidget(shadow: ShadowRoot): {
     menu.append(item)
   }
 
+  const menuVocab = document.createElement("button")
+  menuVocab.id = "polish-vocab"
+  menuVocab.type = "button"
+  menuVocab.tabIndex = -1
+  menuVocab.hidden = true
+  menu.append(menuVocab)
+
   const menuNote = document.createElement("div")
   menuNote.id = "polish-note"
   menuNote.hidden = true
@@ -1649,7 +1758,7 @@ function buildWidget(shadow: ShadowRoot): {
 
   cluster.append(gear, mic, close)
   shadow.append(style, highlights, dot, cluster, polish, undo, menu)
-  return { dot, gear, close, mic, polish, undo, menu, menuNote, highlights, cluster }
+  return { dot, gear, close, mic, polish, undo, menu, menuVocab, menuNote, highlights, cluster }
 }
 
 function control(id: string, label: string): HTMLButtonElement {
@@ -1945,6 +2054,40 @@ const WIDGET_CSS = `
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.2px;
+  }
+  #polish-vocab {
+    position: static;
+    width: 100%;
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    margin-top: 5px;
+    padding: 7px 10px;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 0 0 10px 10px;
+    background: transparent;
+    color: #0f766e;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+    box-shadow: none;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  #polish-vocab:hover:not(:disabled) {
+    background: rgba(20, 156, 154, 0.1);
+  }
+  #polish-vocab.saved {
+    color: #64748b;
+    cursor: default;
+  }
+  #polish-vocab[hidden] {
+    display: none;
   }
   #polish-note {
     margin: 4px 6px 2px;

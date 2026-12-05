@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "SayEase - 音声入力・文字起こし＆AI添削"
+  },
+  "extShortName": {
+    "message": "SayEase"
+  },
+  "extDescription": {
+    "message": "GmailやChatGPTなどあらゆるWeb入力欄で音声入力＆ワンクリックAI添削。登録不要で30分無料。"
+  },
+  "cmdToggleDictation": {
+    "message": "音声入力を開始・停止"
+  }
+}

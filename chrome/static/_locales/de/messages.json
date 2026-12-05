@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "SayEase - Spracheingabe & KI-Textoptimierung"
+  },
+  "extShortName": {
+    "message": "SayEase"
+  },
+  "extDescription": {
+    "message": "Sprich statt zu tippen in Gmail, ChatGPT & Webfeldern – plus 1-Klick-KI-Feinschliff. 30 Min. gratis, ohne Anmeldung."
+  },
+  "cmdToggleDictation": {
+    "message": "Spracheingabe starten oder stoppen"
+  }
+}

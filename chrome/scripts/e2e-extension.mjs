@@ -143,7 +143,7 @@ try {
   await waitFor(async () => !(await hidden(panel, "#plan-paywall")), 5_000)
   check("when the free minutes run out the side panel shows the paywall", !(await hidden(panel, "#plan-paywall")))
   check("the paywall offers Upgrade and no inline checkout buttons", !(await hidden(panel, "#upgrade")) && (await panel.$$(".plan-option")).length === 0)
-  check("the paywall offers to enter a license key", !(await hidden(panel, "#license-area")))
+  check("the side panel shows the dictation shortcut card", !(await hidden(panel, "#shortcut-key")))
   await panel.screenshot({ path: join(shots, "panel-paywall.png") })
 
   const afterLast = await page.$eval("#notes", (el) => el.value)
@@ -181,7 +181,7 @@ try {
   check("Pro can dictate again", pro.value.length > afterLast.length)
 
   await panel.click("#menu-button")
-  check("the ••• menu lists microphone, license key and privacy", (await panel.$$eval("#menu button", (els) => els.map((el) => el.textContent).join("|"))) === "Microphone settings|Enter license key|Privacy policy")
+  check("the ••• menu lists microphone, keyboard shortcut and privacy", (await panel.$$eval("#menu button", (els) => els.map((el) => el.textContent).join("|"))) === "Microphone settings|Keyboard shortcut|Privacy policy")
   await panel.keyboard.press("Escape")
 
   await captureStoreShots(extensionId)

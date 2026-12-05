@@ -1,7 +1,7 @@
 import { ApiError, transcribeAudio } from "./api.js"
 import { isOffscreenRequest, type OffscreenRequest, type OffscreenResponse } from "./protocol.js"
 
-const MAX_RECORDING_MS = 60_000
+const MAX_RECORDING_MS = 180_000
 
 type Recording = {
   owner: string
@@ -28,7 +28,7 @@ async function handle(message: OffscreenRequest): Promise<OffscreenResponse> {
     if (current?.owner === message.owner) discard()
     return { ok: true }
   }
-  return stopAndTranscribe(message.owner, message.api, message.installId)
+  return stopAndTranscribe(message.owner, message.api, message.installId, message.vocabulary)
 }
 
 async function start(owner: string): Promise<void> {
@@ -60,7 +60,7 @@ async function start(owner: string): Promise<void> {
   current = { owner, recorder, stream, audio, capTimer }
 }
 
-async function stopAndTranscribe(owner: string, api: string, installId: string): Promise<OffscreenResponse> {
+async function stopAndTranscribe(owner: string, api: string, installId: string, vocabulary?: string[]): Promise<OffscreenResponse> {
   const recording = current
   if (!recording || recording.owner !== owner) return { ok: false, error: "Not recording" }
   current = null
@@ -69,7 +69,7 @@ async function stopAndTranscribe(owner: string, api: string, installId: string):
   const audio = await recording.audio
   const stoppedAt = performance.now()
   try {
-    const result = await transcribeAudio(api, installId, audio)
+    const result = await transcribeAudio(api, installId, audio, fetch, vocabulary)
     return { ok: true, text: result.text, elapsedMs: Math.round(performance.now() - stoppedAt), status: result.status }
   } catch (error) {
     if (error instanceof ApiError) return { ok: false, error: error.message, code: error.code, status: error.status }

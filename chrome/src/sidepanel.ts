@@ -1,4 +1,4 @@
-import { isExhausted, isStatus, minutesLeft, type Status } from "./api.js"
+import { addVocabularyTerm, isExhausted, isStatus, minutesLeft, normalizeReviewStats, normalizeVocabulary, shouldShowReviewPrompt, STORE_REVIEW_URL, type Status } from "./api.js"
 import { CONTACT_EMAIL, PRIVACY_URL } from "./config.js"
 import type { SwRequest, SwResponse } from "./protocol.js"
 
@@ -36,19 +36,28 @@ const barFill = element<HTMLSpanElement>("bar-fill")
 const proMeta = element<HTMLSpanElement>("pro-meta")
 const planErrorText = element<HTMLParagraphElement>("plan-error-text")
 const upgrade = element<HTMLButtonElement>("upgrade")
-const licenseArea = element<HTMLDivElement>("license-area")
-const licenseLink = element<HTMLButtonElement>("license-link")
-const licenseForm = element<HTMLFormElement>("license-form")
-const licenseKey = element<HTMLInputElement>("license-key")
-const licenseMessage = element<HTMLParagraphElement>("license-message")
+const shortcutKey = element<HTMLElement>("shortcut-key")
+const shortcutEdit = element<HTMLButtonElement>("shortcut-edit")
+const personalize = element<HTMLDetailsElement>("personalize")
+const personalizeBadge = element<HTMLSpanElement>("personalize-badge")
+const myStyleInput = element<HTMLTextAreaElement>("my-style-input")
+const styleSaved = element<HTMLSpanElement>("style-saved")
+const vocabForm = element<HTMLFormElement>("vocab-form")
+const vocabInput = element<HTMLInputElement>("vocab-input")
+const vocabList = element<HTMLDivElement>("vocab-list")
+const reviewCard = element<HTMLElement>("review-card")
+const reviewRate = element<HTMLButtonElement>("review-rate")
+const reviewDismiss = element<HTMLButtonElement>("review-dismiss")
 const contact = element<HTMLAnchorElement>("contact")
 
 let status: Status | null = null
 let host: string | null = null
-let plansOpen = false
 let recordState: "idle" | "recording" | "busy" = "idle"
 let pollTimer = 0
 let pollUntil = 0
+let styleSaveTimer = 0
+let styleSavedTimer = 0
+let vocabulary: string[] = []
 
 contact.textContent = CONTACT_EMAIL
 contact.href = `mailto:${CONTACT_EMAIL}`
@@ -60,21 +69,93 @@ menuButton.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!menu.hidden && !menu.contains(event.target as Node)) setMenu(false)
 })
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") setMenu(false)
+let rightAltArmed = false
+let rightAltAt = 0
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    setMenu(false)
+    return
+  }
+  if (event.code === "AltRight") {
+    if (event.repeat) return
+    const altGraph = event.getModifierState("AltGraph")
+    if (event.shiftKey || event.metaKey || (event.ctrlKey && !altGraph)) {
+      rightAltArmed = false
+      return
+    }
+    rightAltArmed = true
+    rightAltAt = Date.now()
+    event.preventDefault()
+    return
+  }
+  if (rightAltArmed && !(event.code === "ControlLeft" && event.getModifierState("AltGraph"))) {
+    rightAltArmed = false
+  }
+}, true)
+
+window.addEventListener("keyup", (event) => {
+  if (event.code !== "AltRight" || !rightAltArmed) return
+  rightAltArmed = false
+  if (Date.now() - rightAltAt > 1_200) return
+  event.preventDefault()
+  if (recordState === "idle") void startRecording()
+  else if (recordState === "recording") void stopRecording()
+}, true)
+
+window.addEventListener("blur", () => {
+  rightAltArmed = false
 })
 menu.addEventListener("click", (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-menu]")?.dataset.menu
   setMenu(false)
   if (choice === "microphone") void chrome.runtime.openOptionsPage()
+  if (choice === "shortcut") void openShortcuts()
   if (choice === "privacy") void chrome.tabs.create({ url: PRIVACY_URL })
-  if (choice === "license") openLicenseForm()
 })
 avatar.addEventListener("click", () => {
-  plansOpen = true
   render()
   planCard.scrollIntoView({ behavior: "smooth", block: "center" })
 })
+
+shortcutEdit.addEventListener("click", () => void openShortcuts())
+myStyleInput.addEventListener("input", () => {
+  window.clearTimeout(styleSaveTimer)
+  styleSaveTimer = window.setTimeout(() => void saveStyle(myStyleInput.value), 350)
+})
+myStyleInput.addEventListener("blur", () => {
+  window.clearTimeout(styleSaveTimer)
+  void saveStyle(myStyleInput.value)
+})
+personalize.addEventListener("click", (event) => {
+  const preset = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-style]")
+  if (!preset?.dataset.style) return
+  myStyleInput.value = preset.dataset.style
+  void saveStyle(myStyleInput.value)
+})
+vocabForm.addEventListener("submit", (event) => {
+  event.preventDefault()
+  const raw = vocabInput.value.trim()
+  if (!raw) return
+  const { next } = addVocabularyTerm(vocabulary, raw)
+  vocabInput.value = ""
+  vocabulary = next
+  renderPersonalize()
+  void chrome.storage.local.set({ vocabulary: next })
+})
+vocabList.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-remove-term]")
+  const term = button?.dataset.removeTerm
+  if (!term) return
+  vocabulary = vocabulary.filter((item) => item !== term)
+  renderPersonalize()
+  void chrome.storage.local.set({ vocabulary })
+})
+reviewRate.addEventListener("click", () => {
+  void dismissReviewPrompt()
+  void chrome.tabs.create({ url: STORE_REVIEW_URL })
+})
+reviewDismiss.addEventListener("click", () => void dismissReviewPrompt())
 
 siteToggle.addEventListener("change", () => {
   if (!host) return
@@ -95,10 +176,20 @@ record.addEventListener("click", () => {
 element<HTMLButtonElement>("see-plans").addEventListener("click", () => openPricing())
 upgrade.addEventListener("click", () => openPricing())
 element<HTMLButtonElement>("retry").addEventListener("click", () => void refresh())
-licenseLink.addEventListener("click", openLicenseForm)
-licenseForm.addEventListener("submit", (event) => {
-  event.preventDefault()
-  void submitLicense()
+
+chrome.runtime.onMessage.addListener((message) => {
+  const candidate = message as { target?: unknown; action?: unknown } | null
+  if (candidate?.target !== "sidepanel") return
+  if (candidate.action === "toggle-dictation") {
+    if (recordState === "idle") void startRecording()
+    else if (recordState === "recording") void stopRecording()
+    return
+  }
+  if (candidate.action === "focus-style") {
+    personalize.open = true
+    personalize.scrollIntoView({ behavior: "smooth", block: "center" })
+    myStyleInput.focus()
+  }
 })
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -113,23 +204,83 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (typeof latest?.text === "string") transcript.value = latest.text
   }
   if ("disabledSites" in changes) void loadSite()
+  if ("reviewStats" in changes) reviewCard.hidden = !shouldShowReviewPrompt(changes.reviewStats.newValue)
+  if ("vocabulary" in changes) {
+    vocabulary = normalizeVocabulary(changes.vocabulary.newValue)
+    renderPersonalize()
+  }
+  if ("myStyle" in changes && typeof changes.myStyle.newValue === "string" && document.activeElement !== myStyleInput) {
+    myStyleInput.value = changes.myStyle.newValue
+    renderPersonalize()
+  }
 })
 chrome.tabs.onActivated.addListener(() => void loadSite())
 chrome.tabs.onUpdated.addListener((_tabId, info) => {
   if (info.status === "complete") void loadSite()
 })
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") void refresh()
+  if (document.visibilityState === "visible") {
+    void refresh()
+    void loadShortcut()
+  }
 })
 
-void chrome.storage.local.get("status").then((stored) => {
+void chrome.storage.local.get(["status", "reviewStats", "myStyle", "vocabulary"]).then((stored) => {
   if (isStatus(stored.status) && !status) {
     status = stored.status
     render()
   }
+  reviewCard.hidden = !shouldShowReviewPrompt(stored.reviewStats)
+  if (typeof stored.myStyle === "string") myStyleInput.value = stored.myStyle
+  vocabulary = normalizeVocabulary(stored.vocabulary)
+  renderPersonalize()
 })
 void refresh()
 void loadSite()
+void loadShortcut()
+
+async function saveStyle(value: string): Promise<void> {
+  const cleaned = value.trim().slice(0, 300)
+  await chrome.storage.local.set({ myStyle: cleaned })
+  renderPersonalize()
+  styleSaved.hidden = false
+  window.clearTimeout(styleSavedTimer)
+  styleSavedTimer = window.setTimeout(() => {
+    styleSaved.hidden = true
+  }, 1_600)
+}
+
+function renderPersonalize(): void {
+  const hasStyle = myStyleInput.value.trim().length > 0
+  const parts: string[] = []
+  if (hasStyle) parts.push("Style on")
+  if (vocabulary.length > 0) parts.push(`${vocabulary.length} ${vocabulary.length === 1 ? "word" : "words"}`)
+  personalizeBadge.textContent = parts.join(" · ")
+
+  vocabList.replaceChildren()
+  for (const term of vocabulary) {
+    const chip = document.createElement("span")
+    chip.className = "vocab-chip"
+    const text = document.createElement("span")
+    text.textContent = term
+    const remove = document.createElement("button")
+    remove.type = "button"
+    remove.className = "vocab-remove"
+    remove.dataset.removeTerm = term
+    remove.setAttribute("aria-label", `Remove ${term}`)
+    remove.textContent = "×"
+    chip.append(text, remove)
+    vocabList.append(chip)
+  }
+}
+
+async function dismissReviewPrompt(): Promise<void> {
+  reviewCard.hidden = true
+  const stored = await chrome.storage.local.get("reviewStats")
+  const stats = normalizeReviewStats(stored.reviewStats)
+  stats.dismissed = true
+  await chrome.storage.local.set({ reviewStats: stats })
+}
 
 async function startRecording(): Promise<void> {
   showRecordError("")
@@ -190,8 +341,29 @@ function render(): void {
   }
 
   upgrade.hidden = pro
-  licenseArea.hidden = pro || !(exhausted || plansOpen)
   renderAvatar(status.email)
+}
+
+async function openShortcuts(): Promise<void> {
+  await chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
+}
+
+function defaultShortcutLabel(): string {
+  return /mac/i.test(navigator.platform) ? "Right Option" : "Right Alt"
+}
+
+async function loadShortcut(): Promise<void> {
+  const fallback = defaultShortcutLabel()
+  try {
+    const commands = await chrome.commands.getAll()
+    const toggle = commands.find((cmd) => cmd.name === "toggle-dictation")
+    const custom = toggle?.shortcut?.trim() ?? ""
+    shortcutKey.textContent = custom || fallback
+    shortcutKey.classList.remove("unset")
+  } catch {
+    shortcutKey.textContent = fallback
+    shortcutKey.classList.remove("unset")
+  }
 }
 
 async function openPricing(): Promise<void> {
@@ -223,39 +395,10 @@ function renderAvatar(email: string | undefined): void {
 function renderError(text: string): void {
   show("error")
   planErrorText.textContent = text
-  licenseArea.hidden = true
 }
 
 function show(name: keyof typeof sections): void {
   for (const [key, section] of Object.entries(sections)) section.hidden = key !== name
-}
-
-function openLicenseForm(): void {
-  plansOpen = true
-  render()
-  if (status?.plan === "pro") licenseArea.hidden = false
-  licenseForm.hidden = false
-  licenseKey.focus()
-  planCard.scrollIntoView({ behavior: "smooth", block: "center" })
-}
-
-async function submitLicense(): Promise<void> {
-  const value = licenseKey.value.trim()
-  if (!value) {
-    licenseMessage.textContent = "Paste the license key from your receipt email."
-    return
-  }
-  licenseMessage.textContent = "Checking…"
-  const result = await send({ target: "sw", action: "license", licenseKey: value })
-  if (result.ok && result.status) {
-    status = result.status
-    licenseKey.value = ""
-    licenseMessage.textContent = ""
-    licenseForm.hidden = true
-    render()
-  } else if (!result.ok) {
-    licenseMessage.textContent = result.error
-  }
 }
 
 function startPolling(): void {

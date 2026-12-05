@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { ApiError, activateLicense, fetchStatus, isExhausted, minutesLeft, rewriteText, transcribeAudio, type Status } from "./api.js"
+import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, minutesLeft, rewriteText, shouldShowReviewPrompt, transcribeAudio, type Status } from "./api.js"
 
 const BASE = "https://api.example"
 const ID = "11111111-2222-4333-8444-555555555555"
@@ -64,11 +64,6 @@ test("a network failure reads as offline", async () => {
   await assert.rejects(fetchStatus(BASE, ID, fake), (error: unknown) => error instanceof ApiError && error.code === "offline")
 })
 
-test("a rejected license shows the server's message", async () => {
-  const fake = (async () => Response.json({ error: "license_rejected", message: "This license key has reached the activation limit." }, { status: 400 })) as typeof fetch
-  await assert.rejects(activateLicense(BASE, ID, "KEY", fake), /activation limit/)
-})
-
 test("exhausted only applies to the free plan", () => {
   assert.equal(isExhausted({ ...status, remainingSeconds: 0 }), true)
   assert.equal(isExhausted({ ...status, plan: "pro", remainingSeconds: 0 }), false)
@@ -88,4 +83,38 @@ test("rewriteText posts selected text and mode and returns rewritten text", asyn
   assert.equal(result.text, "Cleaned up.")
   assert.match(payload, /"mode":"proofread"/)
   assert.match(payload, /"text":"um cleaned up"/)
+})
+
+test("shouldShowReviewPrompt triggers after 5 dictations or 3 polishes unless dismissed", () => {
+  assert.equal(shouldShowReviewPrompt(undefined), false)
+  assert.equal(shouldShowReviewPrompt({ dictations: 4, polishes: 2, dismissed: false }), false)
+  assert.equal(shouldShowReviewPrompt({ dictations: 5, polishes: 0, dismissed: false }), true)
+  assert.equal(shouldShowReviewPrompt({ dictations: 0, polishes: 3, dismissed: false }), true)
+  assert.equal(shouldShowReviewPrompt({ dictations: 10, polishes: 5, dismissed: true }), false)
+})
+
+test("transcribeAudio and rewriteText forward personal vocabulary and custom style", async () => {
+  let transcribeHeader = ""
+  const fakeTranscribe = (async (_url: string, init: RequestInit) => {
+    transcribeHeader = new Headers(init.headers).get("X-SayEase-Vocab") ?? ""
+    return Response.json({ text: "SayEase", seconds: 2, status })
+  }) as typeof fetch
+  await transcribeAudio(BASE, ID, new Blob(["abc"]), fakeTranscribe, ["SayEase", "飞书"])
+  assert.equal(decodeURIComponent(transcribeHeader), "SayEase, 飞书")
+
+  let rewriteBody = ""
+  const fakeRewrite = (async (_url: string, init: RequestInit) => {
+    rewriteBody = String(init.body)
+    return Response.json({ text: "Shipped SayEase!", status })
+  }) as typeof fetch
+  await rewriteText(BASE, ID, "shipped sayease", "my_style", fakeRewrite, {
+    style: "Short and upbeat",
+    vocabulary: ["SayEase"],
+  })
+  assert.match(rewriteBody, /"style":"Short and upbeat"/)
+  assert.match(rewriteBody, /"vocabulary":\["SayEase"\]/)
+
+  const added = addVocabularyTerm(["SayEase"], "Paddle, sayease")
+  assert.deepEqual(added.next, ["Paddle", "SayEase"])
+  assert.equal(added.added, true)
 })

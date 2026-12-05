@@ -64,3 +64,20 @@ test("rewriteText calls gpt-oss-20b, strips tags, normalizes CJK punctuation, an
   assert.equal(sentBody.model, "openai/gpt-oss-20b")
   assert.equal(result, "今天解封了，明天回去工作。")
 })
+
+test("rewriteText supports my_style with personal style and vocabulary", async () => {
+  let systemPrompt = ""
+  const fetchImpl = (async (_input: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> }
+    systemPrompt = body.messages[0].content
+    return Response.json({ choices: [{ message: { content: "Shipped SayEase today! — Jason" } }] })
+  }) as typeof fetch
+
+  const result = await rewriteText("we shipped say ease today", "my_style", "test-key", fetchImpl, {
+    style: "Short and upbeat, sign off with — Jason",
+    vocabulary: ["SayEase", "Wrangler"],
+  })
+  assert.equal(result, "Shipped SayEase today! — Jason")
+  assert.match(systemPrompt, /Short and upbeat, sign off with — Jason/)
+  assert.match(systemPrompt, /SayEase, Wrangler/)
+})

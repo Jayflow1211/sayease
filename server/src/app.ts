@@ -1,22 +1,19 @@
 import { sendAlert } from "./alert.js"
-import { isRewriteMode, rewriteText, transcribe } from "./groq.js"
-import { activateLicense, validateLicense, verifySignature } from "./lemon.js"
+import { isRewriteMode, rewriteText, sanitizeStyle, sanitizeVocabulary, transcribe } from "./groq.js"
 import { isPaddleWebhookIp } from "./paddle-ip.js"
 import { decidePaddleEvent, verifyPaddleSignature, type PaddlePrices } from "./paddle.js"
 import {
-  LICENSE_RECHECK_MS,
   billedSeconds,
   gate,
   isPro,
   remainingFreeSeconds,
-  subscriptionUntil,
   utcDay,
   type Install,
   type Limits,
 } from "./plan.js"
 import type { Store } from "./store.js"
 
-const MAX_AUDIO_BYTES = 1_500_000
+const MAX_AUDIO_BYTES = 4_500_000
 const MAX_REWRITE_CHARS = 2_500
 const FREE_DAILY_REWRITES = 50
 const FREE_IP_DAILY_REWRITES = 100
@@ -25,11 +22,8 @@ const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export type Config = {
   groqApiKey: string
-  webhookSecret: string
   ipSalt: string
   limits: Limits
-  lifetimeVariantId: string
-  storeId: string
   paddle?: {
     environment: "sandbox" | "production"
     apiKey: string
@@ -65,8 +59,6 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
-    if (request.method === "POST" && url.pathname === "/v1/license") return await license(request, deps)
-    if (request.method === "POST" && url.pathname === "/v1/webhooks/lemonsqueezy") return await webhook(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
     if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(request, deps.config)
     return json({ error: "not_found" }, 404)
@@ -81,7 +73,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
 async function status(request: Request, deps: Deps): Promise<Response> {
   const install = await loadInstall(request, deps)
   if (!install) return json({ error: "bad_install_id" }, 400)
-  const described = await describe(await refreshLicense(install, deps), deps)
+  const described = await describe(install, deps)
   if (!deps.config.paddle) return json(described)
   return json({ ...described, pricingUrl: "pricing.html" })
 }
@@ -160,7 +152,8 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   let transcript
   try {
     const type = request.headers.get("Content-Type") || "audio/webm"
-    transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch)
+    const vocabulary = decodeVocabHeader(request.headers.get("X-SayEase-Vocab"))
+    transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch, vocabulary)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("Transcription failed", message)
@@ -177,12 +170,14 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
 async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
   const install = await loadInstall(request, deps)
   if (!install) return json({ error: "bad_install_id" }, 400)
-  const body = (await request.json().catch(() => ({}))) as { text?: unknown; mode?: unknown }
+  const body = (await request.json().catch(() => ({}))) as { text?: unknown; mode?: unknown; style?: unknown; vocabulary?: unknown }
   const mode = body.mode
   if (!isRewriteMode(mode)) return json({ error: "bad_mode" }, 400)
-  if (mode === "my_style") {
-    return json({ error: "style_not_implemented", message: "My Style is coming soon." }, 501)
+  const style = mode === "my_style" ? sanitizeStyle(body.style) : ""
+  if (mode === "my_style" && !style) {
+    return json({ error: "missing_style", message: "Set your writing style in the SayEase side panel first." }, 400)
   }
+  const vocabulary = sanitizeVocabulary(Array.isArray(body.vocabulary) ? body.vocabulary.filter((item): item is string => typeof item === "string") : undefined)
   const text = typeof body.text === "string" ? body.text.trim() : ""
   if (!text) return json({ error: "empty_text" }, 400)
   if (text.length > MAX_REWRITE_CHARS) return json({ error: "text_too_long" }, 413)
@@ -216,7 +211,7 @@ async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
 
   let rewritten: string
   try {
-    rewritten = await rewriteText(text, mode, deps.config.groqApiKey, deps.fetch)
+    rewritten = await rewriteText(text, mode, deps.config.groqApiKey, deps.fetch, { style, vocabulary })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("Rewrite failed", message)
@@ -227,40 +222,6 @@ async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
   await deps.store.addDaily(installKey, 1, day)
   if (!pro) await deps.store.addDaily(ipKey, 1, day)
   return json({ text: rewritten, mode, status: await describe(install, deps) })
-}
-
-async function license(request: Request, deps: Deps): Promise<Response> {
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
-  const body = (await request.json().catch(() => ({}))) as { licenseKey?: unknown }
-  const licenseKey = typeof body.licenseKey === "string" ? body.licenseKey.trim() : ""
-  if (!licenseKey) return json({ error: "missing_license_key", message: "Paste the license key from your receipt email." }, 400)
-
-  const result =
-    install.licenseKey === licenseKey && install.licenseInstance
-      ? await validateLicense(licenseKey, install.licenseInstance, deps.fetch)
-      : await activateLicense(licenseKey, install.id, deps.fetch)
-  if (!result.ok || (deps.config.storeId && result.storeId !== deps.config.storeId)) {
-    return json({ error: "license_rejected", message: result.error || "This license key is not for SayEase." }, 400)
-  }
-  const lifetime = result.variantId === deps.config.lifetimeVariantId
-  const proUntil = lifetime ? null : (result.expiresAt ?? deps.now() + LICENSE_RECHECK_MS)
-  await deps.store.setPro(install.id, proUntil, { licenseKey, licenseInstance: result.instanceId })
-  const updated = (await deps.store.getInstall(install.id)) ?? install
-  return json(await describe(updated, deps))
-}
-
-type WebhookPayload = {
-  meta?: { event_name?: string; custom_data?: { install_id?: unknown } }
-  data?: {
-    id?: string
-    attributes?: {
-      status?: string
-      renews_at?: string | null
-      ends_at?: string | null
-      first_order_item?: { variant_id?: number | string }
-    }
-  }
 }
 
 function checkoutPage(request: Request, config: Config): Response {
@@ -348,58 +309,10 @@ async function findByLookup(ids: string[], deps: Deps): Promise<Install | null> 
   return null
 }
 
-async function webhook(request: Request, deps: Deps): Promise<Response> {
-  const raw = await request.text()
-  if (!(await verifySignature(raw, request.headers.get("X-Signature"), deps.config.webhookSecret))) {
-    return json({ error: "bad_signature" }, 401)
-  }
-  const payload = JSON.parse(raw) as WebhookPayload
-  const event = payload.meta?.event_name ?? ""
-  const attributes = payload.data?.attributes ?? {}
-  const customId = payload.meta?.custom_data?.install_id
-  const subscriptionId = event.startsWith("subscription_") ? payload.data?.id : undefined
-
-  let install: Install | null = null
-  if (typeof customId === "string" && INSTALL_ID.test(customId)) {
-    install = (await deps.store.getInstall(customId)) ?? (await deps.store.createInstall(customId, deps.now()))
-  } else if (subscriptionId) {
-    install = await deps.store.findBySubscription(subscriptionId)
-  }
-  if (!install) return json({ ignored: "no_install" })
-
-  if (event === "order_created" || event === "order_refunded") {
-    if (String(attributes.first_order_item?.variant_id) !== deps.config.lifetimeVariantId) return json({ ignored: "not_lifetime" })
-    const refunded = event === "order_refunded" || attributes.status === "refunded"
-    if (attributes.status !== "paid" && !refunded) return json({ ignored: "not_paid" })
-    await deps.store.setPro(install.id, refunded ? deps.now() : null, {})
-    return json({ ok: true })
-  }
-  if (subscriptionId) {
-    if (install.plan === "pro" && install.proUntil === null) return json({ ignored: "already_lifetime" })
-    await deps.store.setPro(install.id, subscriptionUntil(attributes, deps.now()), { subscriptionId })
-    return json({ ok: true })
-  }
-  return json({ ignored: event })
-}
-
 async function loadInstall(request: Request, deps: Deps): Promise<Install | null> {
   const id = request.headers.get("X-Install-Id") ?? ""
   if (!INSTALL_ID.test(id)) return null
   return (await deps.store.getInstall(id)) ?? (await deps.store.createInstall(id, deps.now()))
-}
-
-async function refreshLicense(install: Install, deps: Deps): Promise<Install> {
-  const now = deps.now()
-  const due = install.plan === "pro" && install.proUntil !== null && install.proUntil - now < 7 * 86_400_000
-  if (!due || !install.licenseKey || !install.licenseInstance || install.subscriptionId) return install
-  try {
-    const result = await validateLicense(install.licenseKey, install.licenseInstance, deps.fetch)
-    const proUntil = result.ok ? (result.expiresAt ?? now + LICENSE_RECHECK_MS) : Math.min(install.proUntil ?? now, now)
-    await deps.store.setPro(install.id, proUntil, {})
-    return { ...install, proUntil }
-  } catch {
-    return install
-  }
 }
 
 async function describe(install: Install, deps: Deps) {
@@ -447,9 +360,18 @@ async function hash(value: string, salt: string): Promise<string> {
   return [...digest.slice(0, 12)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
+function decodeVocabHeader(header: string | null): string[] {
+  if (!header) return []
+  try {
+    return sanitizeVocabulary(decodeURIComponent(header))
+  } catch {
+    return sanitizeVocabulary(header)
+  }
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, X-Install-Id",
+  "Access-Control-Allow-Headers": "Content-Type, X-Install-Id, X-SayEase-Vocab",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 }
 

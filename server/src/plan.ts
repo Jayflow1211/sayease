@@ -1,14 +1,8 @@
-const DAY_MS = 86_400_000
-export const SUBSCRIPTION_GRACE_MS = 3 * DAY_MS
-export const LICENSE_RECHECK_MS = 35 * DAY_MS
-
 export type Install = {
   id: string
   usedSeconds: number
   plan: "free" | "pro"
   proUntil: number | null
-  licenseKey: string | null
-  licenseInstance: string | null
   subscriptionId: string | null
   paddlePriceId: string | null
   paddleTransactionId: string | null
@@ -46,19 +40,6 @@ export function gate(install: Install, limits: Limits, usage: { installToday: nu
 
 export function billedSeconds(duration: number): number {
   return Number.isFinite(duration) && duration > 0 ? Math.ceil(duration) : 1
-}
-
-export function subscriptionUntil(attributes: { status?: string; renews_at?: string | null; ends_at?: string | null }, now: number): number {
-  const status = attributes.status ?? ""
-  if (status === "active" || status === "on_trial" || status === "past_due") {
-    const renews = Date.parse(attributes.renews_at ?? "")
-    return (Number.isFinite(renews) ? renews : now + 32 * DAY_MS) + SUBSCRIPTION_GRACE_MS
-  }
-  if (status === "cancelled") {
-    const ends = Date.parse(attributes.ends_at ?? "")
-    return Number.isFinite(ends) ? ends : now
-  }
-  return now
 }
 
 export function utcDay(now: number): string {

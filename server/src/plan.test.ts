@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { billedSeconds, gate, isPro, subscriptionUntil, utcDay, type Install } from "./plan.js"
+import { billedSeconds, gate, isPro, utcDay, type Install } from "./plan.js"
 
 const limits = { freeSeconds: 1800, freeIpDailySeconds: 3600, proDailySeconds: 10800 }
 const now = Date.parse("2026-11-15T12:00:00Z")
@@ -9,8 +9,6 @@ const free: Install = {
   usedSeconds: 0,
   plan: "free",
   proUntil: null,
-  licenseKey: null,
-  licenseInstance: null,
   subscriptionId: null,
   paddlePriceId: null,
   paddleTransactionId: null,
@@ -49,16 +47,6 @@ test("audio is billed in whole seconds, at least one", () => {
   assert.equal(billedSeconds(4.2), 5)
   assert.equal(billedSeconds(0), 1)
   assert.equal(billedSeconds(Number.NaN), 1)
-})
-
-test("subscription status maps to an end time", () => {
-  const renews = "2026-12-15T12:00:00Z"
-  const grace = 3 * 86_400_000
-  assert.equal(subscriptionUntil({ status: "active", renews_at: renews }, now), Date.parse(renews) + grace)
-  assert.equal(subscriptionUntil({ status: "past_due", renews_at: renews }, now), Date.parse(renews) + grace)
-  assert.equal(subscriptionUntil({ status: "cancelled", ends_at: renews }, now), Date.parse(renews))
-  assert.equal(subscriptionUntil({ status: "expired" }, now), now)
-  assert.equal(subscriptionUntil({ status: "paused" }, now), now)
 })
 
 test("days are UTC", () => {

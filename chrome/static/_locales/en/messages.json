@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "SayEase - Voice Typing & AI Polish"
+  },
+  "extShortName": {
+    "message": "SayEase"
+  },
+  "extDescription": {
+    "message": "Speak instead of typing in Gmail, ChatGPT & web inputs, plus 1-click AI Polish. 30 free minutes, no sign-up."
+  },
+  "cmdToggleDictation": {
+    "message": "Start or stop voice dictation"
+  }
+}

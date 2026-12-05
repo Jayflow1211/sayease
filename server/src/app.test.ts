@@ -11,11 +11,8 @@ const NOW = Date.parse("2026-11-15T12:00:00Z")
 
 const config: Config = {
   groqApiKey: "test-groq",
-  webhookSecret: "hook-secret",
   ipSalt: "salt",
   limits: { freeSeconds: 1800, freeIpDailySeconds: 3600, proDailySeconds: 10800 },
-  lifetimeVariantId: "333",
-  storeId: "11",
   paddleWebhookSecret: "paddle-secret",
   paddlePrices: { monthly: "pri_monthly", yearly: "pri_yearly", lifetime: "pri_lifetime" },
   paddleClientToken: "",
@@ -24,7 +21,7 @@ const config: Config = {
 
 type Call = { url: string; init?: RequestInit }
 
-function setup(groq: { text?: string; duration?: number; status?: number } = {}, license: object = {}, configOverrides: Partial<Config> = {}) {
+function setup(groq: { text?: string; duration?: number; status?: number } = {}, configOverrides: Partial<Config> = {}) {
   const store = new MemoryStore()
   const calls: Call[] = []
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -37,7 +34,6 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
       }
       return Response.json({ text: ` ${groq.text ?? "Hello there."} `, duration: groq.duration ?? 4.2 })
     }
-    if (url.includes("/licenses/")) return Response.json(license)
     if (url.includes("api.paddle.com/ips")) {
       return Response.json({ data: { ipv4_cidrs: ["52.11.166.252/32"] } })
     }
@@ -51,11 +47,6 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
     return handle(new Request(`https://api.example${path}`, { ...init, headers }), deps)
   }
   const audio = (id = ID, ip?: string) => call("/v1/transcribe", { method: "POST", id, ip, body: new Uint8Array(2000), headers: { "Content-Type": "audio/webm" } })
-  const hook = (payload: object, secret = config.webhookSecret) => {
-    const body = JSON.stringify(payload)
-    const signature = createHmac("sha256", secret).update(body).digest("hex")
-    return call("/v1/webhooks/lemonsqueezy", { method: "POST", body, headers: { "X-Signature": signature } })
-  }
   const paddle = (
     payload: object,
     secret = deps.config.paddleWebhookSecret,
@@ -71,7 +62,7 @@ function setup(groq: { text?: string; duration?: number; status?: number } = {},
       headers: { "Paddle-Signature": `ts=${timestamp};h1=${signature}`, ...headers },
     })
   }
-  return { store, calls, call, audio, hook, paddle }
+  return { store, calls, call, audio, paddle }
 }
 
 test("status creates a free install with 30 minutes and checkout links carrying the install id", async () => {
@@ -231,60 +222,11 @@ test("Groq failures return 502 and bill nothing", async () => {
 test("empty and oversized audio are rejected", async () => {
   const { call } = setup()
   assert.equal((await call("/v1/transcribe", { method: "POST", id: ID, body: new Uint8Array(0) })).status, 400)
-  assert.equal((await call("/v1/transcribe", { method: "POST", id: ID, body: new Uint8Array(1_600_000) })).status, 413)
-})
-
-test("webhooks with a bad signature are refused", async () => {
-  const { hook, store } = setup()
-  const response = await hook({ meta: { event_name: "order_created", custom_data: { install_id: ID } } }, "wrong")
-  assert.equal(response.status, 401)
-  assert.equal(store.installs.size, 0)
-})
-
-test("a paid lifetime order unlocks the install from the checkout", async () => {
-  const { hook, call } = setup()
-  await hook({
-    meta: { event_name: "order_created", custom_data: { install_id: ID } },
-    data: { id: "1", attributes: { status: "paid", first_order_item: { variant_id: 333 } } },
-  })
-  const body = await (await call("/v1/status", { id: ID })).json()
-  assert.equal(body.plan, "pro")
-  assert.equal(body.lifetime, true)
-})
-
-test("a subscription unlocks until renewal plus grace, and expiry locks it again", async () => {
-  const { hook, call } = setup()
-  await hook({
-    meta: { event_name: "subscription_created", custom_data: { install_id: ID } },
-    data: { id: "sub-9", attributes: { status: "active", renews_at: "2026-12-15T12:00:00Z" } },
-  })
-  let body = await (await call("/v1/status", { id: ID })).json()
-  assert.equal(body.plan, "pro")
-  assert.equal(body.proUntil, "2026-12-18T12:00:00.000Z")
-
-  await hook({ meta: { event_name: "subscription_expired" }, data: { id: "sub-9", attributes: { status: "expired" } } })
-  body = await (await call("/v1/status", { id: ID })).json()
-  assert.equal(body.plan, "free")
-})
-
-test("a license key restores pro on a new install", async () => {
-  const { call, calls } = setup({}, {
-    activated: true,
-    license_key: { status: "active", expires_at: null },
-    instance: { id: "inst-7" },
-    meta: { store_id: 11, variant_id: 333 },
-  })
-  const response = await call("/v1/license", { method: "POST", id: OTHER, body: JSON.stringify({ licenseKey: " KEY-1 " }) })
-  assert.equal(response.status, 200)
-  const body = await response.json()
-  assert.equal(body.plan, "pro")
-  assert.equal(body.lifetime, true)
-  assert.match(String(calls[0].init!.body), new RegExp(`instance_name=${OTHER}`))
+  assert.equal((await call("/v1/transcribe", { method: "POST", id: ID, body: new Uint8Array(4_600_000) })).status, 413)
 })
 
 test("Paddle webhooks from non-Paddle IPs are refused in production", async () => {
   const { paddle } = setup(
-    {},
     {},
     {
       paddleEnvironment: "production",
@@ -437,20 +379,8 @@ test("checkout page stays closed until a public client token is configured", asy
   assert.match(html, /pwCustomer:\s*\{\s*id:\s*"ctm_01abc"/)
 })
 
-test("a license from another store is rejected", async () => {
-  const { call } = setup({}, {
-    activated: true,
-    license_key: { status: "active" },
-    instance: { id: "inst-7" },
-    meta: { store_id: 99, variant_id: 333 },
-  })
-  const response = await call("/v1/license", { method: "POST", id: ID, body: JSON.stringify({ licenseKey: "KEY-1" }) })
-  assert.equal(response.status, 400)
-  assert.equal((await response.json()).error, "license_rejected")
-})
-
-test("rewrite supports proofread/email/shorter and reserves my_style placeholder", async () => {
-  const { call, store } = setup({ text: "Hi Alex,\n\nLet's meet at 3 PM.\n\nBest,\nJordan" })
+test("rewrite supports proofread/email/shorter and custom my_style + vocabulary", async () => {
+  const { call, store, calls } = setup({ text: "Hi Alex,\n\nLet's meet at 3 PM.\n\nBest,\nJordan" })
   const ok = await call("/v1/rewrite", {
     method: "POST",
     id: ID,
@@ -464,14 +394,29 @@ test("rewrite supports proofread/email/shorter and reserves my_style placeholder
   assert.equal(store.daily.get(`rewrite:install:${ID}|2026-11-15`), 1)
   assert.equal(store.installs.get(ID)!.usedSeconds, 0)
 
-  const reserved = await call("/v1/rewrite", {
+  const missingStyle = await call("/v1/rewrite", {
     method: "POST",
     id: ID,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: "hello world", mode: "my_style" }),
   })
-  assert.equal(reserved.status, 501)
-  assert.equal((await reserved.json()).error, "style_not_implemented")
+  assert.equal(missingStyle.status, 400)
+  assert.equal((await missingStyle.json()).error, "missing_style")
+
+  const customStyle = await call("/v1/rewrite", {
+    method: "POST",
+    id: ID,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: "we shipped sayease yesterday",
+      mode: "my_style",
+      style: "Warm, punchy founder update",
+      vocabulary: ["SayEase", "Paddle"],
+    }),
+  })
+  assert.equal(customStyle.status, 200)
+  assert.match(String(calls.at(-1)?.init?.body), /Warm, punchy founder update/)
+  assert.match(String(calls.at(-1)?.init?.body), /SayEase, Paddle/)
 
   const badMode = await call("/v1/rewrite", {
     method: "POST",
@@ -498,4 +443,21 @@ test("rewrite supports proofread/email/shorter and reserves my_style placeholder
   })
   assert.equal(limited.status, 429)
   assert.equal((await limited.json()).error, "rewrite_limit")
+})
+
+test("transcribe forwards X-SayEase-Vocab into Whisper and polish prompts", async () => {
+  const { call, calls } = setup({ text: "SayEase works with Paddle." })
+  const response = await call("/v1/transcribe", {
+    method: "POST",
+    id: ID,
+    body: new Uint8Array(2000),
+    headers: {
+      "Content-Type": "audio/webm",
+      "X-SayEase-Vocab": encodeURIComponent("SayEase, 飞书, Paddle"),
+    },
+  })
+  assert.equal(response.status, 200)
+  const whisperForm = calls[0].init?.body as FormData
+  assert.match(String(whisperForm.get("prompt")), /SayEase, 飞书, Paddle/)
+  assert.match(String(calls[1].init?.body), /SayEase, 飞书, Paddle/)
 })

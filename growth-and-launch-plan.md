@@ -1,7 +1,8 @@
-# SayEase v1.1.3 审核期及 100 Paid Users 推进计划评估
+# SayEase 审核期及 100 Paid Users 推进计划与核查清单
 
-* **评估日期**：2026-12-02
-* **当前版本**：`v1.1.3`（Extension ID：`jkbdnagkhjbifmlgkkanhandgcdakmfk`，Chrome Web Store 审核队列中）
+* **最近更新**：2026-12-05
+* **当前版本**：`v1.1.4`（Extension ID：`jkbdnagkhjbifmlgkkanhandgcdakmfk`，已于 2026-12-05 提交 Chrome Web Store 审核，含新版 AI Polish 截图与 5 张商店主图）
+* **线上后端**：Cloudflare Worker `sayease-api` 已部署至最新版（含 `/v1/rewrite`、Free 50 次/天上限、`max_tokens: 2048`）
 * **目标里程碑**：完成种子验证与商业化收口，达成 **100 个 Paid Users**（MRR 约 `$700–$850`，跨过中银香港 `$500` 打款门槛）
 
 ---
@@ -33,9 +34,8 @@
 * [x] **统一退款周期文案**：已将 `chrome/static/pricing.html` 全部统一为 **14-day money-back guarantee**，与官网 `site/index.html` / `site/refunds.html` 一致。
 * [x] **规避 Chrome 商店“利益交换好评”红线**：已在 `seed-launch-copy.md` 全部文案中严守规范（`EARLY20` 只换真实反馈，不绑好评）。
 
-### 缺口 2：付费后体验断点（收钱前需确定处理方案）
-* [ ] **无账号体系下的“恢复 Pro”机制缺失**：当前权限绑定本地 `install_id`，但 `chrome/static/sidepanel.html` 仍保留旧版 Lemon Squeezy 的 `Enter license key`（Paddle 不发 license key）。若付费用户重装扩展、清缓存或换电脑（尤其是 `$82` 年付 / `$260` 终身版），缺乏自助恢复路径会直接引发退款和差评。
-* [ ] **缺少自助“管理/取消订阅”入口**：`sidepanel.html` 的 Pro 卡片仅展示到期日，没有跳转 Paddle Customer Portal 的按钮。用户找不到退订入口容易直接发起信用卡拒付（chargeback）。
+### 缺口 2：旧版 Lemon Squeezy 残留清理
+* [x] **全量清理 Lemon Squeezy 残留代码与 UI**：已移除侧边栏 `Enter license key` 菜单与表单、前端 `activateLicense` / `license` 协议，以及服务端 `lemon.ts`、`/v1/license`、`/v1/webhooks/lemonsqueezy` 与旧环境变量（Paddle Customer Portal 与邮箱恢复暂不纳入本阶段计划）。
 
 ### 缺口 3：官网 `site/index.html` 转化结构需要重构（不仅是修 `mailto:`）
 * [x] **首屏主 CTA 指向错误**：已将 `site/index.html`（及 `privacy/terms/refunds.html`）顶部与 Hero 主按钮改为 `Add to Chrome — Free` 直达商店页。
@@ -82,16 +82,40 @@
 4. [x] **起草中/英双语种子招募文案**：已落盘 [`seed-launch-copy.md`](./seed-launch-copy.md)（含 V2EX / 即刻 / 小红书 / Reddit / X / Day-3 回访模板 + 合规口径 + 首周错峰投放表）。
 5. [x] **收口 `v1.1.3` Git 提交与线上版本对齐**：已提交并推送到 `origin/main`（`8870b15`），随时可切 `v1.1.4` 迭代分支。
 
-### P2：`v1.1.4` 商业化与留存收口（亮点发布 + 发 PH / Show HN 前完成）
+### P2：`v1.1.4` → `v1.1.5` 商业化与留存收口（发 PH / Show HN 前必须完成）
 6. [x] 删掉 `pricing.html` 假好评，统一退款文案为 14 天（`chrome/static/pricing.html`、`pricing.css`）。
-7. [x] 新增 `✦` 听写后一键精修亮点（`Proofread` / `Email` / `Shorter` + `My Style` 占位与逻辑入口，支持品牌青色 `#149c9a` 选区高亮、自动选中刚生成文本、手动重选、`↩` 一键撤销；后端新增 `POST /v1/rewrite` 含免费/Pro 日限流保护；版本号已升至 `1.1.4`，待部署 Worker 后真机实测打包）。
-8. [ ] 移除旧版 Lemon Squeezy 的 `Enter license key`，补齐 **Paddle 账单邮箱恢复 Pro + Customer Portal 管理/退订入口**。
-9. [ ] 新增**全局快捷键录音**（`chrome.commands`）。
-10. [ ] 视种子反馈评估放宽 60 秒录音限制，并加入温和的好评引导弹窗。
+7. [x] 新增 `✦` 听写后一键精修亮点（`Proofread` / `Email` / `Shorter` + `My Style` 占位与逻辑入口；划词末尾右下角锚定 + hover 慢速顺时针旋转 + 下方防遮挡菜单 + 10s/5s `↩` 一键撤销；后端 `POST /v1/rewrite` 含 Free 50/天、IP 100/天、Pro 200/天限流；`v1.1.4` 已打包并提交 Chrome Web Store 审核，新商店截图 `03-sayease-polish.png` 已替换重叠的标点图）。
+8. [x] **清理旧版 Lemon Squeezy 残留**：全量移除侧边栏 `Enter license key` 入口/表单、前端 `license` 协议，以及服务端 `lemon.ts`、`/v1/license`、`/v1/webhooks/lemonsqueezy` 与 `wrangler.toml` 旧变量。
+9. [x] **v1.1.5 核心 — 全局快捷键录音**：对齐 Typeless / Arion 主流交互，支持单按 **`Right Alt`（macOS 为 `Right Option`）** 在任意网页聚焦输入框与侧边栏直接开关听写（组合键防误触、录音中 `Esc` 取消），并保留 `chrome.commands` 自定义入口与一键跳转 `chrome://extensions/shortcuts`。
+10. [x] **v1.1.5 核心 — 商店标题 ASO + `_locales` 多语言**：`manifest.json` 升至 `1.1.5` 并接入 `__MSG_extName__` / `__MSG_extDescription__`，新增 `en` / `zh_CN` / `ja` / `es` / `de` 五语 `_locales/*/messages.json`。
+11. [ ] **商店转化加分（零代码，人工执行）**：录制 40 秒 YouTube 演示视频挂进商店第 1 展示位（v1.1.5 完整脚本已补齐至 `demo-recording-script.md` 第四节）+ 在 Google Search Console 绑定 `sayease.work` 官方域名 + 攒出首批好评后申请 Chrome 精选徽章（Featured Badge）。
+12. [x] **放宽单次录音限制至 3 分钟 + 合规温和好评引导**：`MAX_RECORDING_MS` 放宽至 `180_000 ms`（3 分钟）、服务端 `MAX_AUDIO_BYTES` 放宽至 `4.5 MB`、超时调优至 `45s / 55s`；侧边栏新增合规温和好评卡片（累计成功完成 5 次听写或 3 次 AI 润色后出现，支持一键直达商店评价页或永久关闭）。
 
 ### P3：后续差异化储备（v1.2+，先记下暂不实现）
-11. [ ] **可优化片段主动高亮感知（无下划线设计）**：
+13. [ ] **可优化片段主动高亮感知（无下划线设计）**：
     * **场景与心理链路**：听写生成文字后、用户尚未点击 `✦` 之前，主动把可能存在同音错字、语病或啰嗦表达的片段标出，让用户一眼感知“这里可以修”，自然引导下一步点击 `✦` 润色。
     * **视觉规范**：采用类似鼠标选中的**品牌青色半透明底色高亮**（`rgba(20, 156, 154, 0.22)`，Shadow DOM 零侵入渲染），**绝不使用下划线**，避免与 Grammarly 的红/黄/绿下划线视觉冲突。
     * **工程要点（省额度）**：后续实现时直接复用转写后的单次 LLM 后处理，让模型同步返回需关注片段列表（0 新增 API 调用），避免额外消耗 Groq 额度。
-12. [ ] **完成 `My Style` 自定义个人风格**：打通已在 `v1.1.4` 预留的 `my_style` 菜单占位与前后端入口，在侧边栏增加本地自定义风格指令输入。
+14. [x] **完成 `My Style` 自定义个人风格 + Personal Dictionary（个人词库/惯用语）**：
+    * 菜单 `My Style` 正式上线（移除 `Soon` 标签）；未设置风格时点击自动展开侧边栏并聚焦风格输入框，内置 3 个一键预设模板。
+    * 个人词库同时透传到语音转写（Whisper `prompt` 热词 + 后处理）与全部润色模式（0 额外 API 请求），并在划选短词（1–3 词 / ≤ 32 字）点击 `✦` 时在菜单底部提供一键 `+ Remember "<word>"` 零摩擦收录。
+15. [ ] **扩展编辑器兼容（Notion / Google Docs）**：短期在侧边栏给出明确引导，中长期调研兼容方案。
+
+---
+
+## 五、对标竞品 Voicy（10,000 用户 · Featured · 4.6★）差距核查表
+
+| 维度 | Voicy 现状 | SayEase 现状 | 状态 | 归属阶段 |
+| :--- | :--- | :--- | :---: | :--- |
+| **零门槛试用** | 通常需登录账号 | 免注册 30 分钟免费听写 + 50 次/天免费润色 | [x] 已领先 | v1.1.4 |
+| **划词 AI 润色 & 撤销** | 表单式改写入口 | 划词右下角 `✦` + 慢转 hover + 防遮挡菜单 + `↩` 撤销 | [x] 已领先 | v1.1.4 |
+| **拖拽防遮挡** | 固定位置 | 自由拖拽并按输入框记忆位置 | [x] 已领先 | v1.1.3 |
+| **5 张高转化商店截图** | 5 张场景图 | 已更新 `01`–`05`（含 `03-sayease-polish.png`） | [x] 已完成 | v1.1.4 |
+| **清理旧 Lemon Squeezy 残留** | — | 前后端已彻底移除 Lemon license 入口与旧路由 | [x] 已完成 | v1.1.5 |
+| **全局快捷键录音** | `Hold Ctrl + Space`（单独一张主图） | 已支持 `Right Alt` / `Right Option` 单按开关 + `Esc` 取消 + 侧边栏自定义 | [x] 已完成 | v1.1.5 |
+| **商店标题 ASO & 多语言** | `Voicy - 语音转文字、语音输入`（含 `_locales`） | 已上线 5 语 `_locales`（英/中/日/西/德）高意图 ASO 标题与描述 | [x] 已完成 | v1.1.5 |
+| **商店第 1 位介绍视频** | YouTube Demo 视频（占第 1 槽） | 尚未挂 YouTube 演示视频 | [ ] 未完成 | 审核期即可做 |
+| **单次录音时长** | 支持长段口述 | 已放宽至 **3 分钟（180s）**，服务端音频上限同步放宽至 4.5 MB | [x] 已完成 | v1.1.5 |
+| **自定义风格（My Style）& 个人词库** | 支持自定义 AI 指令 | 已正式上线 `My Style` + Personal Dictionary（划词一键 `+ Remember` + 语音热词直通） | [x] 已完成 | v1.1.5 |
+| **官方域名认证 & 精选徽章** | `usevoicy.com` + Featured 徽章 | 待 Search Console 绑定 `sayease.work` 并自荐 | [ ] 未完成 | 公开后 |
+| **好评积累** | 4.6★（103 评分） | 侧边栏合规温和好评引导已上线（5 次听写 / 3 次润色触发），待自然积累 | [x] 引导就绪 | v1.1.5 |

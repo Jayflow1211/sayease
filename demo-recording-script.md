@@ -66,3 +66,42 @@
 1. 把导出的 3 个 `.mp4` 放入 `site/assets/`。
 2. 在 `site/index.html` 底部脚本中将 `ENABLE_DEMO_VIDEOS = false;` 改为 `true;`。
 3. 本地用静态服务器预览确认 3 个 Tab 切换、自动静音循环播放正常后，部署到 Cloudflare Pages。
+
+---
+
+## 四、Chrome Web Store 第 1 槽位 YouTube 演示视频脚本（45 秒 · 真人小圆窗 + 边介绍边实操）
+
+* **核心创意（Show, don't tell）**：你不需要干巴巴地念 PPT 介绍功能——**直接对着 Gmail / ChatGPT 说出你的介绍词，让 SayEase 实时把你的介绍写进输入框里**，再现场划词点 `✦` 演示改写、撤销和个人词库记忆。观众看 5 秒就既听懂了产品，又亲眼验了真！
+* **画面布局**：`1920×1080`（16:9，30fps），**85% 干净的浏览器屏幕 + 左下角小圆窗真人出镜 + 真人原声**（可用 OBS / Loom / Screen Studio 一键加圆角摄像头）。
+* **前置准备**：
+  - 在侧边栏提前填好一条 `My Style`（例如 `Warm, concise founder tone`）。
+  - 打开两个标签页：Tab 1 = Gmail 新邮件弹窗，Tab 2 = ChatGPT 新对话。
+
+### 45 秒一镜到底分镜与口播台词
+* **`0:00–0:04`（零废话开场：直接按右 Alt 说话）**
+  - 画面：Gmail Compose 光标闪烁，顶部轻字幕 `Press Right Alt — just speak.`
+  - 动作：对着小圆窗笑着轻按一下 **`Right Alt`**（麦克风变红），直接开口说：
+* **`0:04–0:15`（用产品本身说出产品介绍 + 故意带口语停顿）**
+  - 口播（自然带点 `um / uh`，让 SayEase 实时转写）：
+    > *"Um hey, I'm building SayEase because typing emails takes way too long, uh especially when you just want to get your thoughts out fast, let's test this right inside Gmail and see how clean it comes out."*
+  - 再轻按一下 **`Right Alt`** 停止 → 1 秒后干净标点、去除 `um / uh` 的英文段落瞬间出现在 Gmail 正文里。
+* **`0:15–0:28`（核心高光：划词 `✦` 一键润色 + `My Style` / `Email` + `↩` 撤销）**
+  - 口播（不录音，纯讲解）：*"Now highlight any part — click the sparkle, pick Email or your own My Style..."*
+  - 动作：鼠标划选刚才那段草稿 → 右下角弹出品牌青 `✦` → 悬停展示星星缓慢顺时针转动 → 点击在下方弹出菜单（不挡字）→ 点击 **`Email`**（或 **`My Style`**）→ 瞬间变成结构清晰的礼貌邮件，旁边亮起 `↩`（Undo）按钮。
+* **`0:28–0:36`（顺手展示「个人词库」零摩擦记忆 + ChatGPT 场景）**
+  - 口播：*"Got product names or phrases you use all the time? Highlight a word, click Remember — SayEase nails it every time."*
+  - 动作：双击选中 **`SayEase`** → 点 `✦` → 点底部 **`+ Remember "SayEase"`**（瞬间变 `✓ Saved`）→ 切到 ChatGPT 标签页，轻按 `Right Alt` 录一句简短 Prompt 写入并点亮发送键。
+* **`0:36–0:45`（零门槛收尾）**
+  - 画面定格 + 干净字幕：
+    - `SayEase — Voice Typing & 1-Click AI Polish`
+    - `Right Alt to speak · ✦ to polish · Remembers your words & style`
+    - `30 free minutes · 50 free daily polishes · No sign-up`
+
+## 五、官网域名绑定与精选徽章清单（零代码）
+
+1. **Google Search Console 绑定 `sayease.work`**：
+   - 使用与 Chrome Web Store 开发者账号**同一个 Google 账号**登录 [Google Search Console](https://search.google.com/search-console)。
+   - 添加资源 `sayease.work`（DNS TXT 记录添加到 Cloudflare DNS 验证所有权）。
+   - 验证通过后，回到 Chrome Web Store 开发者后台 →「商品详情 → 官方网址」即可在下拉列表选择 `https://sayease.work`（商店标题下会显示已认证域名）。
+2. **申请 Chrome Web Store 精选徽章（Featured Badge）**：
+   - 待 v1.1.5 公开上线、商店页挂上 YouTube 视频与 `sayease.work`，并攒出首批 5–10 条真实用户好评后，通过 Google 官方「Chrome Web Store Featured Badge Self-Nomination」表单提交自荐。

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "SayEase - 语音输入、语音转文字与 AI 润色"
+  },
+  "extShortName": {
+    "message": "SayEase"
+  },
+  "extDescription": {
+    "message": "在 Gmail、ChatGPT 及任意网页输入框开口打字，并支持划词一键 AI 润色。免费 30 分钟，免注册即用。"
+  },
+  "cmdToggleDictation": {
+    "message": "开始或停止语音输入"
+  }
+}

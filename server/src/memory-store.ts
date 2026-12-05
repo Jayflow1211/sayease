@@ -18,8 +18,6 @@ export class MemoryStore implements Store {
         usedSeconds: 0,
         plan: "free",
         proUntil: null,
-        licenseKey: null,
-        licenseInstance: null,
         subscriptionId: null,
         paddlePriceId: null,
         paddleTransactionId: null,
@@ -56,8 +54,6 @@ export class MemoryStore implements Store {
     if (!install) return
     install.plan = "pro"
     install.proUntil = proUntil
-    install.licenseKey = fields.licenseKey ?? install.licenseKey
-    install.licenseInstance = fields.licenseInstance ?? install.licenseInstance
     install.subscriptionId = fields.subscriptionId ?? install.subscriptionId
     install.paddlePriceId = fields.paddlePriceId ?? install.paddlePriceId
     install.paddleTransactionId = fields.paddleTransactionId ?? install.paddleTransactionId

@@ -209,6 +209,72 @@ export function polishAnchorSpots(
   return { polish, undo, menu: { x: menuX, y: menuY } }
 }
 
+export type KeyLike = {
+  code: string
+  altKey?: boolean
+  ctrlKey?: boolean
+  metaKey?: boolean
+  shiftKey?: boolean
+  repeat?: boolean
+  getModifierState?: (key: string) => boolean
+}
+
+export function createRightAltTracker(maxTapMs = 1_200, now: () => number = () => Date.now()): {
+  onKeyDown(event: KeyLike): boolean
+  onKeyUp(event: KeyLike): boolean
+  reset(): void
+} {
+  let armed = false
+  let pressedAt = 0
+
+  return {
+    onKeyDown(event: KeyLike): boolean {
+      if (event.code === "AltRight") {
+        if (event.repeat) return armed
+        const altGraph = Boolean(event.getModifierState?.("AltGraph"))
+        if (event.shiftKey || event.metaKey || (event.ctrlKey && !altGraph)) {
+          armed = false
+          return false
+        }
+        armed = true
+        pressedAt = now()
+        return true
+      }
+      if (armed) {
+        // Windows AltGr keyboards synthesize ControlLeft alongside AltRight
+        const isSyntheticAltGrCtrl = event.code === "ControlLeft" && Boolean(event.getModifierState?.("AltGraph"))
+        if (!isSyntheticAltGrCtrl) armed = false
+      }
+      return false
+    },
+    onKeyUp(event: KeyLike): boolean {
+      if (event.code !== "AltRight") return false
+      if (!armed) return false
+      armed = false
+      return now() - pressedAt <= maxTapMs
+    },
+    reset(): void {
+      armed = false
+      pressedAt = 0
+    },
+  }
+}
+
+export function dictionaryCandidate(text: string): string | null {
+  const cleaned = text
+    .trim()
+    .replace(/^["'`.,!?;:()[\]{}<>，。！？；：（）【】《》“”‘’]+|["'`.,!?;:()[\]{}<>，。！？；：（）【】《》“”‘’]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (cleaned.length < 2 || cleaned.length > 32) return null
+  if (/[\r\n]/.test(cleaned)) return null
+  const words = cleaned.split(" ")
+  if (words.length > 3) return null
+  const cjk = cleaned.match(/[\u4e00-\u9fff]/g)?.length ?? 0
+  if (cjk > 12) return null
+  return cleaned
+}
+
 export function needsOptionsPage(error: string): boolean {
   return /microphone|not allowed|denied|dismissed|permission/i.test(error)
 }

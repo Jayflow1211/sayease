@@ -1,4 +1,4 @@
-import { ApiError, activateLicense, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, rewriteText, type Status } from "./api.js"
+import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, normalizeReviewStats, normalizeVocabulary, rewriteText, type Status } from "./api.js"
 import { API_BASE } from "./config.js"
 import { asOffscreenResponse, isOffscreenRequest, isSwRequest, type SwRequest, type SwResponse } from "./protocol.js"
 
@@ -26,6 +26,28 @@ chrome.runtime.onStartup.addListener(() => {
   void refreshStatus().catch(() => undefined)
 })
 
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "toggle-dictation") void toggleDictationCommand(tab)
+})
+
+async function toggleDictationCommand(commandTab?: chrome.tabs.Tab): Promise<void> {
+  let tab = commandTab
+  if (!tab?.id) {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+    tab = active
+  }
+  if (tab?.id !== undefined) {
+    try {
+      const reply = (await chrome.tabs.sendMessage(tab.id, { target: "content", action: "toggle-dictation" })) as { handled?: unknown } | undefined
+      if (reply?.handled === true) return
+    } catch {
+      // Tab cannot receive content messages (e.g. chrome:// or restricted page); fall through to side panel
+    }
+  }
+  await openPanel(tab?.windowId)
+  void chrome.runtime.sendMessage({ target: "sidepanel", action: "toggle-dictation" }).catch(() => undefined)
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (isOffscreenRequest(message) || !isSwRequest(message)) return
   const owner = `${sender.tab?.id ?? "none"}:${sender.frameId ?? 0}`
@@ -45,19 +67,28 @@ async function handle(message: SwRequest, owner: string, windowId: number | unde
       return { ok: true }
     case "status":
       return { ok: true, status: await refreshStatus() }
-    case "license": {
-      const status = await activateLicense(API_BASE, await installId(), message.licenseKey)
-      await saveStatus(status)
-      return { ok: true, status }
+    case "add-vocab": {
+      const stored = await chrome.storage.local.get("vocabulary")
+      const { next, added } = addVocabularyTerm(normalizeVocabulary(stored.vocabulary), message.term)
+      await chrome.storage.local.set({ vocabulary: next })
+      return { ok: true, added }
     }
     case "rewrite": {
-      // Reserved entry point for future My Style customization.
-      if (message.mode === "my_style") {
-        return { ok: false, error: messageFor("style_not_implemented"), code: "style_not_implemented" }
+      const stored = await chrome.storage.local.get(["myStyle", "vocabulary"])
+      const style = typeof stored.myStyle === "string" ? stored.myStyle.trim().slice(0, 300) : ""
+      const vocabulary = normalizeVocabulary(stored.vocabulary)
+      if (message.mode === "my_style" && !style) {
+        await openPanel(windowId)
+        void chrome.runtime.sendMessage({ target: "sidepanel", action: "focus-style" }).catch(() => undefined)
+        return { ok: false, error: "Set your writing style in the side panel, then click My Style again.", code: "missing_style" }
       }
       try {
-        const result = await rewriteText(API_BASE, await installId(), message.text, message.mode)
+        const result = await rewriteText(API_BASE, await installId(), message.text, message.mode, fetch, {
+          style: message.mode === "my_style" ? style : undefined,
+          vocabulary,
+        })
         await saveStatus(result.status)
+        await bumpReviewStat("polishes")
         return { ok: true, text: result.text, status: result.status }
       } catch (error) {
         if (error instanceof ApiError) {
@@ -83,8 +114,10 @@ async function handle(message: SwRequest, owner: string, windowId: number | unde
     }
     case "stop": {
       await ensureOffscreen()
+      const storedVocab = await chrome.storage.local.get("vocabulary")
+      const vocabulary = normalizeVocabulary(storedVocab.vocabulary)
       const stopped = asOffscreenResponse(
-        await chrome.runtime.sendMessage({ target: "offscreen", action: "stop", owner, api: API_BASE, installId: await installId() }),
+        await chrome.runtime.sendMessage({ target: "offscreen", action: "stop", owner, api: API_BASE, installId: await installId(), vocabulary }),
       )
       if (stopped.status) await saveStatus(stopped.status)
       if (!stopped.ok) {
@@ -93,6 +126,7 @@ async function handle(message: SwRequest, owner: string, windowId: number | unde
       }
       if (!stopped.text) return { ok: false, error: "No speech recognized" }
       await remember(stopped.text, stopped.elapsedMs ?? 0)
+      await bumpReviewStat("dictations")
       return { ok: true, text: stopped.text, status: stopped.status }
     }
   }
@@ -151,6 +185,14 @@ async function ensureOffscreen(): Promise<void> {
       })
   }
   await offscreenReady
+}
+
+async function bumpReviewStat(kind: "dictations" | "polishes"): Promise<void> {
+  const stored = await chrome.storage.local.get("reviewStats")
+  const stats = normalizeReviewStats(stored.reviewStats)
+  if (stats.dismissed) return
+  stats[kind] += 1
+  await chrome.storage.local.set({ reviewStats: stats })
 }
 
 async function remember(text: string, elapsedMs: number): Promise<void> {
