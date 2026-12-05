@@ -88,8 +88,8 @@
   - 口播（不录音，纯讲解）：*"Now highlight any part — click the sparkle, pick Proofread, Email, or Shorter..."*
   - 动作：鼠标划选刚才那段草稿 → 右下角弹出品牌青 `✦` → 悬停展示星星缓慢顺时针转动 → 点击在下方弹出菜单（不挡字）→ 点击 **`Email`** → 瞬间变成结构清晰的礼貌邮件，旁边亮起 `↩`（Undo）按钮。
 * **`0:28–0:36`（顺手展示「Personal Dictionary」原位一键保存 + ChatGPT 场景）**
-  - 口播：*"Got product names or catchphrases you say a lot? Highlight the word, click Personal Dictionary — saved right in place, no leaving your tab."*
-  - 动作：双击选中 **`SayEase`** → 点 `✦` → 点第 4 项 **`Personal Dictionary`**（旁边瞬间亮起 **`Saved`** 徽章）→ 切到 ChatGPT 标签页，轻按 `Right Alt` 录一句简短 Prompt 写入并点亮发送键。
+  - 口播：*"Got product names or catchphrases you say a lot? Highlight the word, click Remember — saved right in place, no leaving your tab."*
+  - 动作：双击选中 **`SayEase`** → 点 `✦` → 点第 4 项 **`Remember`**（旁边瞬间亮起 **`Saved`** 徽章）→ 切到 ChatGPT 标签页，轻按 `Right Alt` 录一句简短 Prompt 写入并点亮发送键。
 * **`0:36–0:45`（零门槛收尾）**
   - 画面定格 + 干净字幕：
     - `SayEase — Voice Typing & 1-Click AI Polish`

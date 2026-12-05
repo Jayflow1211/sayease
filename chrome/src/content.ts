@@ -644,13 +644,13 @@ function install(): void {
     place()
   }
 
-  function syncMenuVocab(text: string): void {
+  function syncMenuVocab(text: string, justUnsaved = false): void {
     const candidate = dictionaryCandidate(text)
     vocabCandidate = candidate
     if (!candidate) {
       menuDict.disabled = true
       menuDict.classList.add("placeholder")
-      menuDict.classList.remove("saved")
+      menuDict.classList.remove("saved", "unsaved")
       menuDictBadge.hidden = true
       menuDictSub.textContent = "Select a word or short phrase"
       return
@@ -659,9 +659,19 @@ function install(): void {
     menuDict.disabled = false
     menuDict.classList.remove("placeholder")
     menuDict.classList.toggle("saved", saved)
-    menuDictBadge.hidden = !saved
-    menuDictBadge.textContent = "Saved"
-    menuDictSub.textContent = saved ? `Click to unsave "${candidate}"` : `Save "${candidate}" for voice`
+    menuDict.classList.toggle("unsaved", !saved && justUnsaved)
+    if (saved) {
+      menuDictBadge.hidden = false
+      menuDictBadge.textContent = "Saved"
+      menuDictSub.textContent = `Click to unsave "${candidate}"`
+    } else if (justUnsaved) {
+      menuDictBadge.hidden = false
+      menuDictBadge.textContent = "Unsave"
+      menuDictSub.textContent = `Save "${candidate}" for voice`
+    } else {
+      menuDictBadge.hidden = true
+      menuDictSub.textContent = `Save "${candidate}" for voice`
+    }
   }
 
   async function toggleCurrentVocab(): Promise<void> {
@@ -675,7 +685,7 @@ function install(): void {
     if (result.ok) {
       if (currentlySaved) knownVocab.delete(key)
       else knownVocab.add(key)
-      if (polishTarget) syncMenuVocab(polishTarget.text)
+      if (polishTarget) syncMenuVocab(polishTarget.text, currentlySaved)
     }
   }
 
@@ -1766,7 +1776,7 @@ function buildWidget(shadow: ShadowRoot): {
   dictCopy.className = "menu-copy"
   const dictTitle = document.createElement("span")
   dictTitle.className = "menu-title"
-  dictTitle.textContent = "Personal Dictionary"
+  dictTitle.textContent = "Remember"
   const menuDictBadge = document.createElement("span")
   menuDictBadge.className = "menu-badge"
   menuDictBadge.textContent = "Saved"
@@ -2092,6 +2102,10 @@ const WIDGET_CSS = `
   #polish-dict.saved .menu-icon {
     background: #149c9a;
     color: #ffffff;
+  }
+  #polish-dict.unsaved .menu-badge {
+    background: #f1f5f9;
+    color: #64748b;
   }
   #polish-dict .menu-badge[hidden] {
     display: none;
