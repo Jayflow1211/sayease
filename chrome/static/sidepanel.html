@@ -62,16 +62,16 @@
     <details id="personalize" class="card personalize">
       <summary class="personalize-head">
         <svg class="sparkle-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path fill="currentColor" d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5z" />
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M6.5 4.5h11a1 1 0 0 1 1 1v14.5L12 16l-6.5 4V5.5a1 1 0 0 1 1-1z" />
         </svg>
-        <span class="personalize-title">My Style &amp; Dictionary</span>
+        <span class="personalize-title">Personal Dictionary</span>
         <span id="personalize-badge" class="personalize-badge"></span>
         <svg class="chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <path d="M4.5 6 8 9.5 11.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </summary>
       <div class="personalize-body">
-        <div class="field-group">
+        <div id="my-style-group" class="field-group" hidden>
           <div class="field-head">
             <label for="my-style-input" class="field-label">My Style (for ✦ rewrite)</label>
             <span id="style-saved" class="saved-tag" hidden>Saved</span>
@@ -91,8 +91,8 @@
         </div>
 
         <div class="field-group">
-          <label for="vocab-input" class="field-label">Personal Dictionary (names, terms, catchphrases)</label>
-          <p class="field-hint">Tip: highlight any word on a webpage and click ✦ → Remember.</p>
+          <label for="vocab-input" class="field-label">Names, terms &amp; catchphrases</label>
+          <p class="field-hint">Highlight any word on a webpage, click ✦ → Personal Dictionary to save or unsave.</p>
           <form id="vocab-form" class="vocab-form">
             <input id="vocab-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. SayEase, Paddle, Wrangler" />
             <button type="submit" class="vocab-add">Add</button>

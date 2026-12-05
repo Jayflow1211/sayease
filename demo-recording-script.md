@@ -74,7 +74,6 @@
 * **核心创意（Show, don't tell）**：你不需要干巴巴地念 PPT 介绍功能——**直接对着 Gmail / ChatGPT 说出你的介绍词，让 SayEase 实时把你的介绍写进输入框里**，再现场划词点 `✦` 演示改写、撤销和个人词库记忆。观众看 5 秒就既听懂了产品，又亲眼验了真！
 * **画面布局**：`1920×1080`（16:9，30fps），**85% 干净的浏览器屏幕 + 左下角小圆窗真人出镜 + 真人原声**（可用 OBS / Loom / Screen Studio 一键加圆角摄像头）。
 * **前置准备**：
-  - 在侧边栏提前填好一条 `My Style`（例如 `Warm, concise founder tone`）。
   - 打开两个标签页：Tab 1 = Gmail 新邮件弹窗，Tab 2 = ChatGPT 新对话。
 
 ### 45 秒一镜到底分镜与口播台词
@@ -85,16 +84,16 @@
   - 口播（自然带点 `um / uh`，让 SayEase 实时转写）：
     > *"Um hey, I'm building SayEase because typing emails takes way too long, uh especially when you just want to get your thoughts out fast, let's test this right inside Gmail and see how clean it comes out."*
   - 再轻按一下 **`Right Alt`** 停止 → 1 秒后干净标点、去除 `um / uh` 的英文段落瞬间出现在 Gmail 正文里。
-* **`0:15–0:28`（核心高光：划词 `✦` 一键润色 + `My Style` / `Email` + `↩` 撤销）**
-  - 口播（不录音，纯讲解）：*"Now highlight any part — click the sparkle, pick Email or your own My Style..."*
-  - 动作：鼠标划选刚才那段草稿 → 右下角弹出品牌青 `✦` → 悬停展示星星缓慢顺时针转动 → 点击在下方弹出菜单（不挡字）→ 点击 **`Email`**（或 **`My Style`**）→ 瞬间变成结构清晰的礼貌邮件，旁边亮起 `↩`（Undo）按钮。
-* **`0:28–0:36`（顺手展示「个人词库」零摩擦记忆 + ChatGPT 场景）**
-  - 口播：*"Got product names or phrases you use all the time? Highlight a word, click Remember — SayEase nails it every time."*
-  - 动作：双击选中 **`SayEase`** → 点 `✦` → 点底部 **`+ Remember "SayEase"`**（瞬间变 `✓ Saved`）→ 切到 ChatGPT 标签页，轻按 `Right Alt` 录一句简短 Prompt 写入并点亮发送键。
+* **`0:15–0:28`（核心高光：划词 `✦` 一键润色 + `Email` + `↩` 撤销）**
+  - 口播（不录音，纯讲解）：*"Now highlight any part — click the sparkle, pick Proofread, Email, or Shorter..."*
+  - 动作：鼠标划选刚才那段草稿 → 右下角弹出品牌青 `✦` → 悬停展示星星缓慢顺时针转动 → 点击在下方弹出菜单（不挡字）→ 点击 **`Email`** → 瞬间变成结构清晰的礼貌邮件，旁边亮起 `↩`（Undo）按钮。
+* **`0:28–0:36`（顺手展示「Personal Dictionary」原位一键保存 + ChatGPT 场景）**
+  - 口播：*"Got product names or catchphrases you say a lot? Highlight the word, click Personal Dictionary — saved right in place, no leaving your tab."*
+  - 动作：双击选中 **`SayEase`** → 点 `✦` → 点第 4 项 **`Personal Dictionary`**（旁边瞬间亮起 **`Saved`** 徽章）→ 切到 ChatGPT 标签页，轻按 `Right Alt` 录一句简短 Prompt 写入并点亮发送键。
 * **`0:36–0:45`（零门槛收尾）**
   - 画面定格 + 干净字幕：
     - `SayEase — Voice Typing & 1-Click AI Polish`
-    - `Right Alt to speak · ✦ to polish · Remembers your words & style`
+    - `Right Alt to speak · ✦ to polish · Personal Dictionary built in`
     - `30 free minutes · 50 free daily polishes · No sign-up`
 
 ## 五、官网域名绑定与精选徽章清单（零代码）

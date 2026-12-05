@@ -9,6 +9,7 @@ export type SwRequest =
   | { target: "sw"; action: SwAction }
   | { target: "sw"; action: "rewrite"; mode: RewriteMode; text: string }
   | { target: "sw"; action: "add-vocab"; term: string }
+  | { target: "sw"; action: "remove-vocab"; term: string }
 
 export type ContentRequest =
   | { target: "content"; action: "host" }
@@ -24,7 +25,7 @@ export type OffscreenRequest =
   | { target: "offscreen"; action: "stop"; owner: string; api: string; installId: string; vocabulary?: string[] }
 
 export type SwResponse =
-  | { ok: true; text?: string; status?: Status; added?: boolean }
+  | { ok: true; text?: string; status?: Status; added?: boolean; removed?: boolean }
   | { ok: false; error: string; code?: string; status?: Status }
 
 export type OffscreenResponse =
@@ -42,7 +43,7 @@ export function isSwRequest(value: unknown): value is SwRequest {
   const candidate = value as { target?: unknown; action?: unknown; mode?: unknown; text?: unknown; term?: unknown }
   if (candidate.target !== "sw") return false
   if (candidate.action === "rewrite") return isRewriteMode(candidate.mode) && typeof candidate.text === "string"
-  if (candidate.action === "add-vocab") return typeof candidate.term === "string"
+  if (candidate.action === "add-vocab" || candidate.action === "remove-vocab") return typeof candidate.term === "string"
   return SW_ACTIONS.includes(candidate.action)
 }
 

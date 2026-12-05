@@ -93,6 +93,14 @@ export function addVocabularyTerm(current: string[], term: string): { next: stri
   return { next, added: next.length > base.length }
 }
 
+export function removeVocabularyTerm(current: string[], term: string): { next: string[]; removed: boolean } {
+  const base = normalizeVocabulary(current)
+  const target = term.trim().toLowerCase()
+  if (!target) return { next: base, removed: false }
+  const next = base.filter((item) => item.toLowerCase() !== target)
+  return { next, removed: next.length < base.length }
+}
+
 export function messageFor(code: string): string {
   return MESSAGES[code] ?? "Something went wrong. Please try again."
 }

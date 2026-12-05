@@ -1,4 +1,4 @@
-import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, normalizeReviewStats, normalizeVocabulary, rewriteText, type Status } from "./api.js"
+import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, isStatus, messageFor, needsPaywall, normalizeReviewStats, normalizeVocabulary, removeVocabularyTerm, rewriteText, type Status } from "./api.js"
 import { API_BASE } from "./config.js"
 import { asOffscreenResponse, isOffscreenRequest, isSwRequest, type SwRequest, type SwResponse } from "./protocol.js"
 
@@ -73,14 +73,18 @@ async function handle(message: SwRequest, owner: string, windowId: number | unde
       await chrome.storage.local.set({ vocabulary: next })
       return { ok: true, added }
     }
+    case "remove-vocab": {
+      const stored = await chrome.storage.local.get("vocabulary")
+      const { next, removed } = removeVocabularyTerm(normalizeVocabulary(stored.vocabulary), message.term)
+      await chrome.storage.local.set({ vocabulary: next })
+      return { ok: true, removed }
+    }
     case "rewrite": {
       const stored = await chrome.storage.local.get(["myStyle", "vocabulary"])
       const style = typeof stored.myStyle === "string" ? stored.myStyle.trim().slice(0, 300) : ""
       const vocabulary = normalizeVocabulary(stored.vocabulary)
       if (message.mode === "my_style" && !style) {
-        await openPanel(windowId)
-        void chrome.runtime.sendMessage({ target: "sidepanel", action: "focus-style" }).catch(() => undefined)
-        return { ok: false, error: "Set your writing style in the side panel, then click My Style again.", code: "missing_style" }
+        return { ok: false, error: messageFor("missing_style"), code: "missing_style" }
       }
       try {
         const result = await rewriteText(API_BASE, await installId(), message.text, message.mode, fetch, {

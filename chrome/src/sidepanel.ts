@@ -251,11 +251,7 @@ async function saveStyle(value: string): Promise<void> {
 }
 
 function renderPersonalize(): void {
-  const hasStyle = myStyleInput.value.trim().length > 0
-  const parts: string[] = []
-  if (hasStyle) parts.push("Style on")
-  if (vocabulary.length > 0) parts.push(`${vocabulary.length} ${vocabulary.length === 1 ? "word" : "words"}`)
-  personalizeBadge.textContent = parts.join(" · ")
+  personalizeBadge.textContent = vocabulary.length > 0 ? `${vocabulary.length} ${vocabulary.length === 1 ? "word" : "words"}` : ""
 
   vocabList.replaceChildren()
   for (const term of vocabulary) {

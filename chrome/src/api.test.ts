@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, minutesLeft, rewriteText, shouldShowReviewPrompt, transcribeAudio, type Status } from "./api.js"
+import { addVocabularyTerm, ApiError, fetchStatus, isExhausted, minutesLeft, removeVocabularyTerm, rewriteText, shouldShowReviewPrompt, transcribeAudio, type Status } from "./api.js"
 
 const BASE = "https://api.example"
 const ID = "11111111-2222-4333-8444-555555555555"
@@ -117,4 +117,8 @@ test("transcribeAudio and rewriteText forward personal vocabulary and custom sty
   const added = addVocabularyTerm(["SayEase"], "Paddle, sayease")
   assert.deepEqual(added.next, ["Paddle", "SayEase"])
   assert.equal(added.added, true)
+
+  const removed = removeVocabularyTerm(added.next, "sayease")
+  assert.deepEqual(removed.next, ["Paddle"])
+  assert.equal(removed.removed, true)
 })

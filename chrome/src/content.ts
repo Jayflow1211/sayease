@@ -65,7 +65,7 @@ function install(): void {
     "border: 0",
   ].join(" !important; ") + " !important;"
   const shadow = host.attachShadow({ mode: "closed" })
-  const { dot, gear, close, mic, polish, undo, menu, menuVocab, menuNote, highlights, cluster } = buildWidget(shadow)
+  const { dot, gear, close, mic, polish, undo, menu, menuDict, menuDictBadge, menuDictSub, menuNote, highlights, cluster } = buildWidget(shadow)
   document.documentElement.append(host)
   const clusterButtons = [dot, gear, close, mic]
   const polishButtons = [polish, undo]
@@ -98,6 +98,7 @@ function install(): void {
   const site = siteHost()
   let knownVocab = new Set<string>()
   let vocabCandidate: string | null = null
+  let vocabBusy = false
 
   const applyVocab = (value: unknown): void => {
     const list = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
@@ -250,8 +251,8 @@ function install(): void {
     event.preventDefault()
     event.stopPropagation()
     const targetEl = event.target as HTMLElement | null
-    if (targetEl?.closest("#polish-vocab")) {
-      void saveCurrentVocab()
+    if (targetEl?.closest("#polish-dict")) {
+      void toggleCurrentVocab()
       return
     }
     const option = targetEl?.closest<HTMLButtonElement>("[data-mode]")
@@ -647,27 +648,34 @@ function install(): void {
     const candidate = dictionaryCandidate(text)
     vocabCandidate = candidate
     if (!candidate) {
-      menuVocab.hidden = true
+      menuDict.disabled = true
+      menuDict.classList.add("placeholder")
+      menuDict.classList.remove("saved")
+      menuDictBadge.hidden = true
+      menuDictSub.textContent = "Select a word or short phrase"
       return
     }
     const saved = knownVocab.has(candidate.toLowerCase())
-    menuVocab.hidden = false
-    menuVocab.disabled = saved
-    menuVocab.classList.toggle("saved", saved)
-    menuVocab.textContent = saved ? `✓ "${candidate}" in dictionary` : `+ Remember "${candidate}"`
+    menuDict.disabled = false
+    menuDict.classList.remove("placeholder")
+    menuDict.classList.toggle("saved", saved)
+    menuDictBadge.hidden = !saved
+    menuDictBadge.textContent = "Saved"
+    menuDictSub.textContent = saved ? `Click to unsave "${candidate}"` : `Save "${candidate}" for voice`
   }
 
-  async function saveCurrentVocab(): Promise<void> {
-    if (!vocabCandidate || menuVocab.disabled) return
+  async function toggleCurrentVocab(): Promise<void> {
+    if (!vocabCandidate || vocabBusy) return
     const term = vocabCandidate
-    menuVocab.disabled = true
-    const result = await send({ target: "sw", action: "add-vocab", term })
+    const key = term.toLowerCase()
+    const currentlySaved = knownVocab.has(key)
+    vocabBusy = true
+    const result = await send({ target: "sw", action: currentlySaved ? "remove-vocab" : "add-vocab", term })
+    vocabBusy = false
     if (result.ok) {
-      knownVocab.add(term.toLowerCase())
-      menuVocab.classList.add("saved")
-      menuVocab.textContent = `✓ Saved "${term}" to dictionary`
-    } else {
-      menuVocab.disabled = false
+      if (currentlySaved) knownVocab.delete(key)
+      else knownVocab.add(key)
+      if (polishTarget) syncMenuVocab(polishTarget.text)
     }
   }
 
@@ -1670,7 +1678,9 @@ function buildWidget(shadow: ShadowRoot): {
   polish: HTMLButtonElement
   undo: HTMLButtonElement
   menu: HTMLElement
-  menuVocab: HTMLButtonElement
+  menuDict: HTMLButtonElement
+  menuDictBadge: HTMLSpanElement
+  menuDictSub: HTMLSpanElement
   menuNote: HTMLElement
   highlights: HTMLElement
   cluster: HTMLElement
@@ -1710,7 +1720,6 @@ function buildWidget(shadow: ShadowRoot): {
     { mode: "proofread", title: "Proofread", sub: "Fix typos & punctuation", iconParts: checkParts },
     { mode: "email", title: "Email", sub: "Polite, structured email", iconParts: mailParts },
     { mode: "shorter", title: "Shorter", sub: "Concise & direct", iconParts: cutParts },
-    { mode: "my_style", title: "My Style", sub: "Your personal writing style", iconParts: styleParts },
   ]
 
   for (const opt of options) {
@@ -1744,12 +1753,31 @@ function buildWidget(shadow: ShadowRoot): {
     menu.append(item)
   }
 
-  const menuVocab = document.createElement("button")
-  menuVocab.id = "polish-vocab"
-  menuVocab.type = "button"
-  menuVocab.tabIndex = -1
-  menuVocab.hidden = true
-  menu.append(menuVocab)
+  const menuDict = document.createElement("button")
+  menuDict.id = "polish-dict"
+  menuDict.type = "button"
+  menuDict.className = "menu-item"
+  menuDict.setAttribute("role", "menuitem")
+  menuDict.tabIndex = -1
+  const dictIcon = document.createElement("span")
+  dictIcon.className = "menu-icon"
+  dictIcon.append(icon("0 0 24 24", "15", bookmarkParts()))
+  const dictCopy = document.createElement("span")
+  dictCopy.className = "menu-copy"
+  const dictTitle = document.createElement("span")
+  dictTitle.className = "menu-title"
+  dictTitle.textContent = "Personal Dictionary"
+  const menuDictBadge = document.createElement("span")
+  menuDictBadge.className = "menu-badge"
+  menuDictBadge.textContent = "Saved"
+  menuDictBadge.hidden = true
+  dictTitle.append(menuDictBadge)
+  const menuDictSub = document.createElement("span")
+  menuDictSub.className = "menu-sub"
+  menuDictSub.textContent = "Select a word or short phrase"
+  dictCopy.append(dictTitle, menuDictSub)
+  menuDict.append(dictIcon, dictCopy)
+  menu.append(menuDict)
 
   const menuNote = document.createElement("div")
   menuNote.id = "polish-note"
@@ -1758,7 +1786,7 @@ function buildWidget(shadow: ShadowRoot): {
 
   cluster.append(gear, mic, close)
   shadow.append(style, highlights, dot, cluster, polish, undo, menu)
-  return { dot, gear, close, mic, polish, undo, menu, menuVocab, menuNote, highlights, cluster }
+  return { dot, gear, close, mic, polish, undo, menu, menuDict, menuDictBadge, menuDictSub, menuNote, highlights, cluster }
 }
 
 function control(id: string, label: string): HTMLButtonElement {
@@ -1824,9 +1852,9 @@ function cutParts(): SVGElement[] {
   ]
 }
 
-function styleParts(): SVGElement[] {
+function bookmarkParts(): SVGElement[] {
   return [
-    svg("path", { fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linejoin": "round", d: "m12 3.5 2.4 5 5.5.7-4 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5-4-3.8 5.5-.7L12 3.5z" }),
+    svg("path", { fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linejoin": "round", d: "M6.5 4.5h11a1 1 0 0 1 1 1v14.5L12 16l-6.5 4V5.5a1 1 0 0 1 1-1z" }),
   ]
 }
 
@@ -2055,38 +2083,17 @@ const WIDGET_CSS = `
     font-weight: 700;
     letter-spacing: 0.2px;
   }
-  #polish-vocab {
-    position: static;
-    width: 100%;
-    height: auto;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    margin-top: 5px;
-    padding: 7px 10px;
-    border-top: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 0 0 10px 10px;
-    background: transparent;
-    color: #0f766e;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-align: left;
-    box-shadow: none;
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-    transition: background 0.14s ease, color 0.14s ease;
-  }
-  #polish-vocab:hover:not(:disabled) {
-    background: rgba(20, 156, 154, 0.1);
-  }
-  #polish-vocab.saved {
-    color: #64748b;
+  #polish-dict:disabled {
     cursor: default;
   }
-  #polish-vocab[hidden] {
+  #polish-dict:disabled:hover {
+    background: transparent;
+  }
+  #polish-dict.saved .menu-icon {
+    background: #149c9a;
+    color: #ffffff;
+  }
+  #polish-dict .menu-badge[hidden] {
     display: none;
   }
   #polish-note {
