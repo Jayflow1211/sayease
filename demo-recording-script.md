@@ -98,9 +98,24 @@
 
 ## 五、官网域名绑定与精选徽章清单（零代码）
 
-1. **Google Search Console 绑定 `sayease.work`**：
-   - 使用与 Chrome Web Store 开发者账号**同一个 Google 账号**登录 [Google Search Console](https://search.google.com/search-console)。
-   - 添加资源 `sayease.work`（DNS TXT 记录添加到 Cloudflare DNS 验证所有权）。
-   - 验证通过后，回到 Chrome Web Store 开发者后台 →「商品详情 → 官方网址」即可在下拉列表选择 `https://sayease.work`（商店标题下会显示已认证域名）。
+1. **Google Search Console 绑定官网域名（待后续绑定自定义域名时执行，当前官网为 `https://sayease.pages.dev`）**：
+   - 使用与 Chrome Web Store 开发者账号**同一个 Google 账号**登录 [Google Search Console](https://search.google.com/search-console) 验证域名后，即可在商店「商品详情 → 官方网址」下拉选择。
 2. **申请 Chrome Web Store 精选徽章（Featured Badge）**：
-   - 待 v1.1.5 公开上线、商店页挂上 YouTube 视频与 `sayease.work`，并攒出首批 5–10 条真实用户好评后，通过 Google 官方「Chrome Web Store Featured Badge Self-Nomination」表单提交自荐。
+   - 待 v1.1.5 公开上线、商店页挂上 YouTube 视频，并攒出首批 5–10 条真实用户好评后，通过 Google 官方「Chrome Web Store Featured Badge Self-Nomination」表单提交自荐。
+
+---
+
+## 六、36 秒 Wispr Flow 范式真人配音口播表（精准对齐 `chrome/store/sayease-demo-1080p.mp4`）
+
+> 直接把 `chrome/store/sayease-demo-1080p.mp4` 拖进 **剪映 / CapCut / OBS**，对着时间轴录一条 36 秒真人原声（无需露脸，保留原视频柔和 UI 提示音，音轨降到 50% 当点缀即可）：
+
+| 时间轴 | 画面正在发生什么 | 你的真人配音（自然语速，不用播音腔） |
+| :--- | :--- | :--- |
+| **`0:00 – 0:01.4`** | Gmail 打开，提示按 `Right Alt` | *(轻声起句)* "Just press Right Alt and speak—" |
+| **`0:01.4 – 0:07.5`** | 麦克风变红 + 动态声波（带口语停顿） | *(自然带点停顿念出邮件原话)* *"Um, hey team, I wanted to give a quick update on the SayEase extension... uh, we finished testing yesterday and there are no major bugs left, let me know if you're free at 3pm."* |
+| **`0:07.8 – 0:10.0`** | 干净标点文本瞬间写入 Gmail | "Fillers gone, punctuation done." |
+| **`0:10.0 – 0:16.4`** | 划选草稿 → 悬停 `✦` 旋转 → 菜单弹在下方 → 点 `Email` | "Highlight any text, click the sparkle, and pick Proofread, Email, or Shorter — without blocking your words." |
+| **`0:17.5 – 0:20.5`** | 变成结构化礼貌邮件 + 右下角亮起 `↩` | "Polished right in place, with one-click undo." |
+| **`0:20.5 – 0:26.2`** | 高亮 `SayEase` → 点 `✦` → 点 `Remember` 变 `Saved` | "Use product names or custom terms? Click Remember — SayEase nails them every time." |
+| **`0:26.2 – 0:32.2`** | ChatGPT 拖拽绿点 → 写入干净 Prompt 点亮发送键 | "Drag the mic anywhere in ChatGPT, Claude, or Gemini." |
+| **`0:32.2 – 0:36.0`** | 片尾卡（`sayease.pages.dev`） | "Thirty free minutes, no sign-up. Try SayEase free on Chrome." |

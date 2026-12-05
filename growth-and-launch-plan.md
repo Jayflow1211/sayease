@@ -88,7 +88,7 @@
 8. [x] **清理旧版 Lemon Squeezy 残留**：全量移除侧边栏 `Enter license key` 入口/表单、前端 `license` 协议，以及服务端 `lemon.ts`、`/v1/license`、`/v1/webhooks/lemonsqueezy` 与 `wrangler.toml` 旧变量。
 9. [x] **v1.1.5 核心 — 全局快捷键录音**：对齐 Typeless / Arion 主流交互，支持单按 **`Right Alt`（macOS 为 `Right Option`）** 在任意网页聚焦输入框与侧边栏直接开关听写（组合键防误触、录音中 `Esc` 取消），并保留 `chrome.commands` 自定义入口与一键跳转 `chrome://extensions/shortcuts`。
 10. [x] **v1.1.5 核心 — 商店标题 ASO + `_locales` 多语言**：`manifest.json` 升至 `1.1.5` 并接入 `__MSG_extName__` / `__MSG_extDescription__`，新增 `en` / `zh_CN` / `ja` / `es` / `de` 五语 `_locales/*/messages.json`。
-11. [ ] **商店转化加分（零代码，人工执行）**：录制 40 秒 YouTube 演示视频挂进商店第 1 展示位（v1.1.5 完整脚本已补齐至 `demo-recording-script.md` 第四节）+ 在 Google Search Console 绑定 `sayease.work` 官方域名 + 攒出首批好评后申请 Chrome 精选徽章（Featured Badge）。
+11. [ ] **商店转化加分（零代码，人工执行）**：用 `chrome/store/sayease-demo-1080p.mp4` + `youtube-thumbnail-1280x720.png` 叠加 36 秒 Wispr Flow 范式真人配音（口播表见 `demo-recording-script.md` 第六节）上传 YouTube 挂进商店第 1 展示位 + 攒出首批好评后申请 Chrome 精选徽章（Featured Badge）。
 12. [x] **放宽单次录音限制至 3 分钟 + 合规温和好评引导**：`MAX_RECORDING_MS` 放宽至 `180_000 ms`（3 分钟）、服务端 `MAX_AUDIO_BYTES` 放宽至 `4.5 MB`、超时调优至 `45s / 55s`；侧边栏新增合规温和好评卡片（累计成功完成 5 次听写或 3 次 AI 润色后出现，支持一键直达商店评价页或永久关闭）。
 
 ### P3：后续差异化储备（v1.2+，先记下暂不实现）
