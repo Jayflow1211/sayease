@@ -1716,11 +1716,13 @@ function buildWidget(shadow: ShadowRoot): {
   const close = control("close", "Close")
   close.append(icon("0 0 24 24", "10", closePath()))
   const mic = control("mic", "Start recording")
-  const red = document.createElement("span")
-  red.className = "red"
+  const wave = document.createElement("span")
+  wave.className = "wave"
+  wave.setAttribute("aria-hidden", "true")
+  for (let i = 0; i < 7; i++) wave.append(document.createElement("i"))
   const spin = document.createElement("span")
   spin.className = "spin"
-  mic.append(icon("0 0 24 24", "18", micParts()), red, spin)
+  mic.append(icon("0 0 24 24", "18", micParts()), wave, spin)
 
   const polish = control("polish", "Polish text")
   const polishSpin = document.createElement("span")
@@ -2151,15 +2153,28 @@ const WIDGET_CSS = `
     animation: dot-breathe 2.6s ease-in-out infinite;
   }
   #mic > * { grid-area: 1 / 1; }
-  #mic .glyph { transition: opacity 0.25s linear; }
-  #mic .red {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #ff2d2d;
+  #mic {
+    transition: opacity 0.3s ease, transform 0.3s ease, background 0.2s ease, box-shadow 0.2s ease;
+  }
+  #mic .glyph { transition: opacity 0.2s linear; }
+  #mic .wave {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2.2px;
+    height: 20px;
     opacity: 0;
-    transform: scale(0.4);
-    transition: opacity 0.35s ease, transform 0.35s ease;
+    transform: scale(0.6);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  #mic .wave i {
+    display: block;
+    width: 2.4px;
+    height: 16px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #149c9a 0%, #22c55e 100%);
+    transform-origin: center;
+    transform: scaleY(0.28);
   }
   #mic .spin {
     width: 28px;
@@ -2170,12 +2185,25 @@ const WIDGET_CSS = `
     border-radius: 50%;
     opacity: 0;
   }
+  #mic.recording {
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(20, 156, 154, 0.28), 0 2px 10px rgba(15, 23, 42, 0.22);
+  }
   #mic.recording .glyph { opacity: 0; }
-  #mic.recording .red {
+  #mic.recording .wave {
     opacity: 1;
     transform: scale(1);
-    animation: breathe 1.1s ease-in-out infinite;
   }
+  #mic.recording .wave i {
+    animation: wave-bar 0.85s ease-in-out infinite;
+  }
+  #mic.recording .wave i:nth-child(1) { animation-duration: 0.78s; animation-delay: -0.10s; --wave-max: 0.55; }
+  #mic.recording .wave i:nth-child(2) { animation-duration: 0.68s; animation-delay: -0.35s; --wave-max: 0.85; }
+  #mic.recording .wave i:nth-child(3) { animation-duration: 0.74s; animation-delay: -0.55s; --wave-max: 0.72; }
+  #mic.recording .wave i:nth-child(4) { animation-duration: 0.62s; animation-delay: -0.20s; --wave-max: 1.00; }
+  #mic.recording .wave i:nth-child(5) { animation-duration: 0.76s; animation-delay: -0.45s; --wave-max: 0.78; }
+  #mic.recording .wave i:nth-child(6) { animation-duration: 0.66s; animation-delay: -0.15s; --wave-max: 0.88; }
+  #mic.recording .wave i:nth-child(7) { animation-duration: 0.82s; animation-delay: -0.60s; --wave-max: 0.50; }
   #mic.transcribing { cursor: default; }
   #mic.transcribing .spin {
     opacity: 1;
@@ -2185,9 +2213,9 @@ const WIDGET_CSS = `
     0%, 100% { box-shadow: 0 0 0 0 rgba(62, 230, 128, 0.2); }
     50% { box-shadow: 0 0 3.5px 3.5px rgba(62, 230, 128, 0.95); }
   }
-  @keyframes breathe {
-    0%, 100% { box-shadow: 0 0 5px 2px rgba(255, 45, 45, 0.75); }
-    50% { box-shadow: 0 0 14px 7px rgba(255, 45, 45, 0.35); }
+  @keyframes wave-bar {
+    0%, 100% { transform: scaleY(0.24); opacity: 0.72; }
+    50% { transform: scaleY(var(--wave-max, 0.9)); opacity: 1; }
   }
   @keyframes spin {
     to { transform: rotate(360deg); }
@@ -2202,7 +2230,7 @@ const WIDGET_CSS = `
   }
   @media (prefers-reduced-motion: reduce) {
     #dot.show { animation: none; box-shadow: 0 0 3.5px 2px rgba(62, 230, 128, 0.8); }
-    #mic.recording .red { animation: none; }
+    #mic.recording .wave i { animation: none; transform: scaleY(var(--wave-max, 0.7)); opacity: 0.95; }
     #mic.transcribing .spin { animation: none; }
     #polish.busy .spin { animation: none; }
     #polish.ready:hover svg { animation: none; }

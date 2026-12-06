@@ -18,10 +18,6 @@ const avatarLetter = element<HTMLSpanElement>("avatar-letter")
 const avatarEmail = element<HTMLSpanElement>("avatar-email")
 const siteName = element<HTMLSpanElement>("site-name")
 const siteToggle = element<HTMLInputElement>("site-toggle")
-const record = element<HTMLButtonElement>("record")
-const recordLabel = element<HTMLSpanElement>("record-label")
-const transcript = element<HTMLTextAreaElement>("transcript")
-const recordError = element<HTMLParagraphElement>("record-error")
 const planCard = element<HTMLElement>("plan")
 const sections = {
   loading: element<HTMLElement>("plan-loading"),
@@ -52,7 +48,6 @@ const contact = element<HTMLAnchorElement>("contact")
 
 let status: Status | null = null
 let host: string | null = null
-let recordState: "idle" | "recording" | "busy" = "idle"
 let pollTimer = 0
 let pollUntil = 0
 let styleSaveTimer = 0
@@ -69,43 +64,10 @@ menuButton.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!menu.hidden && !menu.contains(event.target as Node)) setMenu(false)
 })
-let rightAltArmed = false
-let rightAltAt = 0
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    setMenu(false)
-    return
-  }
-  if (event.code === "AltRight") {
-    if (event.repeat) return
-    const altGraph = event.getModifierState("AltGraph")
-    if (event.shiftKey || event.metaKey || (event.ctrlKey && !altGraph)) {
-      rightAltArmed = false
-      return
-    }
-    rightAltArmed = true
-    rightAltAt = Date.now()
-    event.preventDefault()
-    return
-  }
-  if (rightAltArmed && !(event.code === "ControlLeft" && event.getModifierState("AltGraph"))) {
-    rightAltArmed = false
-  }
+  if (event.key === "Escape") setMenu(false)
 }, true)
-
-window.addEventListener("keyup", (event) => {
-  if (event.code !== "AltRight" || !rightAltArmed) return
-  rightAltArmed = false
-  if (Date.now() - rightAltAt > 1_200) return
-  event.preventDefault()
-  if (recordState === "idle") void startRecording()
-  else if (recordState === "recording") void stopRecording()
-}, true)
-
-window.addEventListener("blur", () => {
-  rightAltArmed = false
-})
 menu.addEventListener("click", (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-menu]")?.dataset.menu
   setMenu(false)
@@ -168,11 +130,6 @@ siteToggle.addEventListener("change", () => {
   })
 })
 
-record.addEventListener("click", () => {
-  if (recordState === "idle") void startRecording()
-  else if (recordState === "recording") void stopRecording()
-})
-
 element<HTMLButtonElement>("see-plans").addEventListener("click", () => openPricing())
 upgrade.addEventListener("click", () => openPricing())
 element<HTMLButtonElement>("retry").addEventListener("click", () => void refresh())
@@ -180,11 +137,6 @@ element<HTMLButtonElement>("retry").addEventListener("click", () => void refresh
 chrome.runtime.onMessage.addListener((message) => {
   const candidate = message as { target?: unknown; action?: unknown } | null
   if (candidate?.target !== "sidepanel") return
-  if (candidate.action === "toggle-dictation") {
-    if (recordState === "idle") void startRecording()
-    else if (recordState === "recording") void stopRecording()
-    return
-  }
   if (candidate.action === "focus-style") {
     personalize.open = true
     personalize.scrollIntoView({ behavior: "smooth", block: "center" })
@@ -197,11 +149,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if ("status" in changes && isStatus(changes.status.newValue)) {
     status = changes.status.newValue
     render()
-  }
-  if ("takes" in changes) {
-    const takes = changes.takes.newValue
-    const latest = Array.isArray(takes) ? (takes[0] as { text?: unknown } | undefined) : undefined
-    if (typeof latest?.text === "string") transcript.value = latest.text
   }
   if ("disabledSites" in changes) void loadSite()
   if ("reviewStats" in changes) reviewCard.hidden = !shouldShowReviewPrompt(changes.reviewStats.newValue)
@@ -276,38 +223,6 @@ async function dismissReviewPrompt(): Promise<void> {
   const stats = normalizeReviewStats(stored.reviewStats)
   stats.dismissed = true
   await chrome.storage.local.set({ reviewStats: stats })
-}
-
-async function startRecording(): Promise<void> {
-  showRecordError("")
-  setRecordState("recording")
-  const result = await send({ target: "sw", action: "start" })
-  if (!result.ok) {
-    setRecordState("idle")
-    showRecordError(result.error)
-    if (result.code === "quota_exhausted") planCard.scrollIntoView({ behavior: "smooth", block: "center" })
-  }
-}
-
-async function stopRecording(): Promise<void> {
-  setRecordState("busy")
-  const result = await send({ target: "sw", action: "stop" })
-  setRecordState("idle")
-  if (result.ok && result.text) transcript.value = result.text
-  if (!result.ok) showRecordError(result.error)
-}
-
-function setRecordState(next: typeof recordState): void {
-  recordState = next
-  record.classList.toggle("recording", next === "recording")
-  record.classList.toggle("busy", next === "busy")
-  record.disabled = next === "busy"
-  recordLabel.textContent = next === "recording" ? "Stop Recording" : next === "busy" ? "Transcribing…" : "Start Recording"
-}
-
-function showRecordError(text: string): void {
-  recordError.textContent = text
-  recordError.hidden = !text
 }
 
 async function refresh(): Promise<void> {
