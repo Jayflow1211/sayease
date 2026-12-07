@@ -461,3 +461,26 @@ test("transcribe forwards X-SayEase-Vocab into Whisper and polish prompts", asyn
   assert.match(String(whisperForm.get("prompt")), /SayEase, 飞书, Paddle/)
   assert.match(String(calls[1].init?.body), /SayEase, 飞书, Paddle/)
 })
+
+test("waitlist validates email and stores desktop app signups", async () => {
+  const { call, store } = setup()
+  const bad = await call("/v1/waitlist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "not-an-email" }),
+  })
+  assert.equal(bad.status, 400)
+
+  const ok = await call("/v1/waitlist", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "  Maker@Example.com ", os: "mac", installId: ID }),
+  })
+  assert.equal(ok.status, 200)
+  assert.deepEqual(store.waitlist.get("maker@example.com"), {
+    email: "maker@example.com",
+    os: "mac",
+    installId: ID,
+    createdAt: NOW,
+  })
+})

@@ -1,10 +1,11 @@
 import type { Install } from "./plan.js"
-import type { CheckoutEvent, ProFields, Store } from "./store.js"
+import type { CheckoutEvent, ProFields, Store, WaitlistEntry } from "./store.js"
 
 export class MemoryStore implements Store {
   readonly installs = new Map<string, Install>()
   readonly daily = new Map<string, number>()
   readonly checkouts: CheckoutEvent[] = []
+  readonly waitlist = new Map<string, WaitlistEntry>()
 
   async getInstall(id: string): Promise<Install | null> {
     const install = this.installs.get(id)
@@ -63,5 +64,15 @@ export class MemoryStore implements Store {
 
   async recordCheckout(event: CheckoutEvent): Promise<void> {
     this.checkouts.push({ ...event })
+  }
+
+  async addWaitlist(entry: WaitlistEntry): Promise<void> {
+    const existing = this.waitlist.get(entry.email)
+    this.waitlist.set(entry.email, {
+      email: entry.email,
+      os: entry.os || existing?.os || "",
+      installId: entry.installId ?? existing?.installId ?? null,
+      createdAt: existing?.createdAt ?? entry.createdAt,
+    })
   }
 }

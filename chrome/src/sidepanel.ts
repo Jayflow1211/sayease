@@ -130,8 +130,8 @@ siteToggle.addEventListener("change", () => {
   })
 })
 
-element<HTMLButtonElement>("see-plans").addEventListener("click", () => openPricing())
-upgrade.addEventListener("click", () => openPricing())
+element<HTMLButtonElement>("see-plans").addEventListener("click", () => void openGetApp())
+upgrade.addEventListener("click", () => void openGetApp())
 element<HTMLButtonElement>("retry").addEventListener("click", () => void refresh())
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -277,13 +277,14 @@ async function loadShortcut(): Promise<void> {
   }
 }
 
-async function openPricing(): Promise<void> {
+const APP_URL = "https://sayease.pages.dev/app"
+
+async function openGetApp(): Promise<void> {
   const stored = await chrome.storage.local.get("installId")
   const installId = typeof stored.installId === "string" ? stored.installId : ""
-  const url = new URL(chrome.runtime.getURL("pricing.html"))
+  const url = new URL(APP_URL)
   if (installId) url.searchParams.set("install_id", installId)
   await chrome.tabs.create({ url: url.toString() })
-  startPolling()
 }
 
 function renderAvatar(email: string | undefined): void {

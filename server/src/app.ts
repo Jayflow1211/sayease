@@ -56,6 +56,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
   try {
     if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/waitlist") return await waitlistRoute(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
@@ -68,6 +69,20 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     notifyAlert(deps, `unhandled:${url.pathname}`, "Worker unhandled 500", `Route: ${request.method} ${url.pathname}\nError: ${message}`)
     return json({ error: "server_error" }, 500)
   }
+}
+
+async function waitlistRoute(request: Request, deps: Deps): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { email?: unknown; os?: unknown; installId?: unknown }
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
+  if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json({ error: "bad_email" }, 400)
+  }
+  const osRaw = typeof body.os === "string" ? body.os.trim().toLowerCase() : ""
+  const os = osRaw === "mac" || osRaw === "windows" || osRaw === "both" ? osRaw : ""
+  const installRaw = typeof body.installId === "string" ? body.installId.trim() : ""
+  const installId = INSTALL_ID.test(installRaw) ? installRaw : null
+  await deps.store.addWaitlist({ email, os, installId, createdAt: deps.now() })
+  return json({ ok: true })
 }
 
 async function status(request: Request, deps: Deps): Promise<Response> {

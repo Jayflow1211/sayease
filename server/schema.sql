@@ -33,3 +33,12 @@ CREATE TABLE IF NOT EXISTS checkout_events (
 
 CREATE INDEX IF NOT EXISTS checkout_events_install ON checkout_events (install_id);
 CREATE INDEX IF NOT EXISTS checkout_events_created ON checkout_events (created_at);
+
+CREATE TABLE IF NOT EXISTS waitlist (
+  email TEXT PRIMARY KEY,
+  os TEXT NOT NULL DEFAULT '',
+  install_id TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS waitlist_created ON waitlist (created_at);

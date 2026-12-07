@@ -16,6 +16,13 @@ export type CheckoutEvent = {
   createdAt: number
 }
 
+export type WaitlistEntry = {
+  email: string
+  os: string
+  installId: string | null
+  createdAt: number
+}
+
 export interface Store {
   getInstall(id: string): Promise<Install | null>
   createInstall(id: string, now: number): Promise<Install>
@@ -25,6 +32,7 @@ export interface Store {
   addUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
   setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
   recordCheckout(event: CheckoutEvent): Promise<void>
+  addWaitlist(entry: WaitlistEntry): Promise<void>
 }
 
 type D1Result<T> = { results: T[] }
@@ -118,6 +126,18 @@ export class D1Store implements Store {
     await this.db
       .prepare("INSERT INTO checkout_events (install_id, plan, transaction_id, status, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind(event.installId, event.plan, event.transactionId, event.status, event.createdAt)
+      .run()
+  }
+
+  async addWaitlist(entry: WaitlistEntry): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO waitlist (email, os, install_id, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (email) DO UPDATE SET
+           os = CASE WHEN excluded.os != '' THEN excluded.os ELSE waitlist.os END,
+           install_id = COALESCE(excluded.install_id, waitlist.install_id)`,
+      )
+      .bind(entry.email, entry.os, entry.installId, entry.createdAt)
       .run()
   }
 }
