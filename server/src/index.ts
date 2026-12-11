@@ -16,6 +16,9 @@ type Env = {
   PADDLE_WEBHOOK_SECRET?: string
   PADDLE_CLIENT_TOKEN?: string
   ALERT_WEBHOOK_URL?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  SAYEASE_GOOGLE_CLIENT_SECRET?: string
 }
 
 type WorkerContext = {
@@ -64,6 +67,13 @@ export default {
         paddleClientToken: env.PADDLE_CLIENT_TOKEN ?? "",
         paddleEnvironment: env.PADDLE_ENV === "sandbox" || env.PADDLE_ENV === "production" ? env.PADDLE_ENV : "",
         alertWebhookUrl: env.ALERT_WEBHOOK_URL,
+        googleOAuth:
+          env.GOOGLE_CLIENT_ID && (env.GOOGLE_CLIENT_SECRET || env.SAYEASE_GOOGLE_CLIENT_SECRET)
+            ? {
+                clientId: env.GOOGLE_CLIENT_ID,
+                clientSecret: (env.GOOGLE_CLIENT_SECRET || env.SAYEASE_GOOGLE_CLIENT_SECRET)!,
+              }
+            : undefined,
       },
     })
   },

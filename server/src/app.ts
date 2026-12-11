@@ -34,6 +34,7 @@ export type Config = {
   paddleClientToken: string
   paddleEnvironment: "sandbox" | "production" | ""
   alertWebhookUrl?: string
+  googleOAuth?: { clientId: string; clientSecret: string }
 }
 
 export type Deps = {
@@ -57,6 +58,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   try {
     if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/waitlist") return await waitlistRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/auth/google/exchange") return await googleExchangeRoute(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
@@ -69,6 +71,54 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     notifyAlert(deps, `unhandled:${url.pathname}`, "Worker unhandled 500", `Route: ${request.method} ${url.pathname}\nError: ${message}`)
     return json({ error: "server_error" }, 500)
   }
+}
+
+async function googleExchangeRoute(request: Request, deps: Deps): Promise<Response> {
+  const oauth = deps.config.googleOAuth
+  if (!oauth) return json({ error: "google_auth_unconfigured" }, 503)
+  const body = (await request.json().catch(() => ({}))) as {
+    code?: unknown
+    code_verifier?: unknown
+    redirect_uri?: unknown
+  }
+  const code = typeof body.code === "string" ? body.code.trim() : ""
+  const verifier = typeof body.code_verifier === "string" ? body.code_verifier.trim() : ""
+  const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri.trim() : ""
+  if (!code || !verifier || !/^http:\/\/127\.0\.0\.1:\d{2,5}\/auth\/google\/callback$/.test(redirectUri)) {
+    return json({ error: "bad_oauth_params" }, 400)
+  }
+
+  const form = new URLSearchParams({
+    client_id: oauth.clientId,
+    client_secret: oauth.clientSecret,
+    code,
+    code_verifier: verifier,
+    grant_type: "authorization_code",
+    redirect_uri: redirectUri,
+  })
+  const tokenRes = await deps.fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  })
+  if (!tokenRes.ok) return json({ error: "token_exchange_failed" }, 502)
+  const tokenData = (await tokenRes.json().catch(() => ({}))) as { access_token?: unknown }
+  if (typeof tokenData.access_token !== "string" || !tokenData.access_token) {
+    return json({ error: "token_exchange_failed" }, 502)
+  }
+
+  const userRes = await deps.fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+  })
+  if (!userRes.ok) return json({ error: "userinfo_failed" }, 502)
+  const profile = (await userRes.json().catch(() => ({}))) as { email?: unknown; name?: unknown; sub?: unknown }
+  const email = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : ""
+  if (!email) return json({ error: "userinfo_failed" }, 502)
+  return json({
+    email,
+    name: typeof profile.name === "string" ? profile.name.trim() : "",
+    sub: typeof profile.sub === "string" ? profile.sub : "",
+  })
 }
 
 async function waitlistRoute(request: Request, deps: Deps): Promise<Response> {
@@ -168,7 +218,8 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   try {
     const type = request.headers.get("Content-Type") || "audio/webm"
     const vocabulary = decodeVocabHeader(request.headers.get("X-SayEase-Vocab"))
-    transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch, vocabulary)
+    const language = request.headers.get("X-SayEase-Language") ?? undefined
+    transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch, vocabulary, language)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("Transcription failed", message)

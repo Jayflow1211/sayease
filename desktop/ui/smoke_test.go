@@ -1,0 +1,298 @@
+package ui
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	goui "github.com/egoist/mygo/ui"
+
+	"github.com/sayease/desktop/core"
+)
+
+func diffPixelCount(a, b *image.RGBA) int {
+	if a == nil || b == nil || a.Bounds() != b.Bounds() {
+		return -1
+	}
+	diff := 0
+	for i := 0; i < len(a.Pix); i += 4 {
+		if a.Pix[i] != b.Pix[i] || a.Pix[i+1] != b.Pix[i+1] || a.Pix[i+2] != b.Pix[i+2] || a.Pix[i+3] != b.Pix[i+3] {
+			diff++
+		}
+	}
+	return diff
+}
+
+func cloneRGBA(src *image.RGBA) *image.RGBA {
+	dst := image.NewRGBA(src.Bounds())
+	copy(dst.Pix, src.Pix)
+	return dst
+}
+
+func TestSmokePillListeningSilenceVsVoice(t *testing.T) {
+	SetLocale("en")
+	for _, theme := range []string{"light", "dark"} {
+		SetTheme(theme)
+
+		// Strict silence contract: zero audio -> flat 3px baseline, zero fluctuation.
+		for i := 0; i < PillBarCount; i++ {
+			if h := barHeight(0, i); h != 3.0 {
+				t.Fatalf("[%s] bar %d silence height = %v, want 3.0", theme, i, h)
+			}
+		}
+		// Voice loudness monotonicity contract.
+		quietH := barHeight(0.25, 4)
+		loudH := barHeight(0.85, 4)
+		if !(quietH > 3.0 && loudH > quietH && loudH <= 18.5) {
+			t.Fatalf("[%s] unexpected bar heights: quiet=%v loud=%v", theme, quietH, loudH)
+		}
+
+		var pill Pill
+		pill.SetListening(nil, false)
+		tester := goui.NewTester(pill.View, 260, 72)
+		silentImg := cloneRGBA(tester.Image())
+
+		// Non-zero voice bands must visibly change rendered pixels inside the compact 84x28 capsule.
+		pill.SetListening([]float32{0.4, 0.6, 0.8, 0.9, 1.0, 0.9, 0.75, 0.55, 0.35}, false)
+		tester.Frame()
+		voiceImg := cloneRGBA(tester.Image())
+
+		changed := diffPixelCount(silentImg, voiceImg)
+		if changed < 40 {
+			t.Fatalf("[%s] expected waveform voice rendering to visibly differ from silence, changed=%d px", theme, changed)
+		}
+		if tester.HasText("Thinking") {
+			t.Fatalf("[%s] listening pill must never display 'Thinking'", theme)
+		}
+	}
+}
+
+func TestSmokePillSilenceHintBilingual(t *testing.T) {
+	SetTheme("dark")
+	var pill Pill
+	pill.SetListening(nil, false)
+
+	SetLocale("en")
+	tester := goui.NewTester(pill.View, 260, 72)
+	if tester.HasText("Right Alt") {
+		t.Fatalf("expected silence hint hidden when showHint=false")
+	}
+
+	pill.SetListening(nil, true)
+	tester.Frame()
+	if !tester.HasText("Right Alt") || !tester.HasText("again to finish") {
+		t.Fatalf("expected English silence hint, got texts: %v", tester.Texts())
+	}
+
+	SetLocale("zh-CN")
+	tester.Frame()
+	if !tester.HasText("Right Alt") || !tester.HasText("完成输入") {
+		t.Fatalf("expected Chinese silence hint, got texts: %v", tester.Texts())
+	}
+	SetLocale("en")
+}
+
+func TestSmokePillProcessingAndDoneProgressFill(t *testing.T) {
+	SetLocale("en")
+	for _, theme := range []string{"light", "dark"} {
+		SetTheme(theme)
+		var pill Pill
+		pill.SetProcessing(0.15)
+		tester := goui.NewTester(pill.View, 260, 72)
+		if tester.HasText("Thinking") {
+			t.Fatalf("[%s] processing pill must NOT show 'Thinking' text", theme)
+		}
+		p15Img := cloneRGBA(tester.Image())
+
+		pill.SetProcessing(0.75)
+		tester.Frame()
+		if tester.HasText("Thinking") {
+			t.Fatalf("[%s] processing pill must NOT show 'Thinking' text at 75%%", theme)
+		}
+		p75Img := cloneRGBA(tester.Image())
+		if diff := diffPixelCount(p15Img, p75Img); diff < 150 {
+			t.Fatalf("[%s] expected progress fill 15%% -> 75%% to visibly advance across capsule, diff=%d px", theme, diff)
+		}
+
+		pill.SetDone(1.0)
+		tester.Frame()
+		doneImg := cloneRGBA(tester.Image())
+		if diff := diffPixelCount(p75Img, doneImg); diff < 150 {
+			t.Fatalf("[%s] expected Done 100%% green fill to visibly differ from 75%% processing, diff=%d px", theme, diff)
+		}
+	}
+}
+
+func TestSmokeNudgePillBilingualAndTheme(t *testing.T) {
+	var nudge NudgePill
+	for _, theme := range []string{"light", "dark"} {
+		SetTheme(theme)
+		SetLocale("en")
+		tester := goui.NewTester(nudge.View, 300, 40)
+		if !tester.HasText("Right Alt") || !tester.HasText("to speak instead of typing") {
+			t.Fatalf("[%s] expected English nudge pill, got %v", theme, tester.Texts())
+		}
+
+		SetLocale("zh-CN")
+		tester.Frame()
+		if !tester.HasText("Right Alt") || !tester.HasText("语音输入更快") {
+			t.Fatalf("[%s] expected Chinese nudge pill, got %v", theme, tester.Texts())
+		}
+	}
+	SetLocale("en")
+}
+
+func TestSmokeDashboardCoreFlows(t *testing.T) {
+	SetTheme("light")
+	SetLocale("en")
+
+	themeCh := make(chan string, 2)
+	signOutCh := make(chan struct{}, 2)
+	upgradeCh := make(chan struct{}, 2)
+	dash := NewDashboard(DashboardCallbacks{
+		OnToggleTheme: func(theme string) {
+			SetTheme(theme)
+			themeCh <- theme
+		},
+		OnSignOut: func() { signOutCh <- struct{}{} },
+		OnUpgrade: func() { upgradeCh <- struct{}{} },
+	})
+	langs := []core.Language{
+		{Code: "auto", Name: "Auto-detect"},
+		{Code: "en", Name: "English"},
+		{Code: "zh", Name: "Chinese"},
+	}
+	dash.Update("en", langs, "en", []string{"Default Mic", "USB Mic"}, "Default Mic", []string{"SayEase", "Linear"}, "user@gmail.com", "free", 25, true, false)
+
+	tester := goui.NewTester(dash.View, 880, 620)
+	if !tester.HasText("SayEase") || !tester.HasText("Settings") || !tester.HasText("Account") || !tester.HasText("About") {
+		t.Fatalf("expected SayEase sidebar navigation, got %v", tester.Texts())
+	}
+	if !tester.HasText("SayEase") || !tester.HasText("Linear") {
+		t.Fatalf("expected Personal Dictionary chips on Settings tab, got %v", tester.Texts())
+	}
+
+	// Verify Account tab interactions
+	if err := tester.Click("Account"); err != nil {
+		t.Fatalf("click Account tab: %v", err)
+	}
+	if !tester.HasText("user@gmail.com") {
+		t.Fatalf("expected signed-in email on Account tab, got %v", tester.Texts())
+	}
+	if err := tester.Click("Upgrade"); err != nil {
+		t.Fatalf("click Upgrade: %v", err)
+	}
+	select {
+	case <-upgradeCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("expected OnUpgrade callback to fire")
+	}
+	if err := tester.Click("Sign out"); err != nil {
+		t.Fatalf("click Sign out: %v", err)
+	}
+	select {
+	case <-signOutCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("expected OnSignOut callback to fire")
+	}
+
+	// Verify About tab renders cleanly
+	if err := tester.Click("About"); err != nil {
+		t.Fatalf("click About tab: %v", err)
+	}
+	if !tester.HasText("SayEase") {
+		t.Fatalf("expected About view content, got %v", tester.Texts())
+	}
+
+	// Return to Settings, scroll down to Theme section, switch theme & locale live
+	if err := tester.Click("Settings"); err != nil {
+		t.Fatalf("click Settings tab: %v", err)
+	}
+	tester.Scroll(560, 320, 0, 600)
+	if err := tester.Click("Dark"); err != nil {
+		tester.Scroll(560, 320, 0, -1200)
+		if err2 := tester.Click("Dark"); err2 != nil {
+			t.Fatalf("click Dark theme toggle after scroll: %v / %v", err, err2)
+		}
+	}
+	select {
+	case gotTheme := <-themeCh:
+		if gotTheme != "dark" || !ActivePalette().Dark {
+			t.Fatalf("expected dark theme after clicking Dark, got %q", gotTheme)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("expected OnToggleTheme callback to fire")
+	}
+
+	// Live bilingual switch to Simplified Chinese
+	SetLocale("zh-CN")
+	dash.Update("zh-CN", langs, "zh", []string{"Default Mic"}, "Default Mic", []string{"SayEase"}, "user@gmail.com", "free", 25, true, false)
+	tester.Frame()
+	if !tester.HasText("界面语言") || !tester.HasText("听说语言") {
+		t.Fatalf("expected Chinese Settings language labels after locale switch, got %v", tester.Texts())
+	}
+	SetLocale("en")
+	SetTheme("light")
+}
+
+func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
+	SetTheme("light")
+	SetLocale("en")
+
+	signInCh := make(chan string, 1)
+	finishCh := make(chan struct{}, 1)
+	ob := NewOnboarding(OnboardingCallbacks{
+		OnSignIn: func(provider string) { signInCh <- provider },
+		OnFinish: func() {
+			select {
+			case finishCh <- struct{}{}:
+			default:
+			}
+		},
+	})
+	ob.Update("", "", false, []string{"Default Mic"}, "Default Mic")
+
+	tester := goui.NewTester(ob.View, 760, 560)
+	if ob.Step() != StepSignIn || !tester.HasText("Continue with Google") {
+		t.Fatalf("expected StepSignIn with Google CTA, step=%d texts=%v", ob.Step(), tester.Texts())
+	}
+	if err := tester.Click("Continue with Google"); err != nil {
+		t.Fatalf("click Google sign-in: %v", err)
+	}
+	select {
+	case provider := <-signInCh:
+		if provider != "google" {
+			t.Fatalf("expected OnSignIn(google), got %q", provider)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for OnSignIn(google)")
+	}
+
+	// Walk remaining steps and verify each renders cleanly without panic
+	ob.Update("user@gmail.com", "", false, []string{"Default Mic"}, "Default Mic")
+	ob.AdvanceToPrivacy()
+	tester.Frame()
+	if ob.Step() != StepPrivacy {
+		t.Fatalf("expected StepPrivacy, got %d", ob.Step())
+	}
+
+	ob.SetMicLevel(0.75)
+	ob.SetKeyPressed(true)
+	ob.SetSlackText("Hello team, SayEase is ready.")
+	ob.SetGmailText("Hi Alex,\n\nLooking forward to Friday.\n\nBest,")
+
+	for _, step := range []int{StepMicTest, StepKeyTest, StepSlack, StepGmail, StepDone} {
+		ob.goStep(step)
+		tester.Frame()
+		if len(tester.Texts()) == 0 {
+			t.Fatalf("onboarding step %d rendered empty text", step)
+		}
+	}
+	if err := tester.Click("Start Using SayEase"); err == nil {
+		select {
+		case <-finishCh:
+		case <-time.After(500 * time.Millisecond):
+			t.Fatalf("timed out waiting for OnFinish callback")
+		}
+	}
+}

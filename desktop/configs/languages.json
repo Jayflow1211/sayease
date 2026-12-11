@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "default_language": "en",
+  "languages": [
+    {
+      "code": "auto",
+      "name": "Auto-Detect",
+      "native_name": "Auto-Detect",
+      "recommended_model": "whisper-large-v3-turbo-q5",
+      "fallback_models": ["parakeet-tdt-0.6b-v3-int8"],
+      "cleanup_profile": "multilingual",
+      "fillers": ["um", "uh"]
+    },
+    {
+      "code": "en",
+      "name": "English",
+      "native_name": "English",
+      "recommended_model": "parakeet-tdt-0.6b-v3-int8",
+      "fallback_models": ["moonshine-base-int8", "whisper-large-v3-turbo-q5"],
+      "cleanup_profile": "latin_default",
+      "fillers": ["um", "uh", "erm", "hmm"]
+    },
+    {
+      "code": "zh",
+      "name": "Chinese",
+      "native_name": "简体中文",
+      "recommended_model": "whisper-large-v3-turbo-q5",
+      "fallback_models": ["parakeet-tdt-0.6b-v3-int8"],
+      "cleanup_profile": "multilingual",
+      "fillers": ["嗯", "呃", "那个"]
+    },
+    {
+      "code": "ja",
+      "name": "Japanese",
+      "native_name": "日本語",
+      "recommended_model": "whisper-large-v3-turbo-q5",
+      "fallback_models": ["parakeet-tdt-0.6b-v3-int8"],
+      "cleanup_profile": "multilingual",
+      "fillers": ["えーと", "あの"]
+    },
+    {
+      "code": "ko",
+      "name": "Korean",
+      "native_name": "한국어",
+      "recommended_model": "whisper-large-v3-turbo-q5",
+      "fallback_models": ["parakeet-tdt-0.6b-v3-int8"],
+      "cleanup_profile": "multilingual",
+      "fillers": ["음", "어"]
+    },
+    {
+      "code": "es",
+      "name": "Spanish",
+      "native_name": "Español",
+      "recommended_model": "parakeet-tdt-0.6b-v3-int8",
+      "fallback_models": ["whisper-large-v3-turbo-q5"],
+      "cleanup_profile": "latin_default",
+      "fillers": ["eh", "este", "mmm"]
+    },
+    {
+      "code": "fr",
+      "name": "French",
+      "native_name": "Français",
+      "recommended_model": "parakeet-tdt-0.6b-v3-int8",
+      "fallback_models": ["whisper-large-v3-turbo-q5"],
+      "cleanup_profile": "latin_default",
+      "fillers": ["euh", "ben"]
+    },
+    {
+      "code": "de",
+      "name": "German",
+      "native_name": "Deutsch",
+      "recommended_model": "parakeet-tdt-0.6b-v3-int8",
+      "fallback_models": ["whisper-large-v3-turbo-q5"],
+      "cleanup_profile": "latin_default",
+      "fillers": ["äh", "ähm"]
+    }
+  ]
+}

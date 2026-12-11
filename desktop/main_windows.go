@@ -1,0 +1,1050 @@
+//go:build windows
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+	goui "github.com/egoist/mygo/ui"
+
+	"github.com/sayease/desktop/configs"
+	"github.com/sayease/desktop/core"
+	"github.com/sayease/desktop/infra/asr/remote"
+	"github.com/sayease/desktop/infra/asr/sherpa"
+	"github.com/sayease/desktop/infra/audio"
+	"github.com/sayease/desktop/infra/auth"
+	"github.com/sayease/desktop/infra/autostart"
+	"github.com/sayease/desktop/infra/holdkey"
+	"github.com/sayease/desktop/infra/injector"
+	"github.com/sayease/desktop/infra/singleinstance"
+	"github.com/sayease/desktop/ui"
+)
+
+type shell struct {
+	pill       ui.Pill
+	win        *mygo.Window
+	nudgePill  ui.NudgePill
+	nudgeWin   *mygo.Window
+	nudgeAlive bool
+	dashboard  *ui.Dashboard
+	dashWin    *mygo.Window
+	onboarding *ui.Onboarding
+	onboardWin *mygo.Window
+	alive      bool
+
+	mu          sync.Mutex
+	cfgPath     string
+	historyPath string
+	cfg         core.UserConfig
+	history     core.HistoryStore
+	models      core.ModelCatalog
+	languages   core.LanguageCatalog
+	mgr         *core.ModelManager
+	localASR    *sherpa.Engine
+	remoteASR   *remote.Client
+	statusMsg   string
+	statusErr   bool
+	plan        string
+	usagePct    int
+	micPreview  *audio.Capture
+}
+
+func main() {
+	lock, ok := singleinstance.Acquire("SayEaseDesktopSingleInstance")
+	if !ok {
+		return
+	}
+	defer singleinstance.Release(lock)
+
+	dataDir, err := core.AppDataDir()
+	if err != nil {
+		dataDir = "."
+	}
+	cfgPath := filepath.Join(dataDir, "config.json")
+	historyPath := filepath.Join(dataDir, "history.json")
+	cfg, err := core.LoadUserConfig(cfgPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	history, _ := core.LoadHistory(historyPath)
+	ui.SetTheme(cfg.Theme)
+	ui.SetLocale(cfg.UILocale)
+
+	models, err := core.ParseModels(configs.ModelsJSON)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	languages, err := core.ParseLanguages(configs.LanguagesJSON)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	mgr := core.NewModelManager(filepath.Join(dataDir, "models"), "models")
+	app := &shell{
+		cfgPath:     cfgPath,
+		historyPath: historyPath,
+		cfg:         cfg,
+		history:     history,
+		models:      models,
+		languages:   languages,
+		mgr:         mgr,
+		localASR:    sherpa.New(),
+		remoteASR:   remote.New(cfg.APIBase, cfg.InstallID),
+	}
+
+	// Best-effort preload of any already-installed local model for offline fallback.
+	if err := app.loadInitialModel(); err != nil {
+		logLine("local fallback model not preloaded: %v", err)
+	}
+	defer app.localASR.Unload()
+
+	hook, err := holdkey.Start()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer hook.Stop()
+
+	app.dashboard = ui.NewDashboard(ui.DashboardCallbacks{
+		OnSelectUILocale: app.selectUILocale,
+		OnSelectLanguage: app.selectLanguage,
+		OnSelectMic:      app.selectMic,
+		OnSaveVocabulary: app.saveVocabulary,
+		OnToggleTheme:    app.toggleTheme,
+		OnToggleStartup:  app.toggleStartup,
+		OnToggleSound:    app.toggleSound,
+		OnOpenOnboarding: app.openOnboarding,
+		OnSignIn:         func() { app.signIn("google") },
+		OnSignOut:        app.signOut,
+		OnUpgrade:        func() { app.openURL("https://sayease.pages.dev/#pricing") },
+		OnOpenURL:        app.openURL,
+	})
+	go app.refreshUsage()
+	app.onboarding = ui.NewOnboarding(ui.OnboardingCallbacks{
+		OnStepChanged: app.onOnboardingStep,
+		OnSignIn:      app.signIn,
+		OnSelectMic: func(name string) {
+			app.selectMic(name)
+			app.restartMicPreview()
+		},
+		OnToggleTheme: app.toggleTheme,
+		OnFinish: func() {
+			app.stopMicPreview()
+			app.mu.Lock()
+			app.cfg.OnboardingDone = true
+			_ = core.SaveUserConfig(app.cfgPath, app.cfg)
+			app.mu.Unlock()
+			if app.onboardWin != nil && !app.onboardWin.IsDestroyed() {
+				app.onboardWin.Hide()
+			}
+		},
+	})
+	app.syncSettings()
+
+	mygo.App.WhenReady(func() {
+		display := mygo.Screen.PrimaryDisplay()
+		app.win = mygo.NewWindow(mygo.WindowOptions{
+			Title:             "SayEase",
+			Width:             260,
+			Height:            72,
+			X:                 display.WorkArea.X + (display.WorkArea.Width-260)/2,
+			Y:                 display.WorkArea.Y + display.WorkArea.Height - 88,
+			Frameless:         true,
+			Transparent:       true,
+			DisableShadow:     true,
+			AlwaysOnTop:       true,
+			SkipTaskbar:       true,
+			IgnoreMouseEvents: true,
+			DisableResize:     true,
+			Hidden:            true,
+			Content:           goui.View(app.pill.View),
+		})
+		app.nudgeWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:             "SayEase Tip",
+			Width:             nudgeWinWidth,
+			Height:            nudgeWinHeight,
+			X:                 display.WorkArea.X + (display.WorkArea.Width-nudgeWinWidth)/2,
+			Y:                 display.WorkArea.Y + display.WorkArea.Height - 120,
+			Frameless:         true,
+			Transparent:       true,
+			DisableShadow:     true,
+			AlwaysOnTop:       true,
+			SkipTaskbar:       true,
+			IgnoreMouseEvents: true,
+			DisableResize:     true,
+			Hidden:            true,
+			Content:           goui.View(app.nudgePill.View),
+		})
+		_, _ = mygo.NewTray(mygo.TrayOptions{
+			Icon:    trayIcon(),
+			ToolTip: "SayEase",
+			Menu:    buildTrayMenu(app),
+		})
+		if !cfg.OnboardingDone {
+			app.openOnboarding()
+		}
+		audio.PlayReady(cfg.SoundMuted)
+	})
+	mygo.App.OnWindowAllClosed(func() {})
+	go dictate(app, hook)
+	if err := mygo.App.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func (s *shell) loadInitialModel() error {
+	s.mu.Lock()
+	active := s.cfg.ActiveModel
+	starter := s.models.StarterModel
+	s.mu.Unlock()
+
+	for _, id := range []string{active, starter} {
+		spec, ok := s.models.Lookup(id)
+		if !ok {
+			continue
+		}
+		st := s.mgr.Status(spec)
+		if !st.Installed {
+			continue
+		}
+		if err := s.localASR.Load(context.Background(), spec, st.Dir); err == nil {
+			s.mu.Lock()
+			s.cfg.ActiveModel = id
+			s.mu.Unlock()
+			return nil
+		}
+	}
+	return fmt.Errorf("no local fallback installed")
+}
+
+const defaultGoogleClientID = "317632331992-4v1ud29pn7f65b0vlf5nvvbhf2ar0l28.apps.googleusercontent.com"
+
+func (s *shell) signIn(providerID string) {
+	if providerID != "google" {
+		return
+	}
+	clientID := os.Getenv("SAYEASE_GOOGLE_CLIENT_ID")
+	if clientID == "" {
+		clientID = defaultGoogleClientID
+	}
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	s.mu.Unlock()
+	provider := &auth.Google{
+		ClientID:         clientID,
+		ExchangeEndpoint: apiBase + "/v1/auth/google/exchange",
+		OpenBrowser: func(rawURL string) error {
+			return exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+		},
+	}
+	s.setStatus("Opening Google sign-in in your browser…", false)
+	s.syncSettings()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	identity, err := provider.SignIn(ctx)
+	if err != nil {
+		logLine("google sign-in error: %v", err)
+		s.setStatus(err.Error(), true)
+		s.syncSettings()
+		return
+	}
+	s.mu.Lock()
+	s.cfg.AccountEmail = identity.Email
+	s.cfg.AuthProvider = identity.Provider
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.setStatus("Signed in as "+identity.Email, false)
+	if s.onboarding != nil && s.onboarding.Step() == ui.StepSignIn {
+		s.onboarding.AdvanceToPrivacy()
+	}
+	s.syncSettings()
+}
+
+func (s *shell) toggleTheme(theme string) {
+	ui.SetTheme(theme)
+	s.mu.Lock()
+	s.cfg.Theme = ui.ThemeName()
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.syncSettings()
+}
+
+func (s *shell) openOnboarding() {
+	s.syncSettings()
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Show()
+		return
+	}
+	s.onboardWin = mygo.NewWindow(mygo.WindowOptions{
+		Title:     "Welcome to SayEase",
+		Width:     940,
+		Height:    620,
+		MinWidth:  840,
+		MinHeight: 560,
+		Content:   goui.View(s.onboarding.View),
+	})
+	s.onboardWin.OnClosed(func() { s.stopMicPreview() })
+	s.onboardWin.Show()
+}
+
+func (s *shell) onOnboardingStep(step int) {
+	if step == ui.StepMicTest {
+		s.restartMicPreview()
+	} else {
+		s.stopMicPreview()
+	}
+	s.syncSettings()
+}
+
+func (s *shell) restartMicPreview() {
+	s.stopMicPreview()
+	s.mu.Lock()
+	mic := s.cfg.Microphone
+	s.mu.Unlock()
+	cap, err := audio.Start(mic)
+	if err != nil {
+		logLine("mic preview error: %v", err)
+		return
+	}
+	s.mu.Lock()
+	s.micPreview = cap
+	s.mu.Unlock()
+}
+
+func (s *shell) stopMicPreview() {
+	s.mu.Lock()
+	cap := s.micPreview
+	s.micPreview = nil
+	s.mu.Unlock()
+	if cap != nil {
+		_, _ = cap.Stop()
+	}
+	if s.onboarding != nil {
+		s.onboarding.SetMicLevel(0)
+	}
+}
+
+func (s *shell) onboardingVisibleStep() (int, bool) {
+	if s.onboarding == nil || s.onboardWin == nil || s.onboardWin.IsDestroyed() || !s.onboardWin.IsVisible() {
+		return -1, false
+	}
+	return s.onboarding.Step(), true
+}
+
+func (s *shell) openDashboard(tab string) {
+	if s.dashboard != nil && tab != "" {
+		s.dashboard.SetTab(tab)
+	}
+	s.syncSettings()
+	if s.dashWin != nil && !s.dashWin.IsDestroyed() {
+		s.dashWin.Show()
+		return
+	}
+	s.dashWin = mygo.NewWindow(mygo.WindowOptions{
+		Title:     "SayEase",
+		Width:     860,
+		Height:    620,
+		MinWidth:  720,
+		MinHeight: 500,
+		Content:   goui.View(s.dashboard.View),
+	})
+	s.dashWin.Show()
+}
+
+func (s *shell) toggleStartup(enabled bool) {
+	if err := autostart.SetEnabled(enabled); err != nil {
+		s.setStatus("Could not update startup setting: "+err.Error(), true)
+	} else if enabled {
+		s.setStatus("SayEase will launch automatically when you sign in.", false)
+	} else {
+		s.setStatus("Launch at startup disabled.", false)
+	}
+	s.syncSettings()
+}
+
+func (s *shell) toggleSound(muted bool) {
+	s.mu.Lock()
+	s.cfg.SoundMuted = muted
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	if !muted {
+		audio.PlayStart(false)
+	}
+	s.syncSettings()
+}
+
+func (s *shell) openURL(rawURL string) {
+	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+}
+
+func (s *shell) signOut() {
+	s.mu.Lock()
+	s.cfg.AccountEmail = ""
+	s.cfg.AuthProvider = ""
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.setStatus("Signed out.", false)
+	s.syncSettings()
+}
+
+func (s *shell) refreshUsage() {
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	installID := s.cfg.InstallID
+	s.mu.Unlock()
+	if apiBase == "" || installID == "" {
+		return
+	}
+	client := &http.Client{Timeout: 8 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, apiBase+"/v1/status", nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("X-Install-Id", installID)
+	resp, err := client.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	var payload struct {
+		Plan        string  `json:"plan"`
+		UsedSeconds float64 `json:"usedSeconds"`
+		FreeSeconds float64 `json:"freeSeconds"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return
+	}
+	pct := 0
+	if payload.FreeSeconds > 0 {
+		pct = int((payload.UsedSeconds / payload.FreeSeconds) * 100)
+		if pct > 100 {
+			pct = 100
+		}
+	}
+	s.mu.Lock()
+	if payload.Plan == "pro" {
+		s.plan = "pro"
+	} else {
+		s.plan = "free"
+	}
+	s.usagePct = pct
+	s.mu.Unlock()
+	s.syncSettings()
+}
+
+func (s *shell) clearHistory() {
+	h, _ := core.ClearHistory(s.historyPath)
+	s.mu.Lock()
+	s.history = h
+	s.mu.Unlock()
+	s.syncSettings()
+}
+
+func (s *shell) recordHistory(text string) {
+	h, err := core.AppendHistory(s.historyPath, text, time.Now())
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.history = h
+	s.mu.Unlock()
+	s.syncSettings()
+}
+
+func (s *shell) setStatus(msg string, isErr bool) {
+	s.mu.Lock()
+	s.statusMsg = msg
+	s.statusErr = isErr
+	s.mu.Unlock()
+	if s.dashboard != nil {
+		s.dashboard.SetStatus(msg, isErr)
+	}
+}
+
+func (s *shell) syncSettings() {
+	s.mu.Lock()
+	cfg := s.cfg
+	plan := s.plan
+	usagePct := s.usagePct
+	languages := s.languages
+	statusMsg := s.statusMsg
+	statusErr := s.statusErr
+	s.mu.Unlock()
+
+	var mics []string
+	if devs, err := audio.ListDevices(); err == nil {
+		for _, d := range devs {
+			mics = append(mics, d.Name)
+		}
+	}
+	if s.dashboard != nil {
+		s.dashboard.Update(cfg.UILocale, languages.Languages, cfg.Language, mics, cfg.Microphone, cfg.Vocabulary, cfg.AccountEmail, plan, usagePct, autostart.IsEnabled(), cfg.SoundMuted)
+	}
+	if s.onboarding != nil {
+		s.onboarding.Update(cfg.AccountEmail, statusMsg, statusErr, mics, cfg.Microphone)
+	}
+	if s.dashWin != nil && !s.dashWin.IsDestroyed() {
+		s.dashWin.Invalidate()
+	}
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Invalidate()
+	}
+}
+
+func (s *shell) selectUILocale(locale string) {
+	ui.SetLocale(locale)
+	s.mu.Lock()
+	s.cfg.UILocale = ui.Locale()
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.setStatus(ui.T("Interface language updated.", "界面语言已更新。"), false)
+	s.syncSettings()
+}
+
+func (s *shell) selectLanguage(code string) {
+	s.mu.Lock()
+	s.cfg.Language = code
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.setStatus(ui.T("Dictation language updated.", "听说语言已更新。"), false)
+	s.syncSettings()
+}
+
+func (s *shell) selectMic(name string) {
+	s.mu.Lock()
+	s.cfg.Microphone = name
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	label := name
+	if label == "" {
+		label = "System Default"
+	}
+	s.setStatus("Microphone set to "+label, false)
+	s.syncSettings()
+}
+
+func (s *shell) saveVocabulary(terms []string) {
+	s.mu.Lock()
+	s.cfg.Vocabulary = terms
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	s.syncSettings()
+}
+
+func (s *shell) saveNudgeDates(amDate, pmDate string) {
+	s.mu.Lock()
+	s.cfg.LastNudgeAM = amDate
+	s.cfg.LastNudgePM = pmDate
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+}
+
+func (s *shell) runtimePipeline() (core.UserConfig, core.HybridRouter, []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var fillers []string
+	if lang, ok := s.languages.Lookup(s.cfg.Language); ok {
+		fillers = lang.Fillers
+	}
+	router := core.HybridRouter{
+		Policy: s.cfg.RoutingPolicy,
+		Remote: s.remoteASR,
+		Local:  s.localASR,
+	}
+	return s.cfg, router, fillers
+}
+
+func buildTrayMenu(app *shell) *mygo.Menu {
+	micItems := []*mygo.MenuItem{
+		{
+			Label:   "System Default",
+			Type:    mygo.MenuItemRadio,
+			Checked: app.cfg.Microphone == "",
+			Click:   func(*mygo.MenuItem, *mygo.Window) { app.selectMic("") },
+		},
+	}
+	if devs, err := audio.ListDevices(); err == nil {
+		for _, d := range devs {
+			name := d.Name
+			label := name
+			if d.IsDefault {
+				label += " (Default)"
+			}
+			micItems = append(micItems, &mygo.MenuItem{
+				Label:   label,
+				Type:    mygo.MenuItemRadio,
+				Checked: app.cfg.Microphone == name,
+				Click:   func(*mygo.MenuItem, *mygo.Window) { app.selectMic(name) },
+			})
+		}
+	}
+	return mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "Open SayEase", Click: func(*mygo.MenuItem, *mygo.Window) { go app.refreshUsage(); app.openDashboard("settings") }},
+		{Label: "Account", Click: func(*mygo.MenuItem, *mygo.Window) { go app.refreshUsage(); app.openDashboard("account") }},
+		{Label: "Welcome / Setup…", Click: func(*mygo.MenuItem, *mygo.Window) { app.openOnboarding() }},
+		{Label: "Microphone", Submenu: micItems},
+		mygo.Separator(),
+		{Role: mygo.RoleQuit},
+	})
+}
+
+func dictate(app *shell, hook *holdkey.Hook) {
+	app.mu.Lock()
+	nudge := core.NewTypingNudge(app.cfg.LastNudgeAM, app.cfg.LastNudgePM)
+	app.mu.Unlock()
+
+	var rec *audio.Capture
+	var held bool
+	var pressedAt time.Time
+	var target uintptr
+	var smoothBands [ui.PillBarCount]float32
+	var silentSince time.Time
+	var showFinishHint bool
+
+	cancelRecording := func() {
+		if rec == nil {
+			return
+		}
+		_, _ = rec.Stop()
+		rec = nil
+		smoothBands = [ui.PillBarCount]float32{}
+		silentSince = time.Time{}
+		showFinishHint = false
+		app.hide()
+	}
+
+	finishRecording := func() {
+		if rec == nil {
+			return
+		}
+		time.Sleep(150 * time.Millisecond)
+		devName := rec.DeviceName()
+		samples, err := rec.Stop()
+		rec = nil
+		smoothBands = [ui.PillBarCount]float32{}
+		silentSince = time.Time{}
+		showFinishHint = false
+		if err != nil {
+			app.hide()
+			logLine("mic stop error: %v", err)
+			return
+		}
+
+		// Full-capsule progress fill (60fps) + progress-synced ascending audio pulses.
+		cfg, router, fillers := app.runtimePipeline()
+		estSec := 1.1 + float64(len(samples))/16000.0*0.18
+		if estSec < 1.2 {
+			estSec = 1.2
+		}
+		if estSec > 3.2 {
+			estSec = 3.2
+		}
+
+		var progMu sync.Mutex
+		var curProg float32 = 0.06
+		app.pill.SetProcessing(curProg)
+		if app.win != nil {
+			app.win.Invalidate()
+		}
+		audio.PlayProgressStep(curProg, cfg.SoundMuted)
+
+		progDone := make(chan struct{})
+		progStopped := make(chan struct{})
+		go func() {
+			defer close(progStopped)
+			started := time.Now()
+			lastPulse := started
+			lastStepIdx := 0
+			t := time.NewTicker(16 * time.Millisecond)
+			defer t.Stop()
+			for {
+				select {
+				case <-progDone:
+					return
+				case now := <-t.C:
+					elapsed := now.Sub(started).Seconds()
+					// Smooth exponential approach tuned to utterance length: reaches ~63% at estSec, caps at 92%.
+					p := float32(0.06 + 0.86*(1.0-math.Exp(-elapsed/estSec)))
+					progMu.Lock()
+					curProg = p
+					progMu.Unlock()
+					app.pill.SetProcessing(p)
+					if app.win != nil {
+						app.win.Invalidate()
+					}
+					stepIdx := int(p * 5.0)
+					if stepIdx > lastStepIdx && now.Sub(lastPulse) >= 420*time.Millisecond {
+						lastStepIdx = stepIdx
+						lastPulse = now
+						audio.PlayProgressStep(p, cfg.SoundMuted)
+					} else if now.Sub(lastPulse) >= 650*time.Millisecond {
+						lastPulse = now
+						audio.PlayProgressStep(p, cfg.SoundMuted)
+					}
+				}
+			}
+		}()
+
+		var peak float32
+		for _, s := range samples {
+			if s < 0 {
+				s = -s
+			}
+			if s > peak {
+				peak = s
+			}
+		}
+		result, err := router.Transcribe(context.Background(), core.TranscribeRequest{PCM16k: samples, Language: cfg.Language, Hotwords: cfg.Vocabulary})
+		close(progDone)
+		<-progStopped
+		logLine("policy=%s device=%q samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, devName, len(samples), peak, result.InferMs, err, result.Text, target)
+		if err != nil || result.Text == "" {
+			audio.StopSound()
+			app.hide()
+			return
+		}
+		text := result.Text
+		if cfg.RoutingPolicy == core.RouteLocalOnly {
+			text = core.CleanTranscript(result.Text, fillers, cfg.Vocabulary)
+		} else {
+			text = core.ApplyVocabulary(text, cfg.Vocabulary)
+		}
+		if text == "" {
+			audio.StopSound()
+			app.hide()
+			return
+		}
+
+		// Sweep fill smoothly from current progress -> 100% in exact lockstep with the 145ms completion chime.
+		progMu.Lock()
+		startP := curProg
+		progMu.Unlock()
+		audio.PlayDone(cfg.SoundMuted)
+		const finishSteps = 9
+		for i := 1; i <= finishSteps; i++ {
+			frac := float32(i) / float32(finishSteps)
+			eased := 1 - (1-frac)*(1-frac)
+			app.pill.SetDone(startP + (1.0-startP)*eased)
+			if app.win != nil {
+				app.win.Invalidate()
+			}
+			time.Sleep(16 * time.Millisecond)
+		}
+		app.hide()
+
+		app.recordHistory(text)
+		go app.refreshUsage()
+		// If user is on the interactive Slack/Gmail onboarding step, insert directly so focus is never missed.
+		if step, visible := app.onboardingVisibleStep(); visible && (step == ui.StepSlack || step == ui.StepGmail) {
+			if step == ui.StepSlack {
+				app.onboarding.SetSlackText(text)
+			} else {
+				app.onboarding.SetGmailText(text)
+			}
+			app.onboardWin.Invalidate()
+			return
+		}
+		injector.Focus(target)
+		time.Sleep(60 * time.Millisecond)
+		if err := injector.Paste(text); err != nil {
+			logLine("paste: %v", err)
+		} else {
+			logLine("pasted: %s", text)
+		}
+	}
+
+	ticker := time.NewTicker(33 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			if rec != nil && app.win != nil {
+				rawBands := rec.Bands(ui.PillBarCount)
+				var maxBand float32
+				for i := 0; i < ui.PillBarCount && i < len(rawBands); i++ {
+					v := rawBands[i]
+					if v > maxBand {
+						maxBand = v
+					}
+					// Fast attack, smooth natural decay, snapping cleanly to exact 0 on silence
+					if v > smoothBands[i] {
+						smoothBands[i] = smoothBands[i]*0.22 + v*0.78
+					} else {
+						smoothBands[i] = smoothBands[i]*0.60 + v*0.40
+						if v == 0 && smoothBands[i] < 0.015 {
+							smoothBands[i] = 0
+						}
+					}
+				}
+				if maxBand > 0.08 {
+					silentSince = time.Time{}
+					showFinishHint = false
+				} else {
+					if silentSince.IsZero() {
+						silentSince = time.Now()
+					} else if time.Since(silentSince) >= 2*time.Second {
+						showFinishHint = true
+					}
+				}
+				app.pill.SetListening(smoothBands[:], showFinishHint)
+				app.win.Invalidate()
+			} else if rec == nil && nudge.OnTick(time.Now()) == core.NudgeDismiss {
+				app.hideNudge()
+			}
+			app.mu.Lock()
+			preview := app.micPreview
+			app.mu.Unlock()
+			if preview != nil && app.onboarding != nil && app.onboardWin != nil && !app.onboardWin.IsDestroyed() {
+				app.onboarding.SetMicLevel(preview.Level())
+				app.onboardWin.Invalidate()
+			}
+		case event := <-hook.Events():
+			if event.Typing {
+				if rec != nil {
+					continue
+				}
+				if _, visible := app.onboardingVisibleStep(); visible {
+					continue
+				}
+				switch nudge.OnTypingKey(time.Now(), event.WordBreak) {
+				case core.NudgeShow:
+					app.saveNudgeDates(nudge.LastAMDate, nudge.LastPMDate)
+					app.showNudgeAboveCaret()
+				case core.NudgeDismiss:
+					app.hideNudge()
+				}
+				continue
+			}
+			if step, visible := app.onboardingVisibleStep(); visible && step == ui.StepKeyTest && !event.Escape {
+				app.onboarding.SetKeyPressed(event.Down)
+				app.onboardWin.Invalidate()
+				continue
+			}
+			if event.Escape {
+				if nudge.Showing() {
+					nudge.Dismiss()
+					app.hideNudge()
+				}
+				cancelRecording()
+				continue
+			}
+			if nudge.Showing() {
+				nudge.Dismiss()
+				app.hideNudge()
+			}
+			if event.Down {
+				if !held {
+					held = true
+					pressedAt = time.Now()
+				}
+				continue
+			}
+			held = false
+			if pressedAt.IsZero() || time.Since(pressedAt) > 1200*time.Millisecond {
+				continue
+			}
+			if rec == nil {
+				cfg, _, _ := app.runtimePipeline()
+				target = injector.Foreground()
+				cap, err := audio.Start(cfg.Microphone)
+				if err != nil {
+					logLine("mic start error: %v", err)
+					continue
+				}
+				rec = cap
+				smoothBands = [ui.PillBarCount]float32{}
+				silentSince = time.Time{}
+				showFinishHint = false
+				app.pill.SetListening(nil, false)
+				app.show()
+				if app.win != nil {
+					app.win.Invalidate()
+				}
+				audio.PlayStart(cfg.SoundMuted)
+				continue
+			}
+			finishRecording()
+		}
+	}
+}
+
+const (
+	nudgeWinWidth  = 300
+	nudgeWinHeight = 40
+)
+
+func (s *shell) showNudgeAboveCaret() {
+	if s.nudgeWin == nil {
+		return
+	}
+	caret := injector.CaretScreenPos()
+	display := mygo.Screen.PrimaryDisplay()
+	x := display.WorkArea.X + (display.WorkArea.Width-nudgeWinWidth)/2
+	y := display.WorkArea.Y + display.WorkArea.Height - 88
+
+	if caret.OK {
+		if caret.HMonitor != 0 {
+			for _, d := range mygo.Screen.Displays() {
+				if d.ID == int64(caret.HMonitor) {
+					display = d
+					break
+				}
+			}
+		}
+		scale := display.ScaleFactor
+		if scale <= 0 {
+			scale = 1
+		}
+		caretDipX := display.Bounds.X + int(math.Round(float64(caret.X-caret.MonLeft)/scale))
+		caretDipY := display.Bounds.Y + int(math.Round(float64(caret.Y-caret.MonTop)/scale))
+		caretDipH := int(math.Round(float64(caret.H) / scale))
+		if caretDipH < 14 {
+			caretDipH = 18
+		}
+
+		work := display.WorkArea
+		x = caretDipX - nudgeWinWidth/2
+		if x < work.X+8 {
+			x = work.X + 8
+		}
+		if maxX := work.X + work.Width - nudgeWinWidth - 8; x > maxX {
+			x = maxX
+		}
+
+		// Unified HintPill (~28px tall) sits at the bottom of the 40px canvas (4px bottom pad);
+		// hover cleanly 10px above the top of the typing caret without covering the active line.
+		y = caretDipY - nudgeWinHeight - 6
+		if y+8 < work.Y+4 {
+			// Near top edge of screen — flip cleanly below the caret.
+			y = caretDipY + caretDipH + 4
+		}
+	}
+
+	logLine("nudge: show src=%q caret=(%d,%d %dx%d ok=%v) bounds=(%d,%d %dx%d)", caret.Source, caret.X, caret.Y, caret.W, caret.H, caret.OK, x, y, nudgeWinWidth, nudgeWinHeight)
+	s.nudgeWin.SetBounds(mygo.Rectangle{X: x, Y: y, Width: nudgeWinWidth, Height: nudgeWinHeight})
+	s.nudgeWin.Invalidate()
+	s.nudgeAlive = true
+	s.nudgeWin.ShowInactive()
+	s.nudgeWin.Invalidate()
+}
+
+func (s *shell) hideNudge() {
+	if s.nudgeWin != nil && s.nudgeAlive {
+		s.nudgeAlive = false
+		s.nudgeWin.Hide()
+	}
+}
+
+func (s *shell) show() {
+	if s.win != nil {
+		s.alive = true
+		s.win.ShowInactive()
+	}
+}
+
+func (s *shell) hide() {
+	if s.win != nil && s.alive {
+		s.alive = false
+		s.win.Hide()
+	}
+}
+
+func logLine(format string, args ...any) {
+	file, err := os.OpenFile("sayease.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	fmt.Fprintf(file, format+"\n", args...)
+}
+
+func trayIcon() []byte {
+	const size = 32
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+
+	// Rounded dark slate square badge (#0F172A -> #13282D) so the 4-bar teal mark
+	// stays razor-sharp on both light and dark Windows taskbars.
+	const rad = 7.0
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			fx, fy := float64(x)+0.5, float64(y)+0.5
+			if insideRoundedRect(fx, fy, 1, 1, size-2, size-2, rad) {
+				t := fy / float64(size)
+				r := uint8(0x0F + t*4)
+				g := uint8(0x17 + t*17)
+				b := uint8(0x2A + t*3)
+				img.Set(x, y, color.NRGBA{R: r, G: g, B: b, A: 255})
+			}
+		}
+	}
+
+	// 4 vertical rounded waveform bars matching the SayEase brand mark:
+	// [short #5EEAD4, tall #149C9A, tallest #149C9A, medium #5EEAD4]
+	mint := color.NRGBA{R: 0x5E, G: 0xEA, B: 0xD4, A: 255}
+	teal := color.NRGBA{R: 0x14, G: 0x9C, B: 0x9A, A: 255}
+	bars := []struct {
+		x, y, w, h float64
+		col        color.NRGBA
+	}{
+		{5.8, 12.2, 3.2, 7.6, mint},
+		{11.4, 7.6, 3.2, 16.8, teal},
+		{17.0, 5.2, 3.2, 21.6, teal},
+		{22.6, 9.8, 3.2, 12.4, mint},
+	}
+	for _, bar := range bars {
+		r := bar.w / 2.0
+		for y := 0; y < size; y++ {
+			for x := 0; x < size; x++ {
+				if insideRoundedRect(float64(x)+0.5, float64(y)+0.5, bar.x, bar.y, bar.w, bar.h, r) {
+					img.Set(x, y, bar.col)
+				}
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func insideRoundedRect(px, py, x, y, w, h, r float64) bool {
+	if px < x || px > x+w || py < y || py > y+h {
+		return false
+	}
+	cx := px
+	if cx < x+r {
+		cx = x + r
+	} else if cx > x+w-r {
+		cx = x + w - r
+	}
+	cy := py
+	if cy < y+r {
+		cy = y + r
+	} else if cy > y+h-r {
+		cy = y + h - r
+	}
+	dx, dy := px-cx, py-cy
+	return dx*dx+dy*dy <= r*r
+}

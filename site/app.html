@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Get SayEase Desktop App — Voice Typing in Every App</title>
-  <meta name="description" content="Get early access to the SayEase Desktop App for Mac and Windows. Press Right Alt to dictate and AI-polish in Slack, VS Code, Notion, Word, Gmail, and every app.">
+  <title>Get SayEase Desktop App — Private Local Voice Typing</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <meta name="description" content="Download SayEase for Windows (Beta) or join macOS Early Access. Press Right Alt to dictate locally in Slack, VS Code, Notion, Word, Gmail, and every app — 100% offline privacy.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -55,7 +56,7 @@ header {
 .nav-links a:hover { color: var(--text); text-decoration: none; }
 .btn {
   display: inline-block;
-  padding: 11px 20px;
+  padding: 12px 22px;
   border-radius: 10px;
   font-weight: 600;
   font-size: 15px;
@@ -67,8 +68,9 @@ header {
 .btn:hover { opacity: 0.92; text-decoration: none; transform: translateY(-1px); }
 .btn:active { transform: translateY(0); }
 .btn-primary { background: var(--teal); color: #fff !important; border-color: var(--teal); }
+.btn-outline { border: 1.5px solid var(--border); background: #fff; color: var(--text) !important; }
 .hero {
-  padding: 64px 0 48px;
+  padding: 56px 0 40px;
   text-align: center;
   background: radial-gradient(circle at 20% 10%, rgba(62,230,128,0.14), transparent 45%),
               radial-gradient(circle at 80% 20%, rgba(20,156,154,0.12), transparent 45%);
@@ -89,66 +91,94 @@ header {
   line-height: 1.12;
   letter-spacing: -0.025em;
   max-width: 740px;
-  margin: 0 auto 16px;
+  margin: 0 auto 14px;
 }
 .hero p.lead {
-  font-size: 18px;
+  font-size: 17.5px;
   color: var(--muted);
-  max-width: 600px;
+  max-width: 620px;
   margin: 0 auto 32px;
 }
-.waitlist-card {
-  max-width: 520px;
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 22px;
+  max-width: 920px;
   margin: 0 auto;
+  text-align: left;
+}
+.panel-card {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 28px;
-  box-shadow: 0 18px 42px rgba(15,23,42,0.08);
-  text-align: left;
+  box-shadow: 0 18px 42px rgba(15,23,42,0.07);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+.panel-card.featured {
+  border: 2px solid var(--teal);
+  box-shadow: 0 18px 44px rgba(20,156,154,0.14);
+}
+.badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(20,156,154,0.12);
+  color: var(--teal-dark);
+}
+.badge.muted {
+  background: #f1f5f9;
+  color: var(--muted);
+}
+.panel-card h2 {
+  font-size: 22px;
+  margin-bottom: 6px;
+}
+.panel-card p.sub {
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.steps {
+  margin: 14px 0 0 18px;
+  font-size: 14px;
+  color: #334155;
+}
+.steps li { margin-bottom: 6px; }
+.meta-note {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 10px;
 }
 .field-label {
   display: block;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   margin-bottom: 8px;
   color: var(--text);
 }
-.os-group {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 18px;
-}
-.os-btn {
-  appearance: none;
-  border: 1.5px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  padding: 9px 10px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-.os-btn:hover { border-color: #cbd5e1; color: var(--text); }
-.os-btn[aria-pressed="true"] {
-  background: rgba(20,156,154,0.10);
-  border-color: var(--teal);
-  color: var(--teal-dark);
-}
 .email-row {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 .email-input {
   flex: 1;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 11px 13px;
   border: 1.5px solid var(--border);
   border-radius: 10px;
-  font-size: 15px;
+  font-size: 14.5px;
   color: var(--text);
   background: #fff;
 }
@@ -157,16 +187,11 @@ header {
   border-color: var(--teal);
   box-shadow: 0 0 0 3px rgba(20,156,154,0.14);
 }
-.form-note {
-  margin-top: 12px;
-  font-size: 13px;
-  color: var(--muted);
-}
 .status-msg {
-  margin-top: 14px;
-  padding: 12px 14px;
+  margin-top: 12px;
+  padding: 10px 12px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
 }
 .status-msg.ok {
@@ -240,26 +265,50 @@ footer {
 
   <section class="hero">
     <div class="container">
-      <div class="pill">Desktop App · Mac &amp; Windows · Early Access</div>
+      <div class="pill">100% Local &amp; Offline · Free Beta · No Sign-up</div>
       <h1>Speak in Every App on Your Computer</h1>
-      <p class="lead">Enjoying SayEase in Chrome? The Desktop App brings the same Right Alt dictation, 1-click AI Polish, and Personal Dictionary to Slack, VS Code, Notion, Word, Cursor, and every app you use.</p>
+      <p class="lead">Press <strong>Right Alt</strong> to dictate into Slack, VS Code, Notion, Word, Notepad, and every desktop app. Speech recognition runs 100% locally on your device.</p>
 
-      <div class="waitlist-card">
-        <form id="waitlist-form">
-          <span class="field-label">Which platform do you use?</span>
-          <div class="os-group" role="group" aria-label="Operating system">
-            <button type="button" class="os-btn" data-os="mac" aria-pressed="false">macOS</button>
-            <button type="button" class="os-btn" data-os="windows" aria-pressed="true">Windows</button>
-            <button type="button" class="os-btn" data-os="both" aria-pressed="false">Both</button>
+      <div class="download-grid">
+        <div class="panel-card featured">
+          <div>
+            <div class="badge-row">
+              <span class="badge">Available Now · Beta v0.1.0</span>
+              <span class="badge muted">Windows 10 / 11 (x64)</span>
+            </div>
+            <h2>SayEase for Windows</h2>
+            <p class="sub">Lightweight native installer (~10 MB). Runs silently in your system tray with zero audio sent to the cloud.</p>
+            <ol class="steps">
+              <li>Download and run <strong>SayEase-Setup-0.1.0.exe</strong>.</li>
+              <li>Pick a local speech model in the Welcome screen (28 MB starter or 465 MB Pro).</li>
+              <li>Press <strong>Right Alt</strong> in any app to speak, and press again to insert.</li>
+            </ol>
           </div>
-          <label class="field-label" for="email">Get early access when Desktop launches</label>
-          <div class="email-row">
-            <input id="email" class="email-input" type="email" required autocomplete="email" placeholder="you@example.com">
-            <button id="submit-btn" class="btn btn-primary" type="submit">Join Early Access</button>
+          <div>
+            <a class="btn btn-primary" style="width:100%" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download for Windows (Beta)</a>
+            <p class="meta-note">First beta build is unsigned — if Windows SmartScreen appears, click <strong>More info → Run anyway</strong>.</p>
           </div>
-          <p class="form-note">Early access members get priority invites and founding member pricing. No spam, ever.</p>
-          <div id="status-msg" class="status-msg" role="status" hidden></div>
-        </form>
+        </div>
+
+        <div class="panel-card">
+          <div>
+            <div class="badge-row">
+              <span class="badge muted">Coming Next</span>
+              <span class="badge muted">macOS Apple Silicon</span>
+            </div>
+            <h2>SayEase for Mac</h2>
+            <p class="sub">Native Metal-accelerated dictation for M1–M4 Macs with Right Option shortcut and Apple notarization.</p>
+          </div>
+          <form id="waitlist-form">
+            <label class="field-label" for="email">Get notified when macOS beta drops</label>
+            <div class="email-row">
+              <input id="email" class="email-input" type="email" required autocomplete="email" placeholder="you@example.com">
+              <button id="submit-btn" class="btn btn-outline" type="submit">Notify Me</button>
+            </div>
+            <p class="meta-note">One email when Mac beta is ready. No spam, ever.</p>
+            <div id="status-msg" class="status-msg" role="status" hidden></div>
+          </form>
+        </div>
       </div>
     </div>
   </section>
@@ -269,15 +318,15 @@ footer {
       <div class="grid-3">
         <div class="card">
           <h3>Works Everywhere</h3>
-          <p>Slack, VS Code, Cursor, Notion, Microsoft Word, Apple Mail, Discord — press Right Alt and speak into any focused window.</p>
+          <p>Slack, VS Code, Cursor, Notion, Microsoft Word, Notepad, Discord — press Right Alt and speak into any focused window.</p>
         </div>
         <div class="card">
-          <h3>Unlimited Dictation</h3>
-          <p>No 30-minute browser cap. Speak naturally for notes, specs, emails, and prompts all day long with automatic filler cleanup.</p>
+          <h3>100% Local Privacy</h3>
+          <p>Speech recognition runs entirely on your computer. Your microphone audio and transcripts never leave your device.</p>
         </div>
         <div class="card">
-          <h3>Same Personal Dictionary</h3>
-          <p>Your custom names, product terms, and catchphrases carry over so technical vocabulary is spelled right every time.</p>
+          <h3>Fast &amp; Lightweight</h3>
+          <p>No Electron bloat. Small native installer, instant startup, and automatic silence-aware chunking for long dictations.</p>
         </div>
       </div>
     </div>
@@ -297,43 +346,28 @@ footer {
   <script>
     (function () {
       var API = "https://sayease-api.sayease-jxs.workers.dev/v1/waitlist";
-      var osButtons = document.querySelectorAll(".os-btn");
       var form = document.getElementById("waitlist-form");
       var emailInput = document.getElementById("email");
       var submitBtn = document.getElementById("submit-btn");
       var statusMsg = document.getElementById("status-msg");
-      var selectedOs = /mac/i.test(navigator.platform || navigator.userAgent) ? "mac" : "windows";
       var installId = new URLSearchParams(location.search).get("install_id") || "";
-
-      function renderOs() {
-        osButtons.forEach(function (btn) {
-          btn.setAttribute("aria-pressed", btn.dataset.os === selectedOs ? "true" : "false");
-        });
-      }
-      renderOs();
-      osButtons.forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          selectedOs = btn.dataset.os || "windows";
-          renderOs();
-        });
-      });
 
       form.addEventListener("submit", async function (event) {
         event.preventDefault();
         var email = emailInput.value.trim();
         if (!email) return;
         submitBtn.disabled = true;
-        submitBtn.textContent = "Joining…";
+        submitBtn.textContent = "Saving…";
         statusMsg.hidden = true;
         try {
           var res = await fetch(API, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, os: selectedOs, installId: installId || undefined })
+            body: JSON.stringify({ email: email, os: "mac", installId: installId || undefined })
           });
           if (!res.ok) throw new Error("request_failed");
           statusMsg.className = "status-msg ok";
-          statusMsg.textContent = "You're on the list! We'll email you as soon as the SayEase Desktop beta is ready.";
+          statusMsg.textContent = "You're on the macOS list! We'll email you as soon as the Mac beta is ready.";
           statusMsg.hidden = false;
           submitBtn.textContent = "Joined ✓";
           emailInput.value = "";
@@ -342,7 +376,7 @@ footer {
           statusMsg.textContent = "Could not save your email right now. Please try again or email jxs1211@gmail.com.";
           statusMsg.hidden = false;
           submitBtn.disabled = false;
-          submitBtn.textContent = "Join Early Access";
+          submitBtn.textContent = "Notify Me";
         }
       });
     })();

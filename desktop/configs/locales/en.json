@@ -1,0 +1,7 @@
+{
+  "app_name": "SayEase",
+  "onboarding_title": "Speak in every app",
+  "onboarding_body": "Press Right Alt, talk, and SayEase types into the app you already have open. Audio stays on this computer.",
+  "model_downloading": "Downloading speech model",
+  "ready": "Ready"
+}

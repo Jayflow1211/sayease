@@ -10,3 +10,4 @@ chrome/.store.local
 chrome/release/
 chrome/dist/
 server/dist/
+site/downloads/

@@ -1,0 +1,110 @@
+# SayEase Pre-Launch Checklist (Master Go-Live Gate)
+
+> Single source of truth for every critical action required before opening **SayEase** (Desktop + Chrome Extension + Paid Billing) to public users. Review every **P0 Blocker** before launching publicly.
+
+---
+
+## 1. Authentication & Security (P0)
+
+- [ ] **Publish Google OAuth App to Production** *(Critical — otherwise strangers get `403: access_denied`)*
+  - Go to [Google Cloud Console → Google Auth Platform → Audience](https://console.cloud.google.com/auth/audience) → click **Publish App** (switch from `Testing` to `In production`).
+  - Because SayEase only requests non-sensitive scopes (`openid email profile`), no lengthy security review is needed.
+- [ ] **Complete Google OAuth Branding**
+  - Set App Name (`SayEase`), Logo, App Domain (`https://sayease.pages.dev` or custom domain), Privacy Policy URL (`/privacy`), and Terms URL (`/terms`).
+- [ ] **Rotate Exposed Google OAuth Client Secret** *(if the secret previously pasted in `wrangler.toml` was ever pushed/shared)*
+  - In Google Cloud Console → Credentials → SayEase Desktop → **Reset Secret** → update Worker with `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
+- [ ] **Audit Local & Repo Secrets**
+  - Confirm `.gitignore` excludes `site/downloads/`, `desktop/bin/`, `desktop/models/`, `desktop/release/`, `desktop/sayease.log`, and `.dev.vars`.
+  - Confirm no API keys, tokens, or secrets are committed in `git log` or `wrangler.toml`.
+  - Rotate the Paddle sandbox/live API keys stored in local `mcp.json` if that machine or config is ever shared.
+
+---
+
+## 2. Payments & Billing — Paddle Live Go-Live (P0 before charging)
+
+- [ ] **Confirm Production Worker Secrets** (from `server/`):
+  - `npx wrangler secret put PADDLE_API_KEY` (`pdl_live_apikey_…`)
+  - `npx wrangler secret put PADDLE_WEBHOOK_SECRET` (signing secret from live notification destination `ntfset_01m8p10qya5qrdtn5x89v8cj5f` — **never delete/recreate an existing live destination**).
+- [ ] **Complete Paddle Business Verification**
+  - Finish onboarding verification in Paddle Dashboard (currently `pending`).
+- [ ] **Website Approval & Default Payment Link**
+  - Submit production domain under **Paddle → My account → Settings → Website approval**.
+  - Once approved, set **Checkout → Checkout settings → Default payment link** to `https://<approved-domain>/checkout`.
+- [ ] **Payout Bank Details**
+  - Add bank account under **Business account → Payouts → Payout settings**.
+- [ ] **End-to-End Live Smoke Test** (after verification + domain approval)
+  - Verify 1 controlled real transaction, webhook IP allowlist (`https://api.paddle.com/ips`), signature verification, Pro entitlement grant, and cancellation/refund revocation.
+- [ ] **Cross-Platform Account Entitlements** *(when launching paid Desktop Pro)*
+  - Add `users` table in Cloudflare D1 linking `google_sub` / `email` ↔ `install_id` ↔ Paddle `customer_id` / `subscription_id` so one Pro subscription unlocks Chrome + Windows + macOS + future Mobile.
+
+---
+
+## 3. Desktop App Release & Distribution (Windows & macOS)
+
+### Windows (`x64`)
+- [x] **Thin Installer (< 15 MB)** — `SayEase-Setup-0.1.0.exe` (`10.27 MB`, NSIS LZMA, zero UAC prompt, installs to `%LOCALAPPDATA%\SayEase`).
+- [x] **End-to-End Flow Verified** — Google Sign-In, Light/Dark Theme, Mic Check, Right Alt Key Check, Slack/Gmail Playground, Transactional Clipboard Paste.
+- [ ] **Windows Code Signing (Authenticode / EV or Trusted Signing)** *(P1 — removes Windows SmartScreen "Unknown publisher" warning)*
+  - Recommended lowest-cost option for indie founders: **Azure Trusted Signing** (~$9.99/mo) or DigiCert/Sectigo OV cert.
+- [x] **Single-Instance Lock** — Named Windows mutex (`Local\SayEaseDesktopSingleInstance`) prevents duplicate tray instances.
+- [x] **Start on Windows Login Toggle** — 1-click toggle in Settings (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`).
+- [x] **Main Dashboard Window** — Left sidebar (`History / Dictionary / Settings`) with local recent dictation history, word/time-saved stats, and 1-click Copy.
+- [ ] **Auto-Updater** *(P1 before scaling)* — Wire signed auto-updates (MyGo updater + Cloudflare R2 release manifest).
+- [ ] **App Icon (`.ico`) Embedded in `SayEase.exe` & Installer** *(P1)*
+  - Replace the default generic window/exe icon with the branded SayEase teal waveform icon.
+
+### macOS (`arm64` Apple Silicon — Phase 4)
+- [ ] **Apple Developer Program ($99/year)**
+  - Obtain `Developer ID Application` certificate for direct `.dmg` distribution (recall: Mac App Store Sandbox prohibits global `Right Option` hooks & auto-paste, so direct `.dmg` + Notarization is the industry standard).
+- [ ] **macOS Native Adapters**
+  - Implement `holdkey_darwin.go` (`CGEventTap`), `paste_darwin.go` (`org.nspasteboard.TransientType` + `CGEventPost Cmd+V`), `NSPanel` fullscreen overlay, and Mic + Accessibility onboarding cards.
+- [ ] **Sign, Notarize & Staple `.dmg`**
+  - Sign `SayEase.app` + bundled `.dylib`s with Hardened Runtime, notarize via `xcrun notarytool`, staple ticket, and publish via GitHub Actions `macos-14` runner.
+
+---
+
+## 4. Speech & AI Pipeline Readiness (P0/P1)
+
+- [x] **Hybrid Switchable Router (`core/pipeline.go`)** — `cloud_first` (Groq Whisper + LLM smart formatting) with silent offline local fallback (`sherpa-onnx`), hidden from consumer UI.
+- [x] **Language & Email Formatting Fix** — `X-SayEase-Language` forwarded to Whisper; LLM prompt enforces self-correction & multi-paragraph email formatting.
+- [ ] **Groq Production Quota & Billing Guardrails** *(P0 before public launch)*
+  - Upgrade Groq account from Free Tier (30 RPM / 1,000 RPD cap) to **Developer / Pay-as-you-go Tier** before posting on Reddit / Product Hunt / X so launch traffic doesn't hit `429 Too Many Requests`.
+  - Verify `ALERT_WEBHOOK_URL` secret is set on `sayease-api` so any 502/429 spike notifies you immediately.
+- [ ] **Custom Model CDN (Cloudflare R2)** *(P1 — if bundling or offering optional offline packs)*
+  - Host `.tar.zst` weights & Windows/Mac installers on Cloudflare R2 (`cdn.sayease.app`, zero egress fees) with SHA-256 checksums.
+
+---
+
+## 5. Website, Legal, Branding & Global Positioning (P0)
+
+- [ ] **Custom Domain Setup** *(P0 for Paddle approval & US market trust)*
+  - Bind custom domain (e.g., `sayease.app` / `sayease.work`) to Cloudflare Pages and update all links in `site/`, Google OAuth Branding, Chrome Web Store, and Paddle Website Approval.
+  - Set up branded support email (e.g., `support@sayease.app` via Cloudflare Email Routing) to replace personal Gmail on public pages.
+- [ ] **Legal Pages Compliance Audit**
+  - Verify `/terms`, `/privacy`, and `/refunds` all return `200 OK`, name **Paddle.com** as Merchant of Record, accurately describe **Zero Audio Retention** (Groq processing + no training), and reflect current free/paid limits.
+  - Sync updated Chrome Privacy Policy Gist if Chrome Web Store still points to it.
+- [ ] **Global-First / Zero Regional Footprint Check**
+  - Audit all shipped UI copy, installer strings, error messages, and docs for 100% idiomatic US English, no Chinese comments/strings in binaries, and no region-specific mirrors.
+
+---
+
+## 6. Chrome Web Store & Go-To-Market (P1)
+
+- [ ] **Chrome Extension Listing Update**
+  - Upload latest `chrome/release/sayease-1.1.5.zip` (with white-bg green waveform pill, streamlined side panel, and `Get App` desktop funnel).
+  - Switch visibility from **Unlisted** → **Public** once ready.
+- [ ] **36s Facecam Demo Video (`chrome/store/sayease-demo-facecam-1080p.mp4`)**
+  - Record live facecam walkthrough following `demo-recording-script.md`, upload to YouTube, and attach to Chrome Web Store Slot #1.
+- [ ] **Waitlist & Beta Outreach**
+  - Query D1 `waitlist` table (`SELECT email, os FROM waitlist`) and email Windows signups the live `https://sayease.pages.dev/app` download link.
+  - Post launch threads on `r/SideProject`, `r/productivity`, `r/chrome_extensions`, X, and Product Hunt.
+
+---
+
+## 7. Future Roadmap Gates (Post-MVP)
+
+- [ ] **Main Dashboard Window** — Left sidebar (`Home / History / Dictionary / Settings`) with 1-click copy of recent local dictation history.
+- [x] **Subtle Start/Stop/Processing Audio Chimes** — Soft synthesized chimes for app ready, recording start, processing loop, and completion resolve (toggleable in Settings).
+- [ ] **Phase B — Ask Anything (`Right Alt + Space`)** — Voice Q&A + voice commands on selected text.
+- [ ] **Phase C — Instant Voice Translation (`Right Alt + Right Shift`)** — Speak in native language, insert directly in target language.
+- [ ] **Phase D — Mobile Apps (iOS / Android)** — Cloud-backed dictation sharing the same Google account, Personal Dictionary, and Paddle Pro subscription.

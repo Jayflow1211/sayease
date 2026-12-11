@@ -5,27 +5,12 @@ $iconDir = Join-Path $root "static\icons"
 $storeDir = Join-Path $root "store"
 New-Item -ItemType Directory -Force $iconDir, $storeDir | Out-Null
 
-$green = [System.Drawing.Color]::FromArgb(255, 34, 197, 94)
-$greenLight = [System.Drawing.Color]::FromArgb(255, 74, 222, 128)
-$ink = [System.Drawing.Color]::FromArgb(255, 32, 33, 36)
-
-function Draw-Mic($g, [float]$cx, [float]$cy, [float]$s, $color) {
-  $brush = New-Object System.Drawing.SolidBrush $color
-  $pen = New-Object System.Drawing.Pen $color, ([Math]::Max(1.2, $s * 0.09))
-  $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-  $w = $s * 0.30; $h = $s * 0.50
-  $capsule = New-Object System.Drawing.Drawing2D.GraphicsPath
-  $x = $cx - $w / 2; $y = $cy - $s * 0.45
-  $capsule.AddArc($x, $y, $w, $w, 180, 180)
-  $capsule.AddArc($x, $y + $h - $w, $w, $w, 0, 180)
-  $capsule.CloseFigure()
-  $g.FillPath($brush, $capsule)
-  $r = $s * 0.30
-  $g.DrawArc($pen, $cx - $r, $cy - $s * 0.18 - $r + $s * 0.08, 2 * $r, 2 * $r, 0, 180)
-  $g.DrawLine($pen, $cx, $cy + $s * 0.20, $cx, $cy + $s * 0.36)
-  $g.DrawLine($pen, $cx - $s * 0.14, $cy + $s * 0.36, $cx + $s * 0.14, $cy + $s * 0.36)
-}
+$bgTop = [System.Drawing.Color]::FromArgb(255, 15, 23, 42)     # #0F172A
+$bgBot = [System.Drawing.Color]::FromArgb(255, 19, 40, 45)     # #13282D
+$mint  = [System.Drawing.Color]::FromArgb(255, 94, 234, 212)   # #5EEAD4
+$teal  = [System.Drawing.Color]::FromArgb(255, 20, 156, 154)   # #149C9A
+$tealHi = [System.Drawing.Color]::FromArgb(255, 45, 212, 191)  # #2DD4BF
+$ink   = [System.Drawing.Color]::FromArgb(255, 11, 15, 20)     # #0B0F14
 
 function New-Canvas([int]$w, [int]$h) {
   $bmp = New-Object System.Drawing.Bitmap $w, $h, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -36,29 +21,70 @@ function New-Canvas([int]$w, [int]$h) {
   return @($bmp, $g)
 }
 
-function Draw-Badge($g, [float]$x, [float]$y, [float]$d) {
+function New-RoundedRectPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
+  $d = [Math]::Min($r * 2, [Math]::Min($w, $h))
+  $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $p.AddArc($x, $y, $d, $d, 180, 90)
+  $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+  $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+  $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+  $p.CloseFigure()
+  return $p
+}
+
+function Draw-WaveformMark($g, [float]$x, [float]$y, [float]$size, [bool]$brightInner) {
+  $scale = $size / 24.0
+  $inner = if ($brightInner) { $tealHi } else { $teal }
+  $bars = @(
+    @{ bx = 4.2;  by = 9.0; bw = 2.6; bh = 6.0;  col = $mint  },
+    @{ bx = 8.7;  by = 5.0; bw = 2.6; bh = 14.0; col = $inner },
+    @{ bx = 13.2; by = 3.0; bw = 2.6; bh = 18.0; col = $inner },
+    @{ bx = 17.7; by = 7.0; bw = 2.6; bh = 10.0; col = $mint  }
+  )
+  foreach ($b in $bars) {
+    $rx = $x + $b.bx * $scale
+    $ry = $y + $b.by * $scale
+    $rw = [Math]::Max(1.4, $b.bw * $scale)
+    $rh = [Math]::Max($rw, $b.bh * $scale)
+    $path = New-RoundedRectPath $rx $ry $rw $rh ($rw / 2.0)
+    $brush = New-Object System.Drawing.SolidBrush $b.col
+    $g.FillPath($brush, $path)
+    $brush.Dispose()
+    $path.Dispose()
+  }
+}
+
+function Draw-AppIcon($g, [float]$x, [float]$y, [float]$d) {
   $rect = New-Object System.Drawing.RectangleF $x, $y, $d, $d
-  $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, $greenLight, $green, 90
-  $g.FillEllipse($fill, $rect)
-  Draw-Mic $g ($x + $d / 2) ($y + $d / 2) ($d * 0.62) ([System.Drawing.Color]::White)
+  $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, $bgTop, $bgBot, 90
+  $path = New-RoundedRectPath $x $y $d $d ($d * 0.24)
+  $g.FillPath($fill, $path)
+  $fill.Dispose()
+  $path.Dispose()
+  $pad = $d * 0.14
+  Draw-WaveformMark $g ($x + $pad) ($y + $pad) ($d - 2 * $pad) $false
 }
 
 foreach ($size in 16, 32, 48, 128) {
   $bmp, $g = New-Canvas $size $size
-  $pad = if ($size -eq 128) { 16 } elseif ($size -ge 48) { 3 } else { 1 }
-  Draw-Badge $g $pad $pad ($size - 2 * $pad)
+  $pad = if ($size -eq 128) { 10 } elseif ($size -ge 48) { 2 } else { 0.5 }
+  Draw-AppIcon $g $pad $pad ($size - 2 * $pad)
   $bmp.Save((Join-Path $iconDir "icon$size.png"), [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()
 }
 
+# Chrome Web Store small promo tile (440x280) with unified logo + SayEase lockup
 $bmp, $g = New-Canvas 440 280
 $g.Clear($ink)
-Draw-Badge $g 34 70 140
-$title = New-Object System.Drawing.Font "Segoe UI Semibold", 34
-$body = New-Object System.Drawing.Font "Segoe UI", 15
-$g.DrawString("SayEase", $title, [System.Drawing.Brushes]::White, 196, 82)
-$g.DrawString("Tap, speak, tap.`nYour words land in`nany text box.", $body, (New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 189, 193, 198))), 200, 136)
+Draw-WaveformMark $g 62 68 58 $true
+$title = New-Object System.Drawing.Font "Segoe UI", 36, ([System.Drawing.FontStyle]::Bold)
+$body  = New-Object System.Drawing.Font "Segoe UI", 14.5
+$mintBrush = New-Object System.Drawing.SolidBrush $mint
+$mutedBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 148, 163, 184))
+$g.DrawString("SayEase", $title, $mintBrush, 130, 68)
+$g.DrawString("Press Right Alt to speak anywhere.`n1-click AI polish & custom dictionary.", $body, $mutedBrush, 68, 150)
 $bmp.Save((Join-Path $storeDir "promo-small-440x280.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+$mintBrush.Dispose(); $mutedBrush.Dispose(); $title.Dispose(); $body.Dispose()
 $g.Dispose(); $bmp.Dispose()
 
 Get-ChildItem $iconDir, $storeDir -Filter *.png | ForEach-Object { $_.FullName }

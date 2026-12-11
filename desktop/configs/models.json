@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "default_model": "parakeet-tdt-0.6b-v3-int8",
+  "starter_model": "moonshine-base-int8",
+  "models": [
+    {
+      "id": "moonshine-base-int8",
+      "name": "Fast Starter (English)",
+      "tier": "starter",
+      "engine": "sherpa-onnx",
+      "arch": "moonshine",
+      "languages": ["en"],
+      "size_bytes": 44040192,
+      "sha256": "",
+      "files": {
+        "encoder": "encoder_model.ort",
+        "merged_decoder": "decoder_model_merged.ort",
+        "tokens": "tokens.txt"
+      },
+      "mirrors": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3-int8",
+      "name": "Standard Pro (English and European)",
+      "tier": "recommended",
+      "engine": "sherpa-onnx",
+      "arch": "nemo_transducer",
+      "languages": ["en", "es", "fr", "de", "it", "pt", "nl", "pl"],
+      "size_bytes": 487160000,
+      "sha256": "",
+      "files": {
+        "encoder": "encoder.int8.onnx",
+        "decoder": "decoder.int8.onnx",
+        "joiner": "joiner.int8.onnx",
+        "tokens": "tokens.txt"
+      },
+      "mirrors": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+      ]
+    },
+    {
+      "id": "whisper-large-v3-turbo-q5",
+      "name": "Multilingual (99 languages)",
+      "tier": "multilingual",
+      "engine": "whisper-cpp",
+      "arch": "whisper",
+      "languages": ["auto"],
+      "size_bytes": 601882624,
+      "sha256": "",
+      "mirrors": [
+        "https://cdn.sayease.app/models/whisper-large-v3-turbo-q5.tar.zst"
+      ]
+    }
+  ]
+}

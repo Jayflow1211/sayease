@@ -1,0 +1,6 @@
+sayease.log
+bin/
+release/
+models/
+*.exe
+*.dll
