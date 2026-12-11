@@ -46,3 +46,36 @@ func TestWindowBandsTracksLoudnessOverTime(t *testing.T) {
 		t.Fatalf("expected recent loud band >= 0.65, got %f", bands[8])
 	}
 }
+
+func TestHasSpeechRejectsSilenceAndKeyClickAcceptsVoice(t *testing.T) {
+	// 1. Pure silence / ambient hum -> false
+	silence := sinePCM(32000, 0.001)
+	if HasSpeech(silence) {
+		t.Fatalf("expected silence to have HasSpeech=false")
+	}
+
+	// 2. Silence + single 30ms mechanical keystroke click -> false
+	click := sinePCM(32000, 0.0005)
+	for i := 8000; i < 8480; i++ {
+		click[i] = 0.08 * float32(math.Sin(float64(i)))
+	}
+	if HasSpeech(click) {
+		t.Fatalf("expected single key click to have HasSpeech=false")
+	}
+
+	// 3. Silence + stop-hotkey click in final 80ms -> false
+	endClick := sinePCM(32000, 0.0005)
+	for i := 30800; i < 31800; i++ {
+		endClick[i] = 0.09
+	}
+	if HasSpeech(endClick) {
+		t.Fatalf("expected trailing stop-hotkey click to have HasSpeech=false")
+	}
+
+	// 4. Short 200ms spoken word (soft laptop mic amp=0.015) -> true
+	speech := append(sinePCM(4000, 0.0005), sinePCM(3200, 0.015)...)
+	speech = append(speech, sinePCM(4000, 0.0005)...)
+	if !HasSpeech(speech) {
+		t.Fatalf("expected 200ms soft speech to have HasSpeech=true")
+	}
+}

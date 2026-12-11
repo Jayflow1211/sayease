@@ -34,25 +34,25 @@ func TestSmokePillListeningSilenceVsVoice(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		SetTheme(theme)
 
-		// Strict silence contract: zero audio -> flat 3px baseline, zero fluctuation.
+		// Strict silence contract: zero audio -> flat 4.5px baseline, zero fluctuation.
 		for i := 0; i < PillBarCount; i++ {
-			if h := barHeight(0, i); h != 3.0 {
-				t.Fatalf("[%s] bar %d silence height = %v, want 3.0", theme, i, h)
+			if h := barHeight(0, i); h != 4.5 {
+				t.Fatalf("[%s] bar %d silence height = %v, want 4.5", theme, i, h)
 			}
 		}
 		// Voice loudness monotonicity contract.
 		quietH := barHeight(0.25, 4)
 		loudH := barHeight(0.85, 4)
-		if !(quietH > 3.0 && loudH > quietH && loudH <= 18.5) {
+		if !(quietH > 4.5 && loudH > quietH && loudH <= 27.5) {
 			t.Fatalf("[%s] unexpected bar heights: quiet=%v loud=%v", theme, quietH, loudH)
 		}
 
 		var pill Pill
 		pill.SetListening(nil, false)
-		tester := goui.NewTester(pill.View, 260, 72)
+		tester := goui.NewTester(pill.View, 260, 90)
 		silentImg := cloneRGBA(tester.Image())
 
-		// Non-zero voice bands must visibly change rendered pixels inside the compact 84x28 capsule.
+		// Non-zero voice bands must visibly change rendered pixels inside the 126x42 capsule.
 		pill.SetListening([]float32{0.4, 0.6, 0.8, 0.9, 1.0, 0.9, 0.75, 0.55, 0.35}, false)
 		tester.Frame()
 		voiceImg := cloneRGBA(tester.Image())
@@ -73,7 +73,7 @@ func TestSmokePillSilenceHintBilingual(t *testing.T) {
 	pill.SetListening(nil, false)
 
 	SetLocale("en")
-	tester := goui.NewTester(pill.View, 260, 72)
+	tester := goui.NewTester(pill.View, 260, 90)
 	if tester.HasText("Right Alt") {
 		t.Fatalf("expected silence hint hidden when showHint=false")
 	}
@@ -98,7 +98,7 @@ func TestSmokePillProcessingAndDoneProgressFill(t *testing.T) {
 		SetTheme(theme)
 		var pill Pill
 		pill.SetProcessing(0.15)
-		tester := goui.NewTester(pill.View, 260, 72)
+		tester := goui.NewTester(pill.View, 260, 90)
 		if tester.HasText("Thinking") {
 			t.Fatalf("[%s] processing pill must NOT show 'Thinking' text", theme)
 		}

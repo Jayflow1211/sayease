@@ -12,9 +12,10 @@ import (
 type RoutingPolicy string
 
 const (
-	RouteCloudFirst RoutingPolicy = "cloud_first"
-	RouteLocalOnly  RoutingPolicy = "local_only"
-	RouteCloudOnly  RoutingPolicy = "cloud_only"
+	RouteCloudFirst        RoutingPolicy = "cloud_first"
+	RouteLocalOnly         RoutingPolicy = "local_only"
+	RouteCloudOnly         RoutingPolicy = "cloud_only"
+	RouteLocalASRRemoteLLM RoutingPolicy = "local_asr_remote_llm"
 )
 
 type UserConfig struct {
@@ -22,6 +23,9 @@ type UserConfig struct {
 	AccountEmail   string        `json:"account_email,omitempty"`
 	AuthProvider   string        `json:"auth_provider,omitempty"`
 	Theme          string        `json:"theme,omitempty"`          // "light" | "dark"
+	ActiveProfile  string        `json:"active_profile,omitempty"` // hidden from consumer UI: "cloud_full" | "hybrid_fast" | "local_only"
+	RemoteProfile  string        `json:"remote_profile,omitempty"` // optional server profile override when EvalAPIKey is set
+	EvalAPIKey     string        `json:"eval_api_key,omitempty"`   // optional dev/eval key for remote profile switching
 	RoutingPolicy  RoutingPolicy `json:"routing_policy,omitempty"` // hidden from consumer UI
 	APIBase        string        `json:"api_base,omitempty"`
 	ActiveModel    string        `json:"active_model"`

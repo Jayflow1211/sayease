@@ -61,6 +61,37 @@ func TestSmokeDictationPipelineCloudLocalAndFallback(t *testing.T) {
 	if err != nil || resLocal.Text == "" {
 		t.Fatalf("local_only failed: res=%+v err=%v", resLocal, err)
 	}
+
+	// 4. hybrid_fast (local_asr_remote_llm): local ASR + remote /v1/format scene formatter
+	rHybrid := core.HybridRouter{
+		Policy:    core.RouteLocalASRRemoteLLM,
+		Local:     local,
+		Formatter: stubFormatter{out: "- [ ] Test SayEase\n- [ ] Check Linear"},
+	}
+	resHybrid, err := rHybrid.Transcribe(context.Background(), core.TranscribeRequest{
+		PCM16k:    make([]float32, 1600),
+		Language:  "en",
+		Hotwords:  vocab,
+		SceneHint: "todolist",
+	})
+	if err != nil || !strings.Contains(resHybrid.Text, "- [ ] Test SayEase") {
+		t.Fatalf("hybrid_fast failed: res=%+v err=%v", resHybrid, err)
+	}
+
+	// 5. Embedded desktop profiles.json parses cleanly and resolves cloud_full / hybrid_fast / local_only
+	profCat, err := core.ParseProfiles(configs.ProfilesJSON)
+	if err != nil {
+		t.Fatalf("ParseProfiles: %v", err)
+	}
+	if profCat.DefaultProfile != "cloud_full" || profCat.Resolve("hybrid_fast").RoutingPolicy != core.RouteLocalASRRemoteLLM {
+		t.Fatalf("unexpected desktop profiles catalog: %+v", profCat)
+	}
+}
+
+type stubFormatter struct{ out string }
+
+func (f stubFormatter) FormatText(_ context.Context, _, _ string, _ []string) (string, error) {
+	return f.out, nil
 }
 
 func TestSmokeConfigRoundTripAndEmbeddedCatalogs(t *testing.T) {

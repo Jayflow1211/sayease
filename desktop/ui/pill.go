@@ -78,9 +78,9 @@ func (p *Pill) View(c *goui.Context) {
 
 	c.Root().Background(goui.Transparent)
 
-	// Compact SayEase floating capsule (84x28, ~1/2 of previous size) following ActivePalette:
+	// SayEase floating capsule (126x42) following ActivePalette:
 	//   Top: optional unified HintPill ("Press Right Alt again to finish")
-	//   Bottom: 84x28 rounded capsule — 9 live Teal/Green waveform bars (listening)
+	//   Bottom: 126x42 rounded capsule — 9 live Teal/Green waveform bars (listening)
 	//           or full-capsule clipped left-to-right progress fill (processing/done, no text)
 	pillBg := pal.Surface
 	pillBorder := pal.CanvasEdge
@@ -89,7 +89,7 @@ func (p *Pill) View(c *goui.Context) {
 		pillBorder = LightPalette.Border
 	}
 
-	goui.Column(c).Fill().AlignItems(goui.Center).Justify(goui.End).Gap(6).Padding(0, 0, 4, 0).Children(func() {
+	goui.Column(c).Fill().AlignItems(goui.Center).Justify(goui.End).Gap(7).Padding(0, 0, 5, 0).Children(func() {
 		if mode == PillListening && showHint {
 			HintPill(c, T("Press", "再次按"), "Right Alt", T("again to finish", "完成输入"))
 		}
@@ -107,8 +107,8 @@ func (p *Pill) View(c *goui.Context) {
 				}
 			}
 
-			goui.Box(c).Width(84).Height(28).Radius(14).Draw(func(pt *goui.Painter, r goui.Rect) {
-				const rad float32 = 14
+			goui.Box(c).Width(126).Height(42).Radius(21).Draw(func(pt *goui.Painter, r goui.Rect) {
+				const rad float32 = 21
 				pt.Fill(r, pillBg, rad)
 				if progress > 0 {
 					pt.Clip(r, rad, func() {
@@ -121,22 +121,22 @@ func (p *Pill) View(c *goui.Context) {
 						pt.Fill(fillRect, fillCol, 0)
 					})
 				}
-				pt.Stroke(r, pillBorder, rad, 1.2)
+				pt.Stroke(r, pillBorder, rad, 1.4)
 			})
 			return
 		}
 
-		// Listening: 9 slender SayEase Teal/Green bars strictly driven by live mic loudness
-		// (when silent, level == 0 -> flat 3px dots with zero fluctuation)
-		goui.Box(c).Width(84).Height(28).Radius(14).Background(pillBg).Border(1.2, pillBorder).Center().Padding(4, 12).Children(func() {
-			goui.Row(c).Gap(3).Center().Height(20).Children(func() {
+		// Listening: 9 SayEase Teal/Green bars strictly driven by live mic loudness
+		// (when silent, level == 0 -> flat 4.5px dots with zero fluctuation)
+		goui.Box(c).Width(126).Height(42).Radius(21).Background(pillBg).Border(1.4, pillBorder).Center().Padding(6, 18).Children(func() {
+			goui.Row(c).Gap(4.5).Center().Height(30).Children(func() {
 				for i := 0; i < PillBarCount; i++ {
 					h := barHeight(bands[i], i)
 					col := pal.Teal
 					if i%2 == 1 {
 						col = pal.Green
 					}
-					goui.Box(c).Width(2.5).Height(h).Radius(1.25).Background(col)
+					goui.Box(c).Width(3.75).Height(h).Radius(1.875).Background(col)
 				}
 			})
 		})
@@ -178,11 +178,11 @@ func (n *NudgePill) View(c *goui.Context) {
 
 func barHeight(level float32, index int) float32 {
 	if level <= 0.001 {
-		return 3.0 // strict silence: flat 3px dots, zero fluctuation
+		return 4.5 // strict silence: flat 4.5px dots, zero fluctuation
 	}
 	if level > 1 {
 		level = 1
 	}
 	shape := [PillBarCount]float32{0.34, 0.52, 0.72, 0.90, 1.00, 0.90, 0.72, 0.52, 0.34}[index]
-	return 3.0 + 15.0*level*shape
+	return 4.5 + 22.5*level*shape
 }

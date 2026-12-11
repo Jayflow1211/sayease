@@ -7,6 +7,7 @@ type TranscribeRequest struct {
 	PCM16k    []float32
 	Language  string
 	Hotwords  []string
+	SceneHint string // privacy-safe coarse scene: "default" | "email" | "chat" | "code"
 }
 
 type TranscribeResult struct {

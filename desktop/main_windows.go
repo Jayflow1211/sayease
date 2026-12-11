@@ -53,6 +53,7 @@ type shell struct {
 	history     core.HistoryStore
 	models      core.ModelCatalog
 	languages   core.LanguageCatalog
+	profiles    core.ProfileCatalog
 	mgr         *core.ModelManager
 	localASR    *sherpa.Engine
 	remoteASR   *remote.Client
@@ -95,6 +96,27 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	profiles, err := core.ParseProfiles(configs.ProfilesJSON)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	remoteClient := remote.New(cfg.APIBase, cfg.InstallID)
+	if cfg.ActiveProfile != "" {
+		prof := profiles.Resolve(cfg.ActiveProfile)
+		if prof.RoutingPolicy != "" {
+			cfg.RoutingPolicy = prof.RoutingPolicy
+		}
+		if prof.RemoteProfile != "" && cfg.RemoteProfile == "" {
+			cfg.RemoteProfile = prof.RemoteProfile
+		}
+		if prof.LocalASRModel != "" {
+			cfg.ActiveModel = prof.LocalASRModel
+		}
+	}
+	remoteClient.RemoteProfile = cfg.RemoteProfile
+	remoteClient.EvalAPIKey = cfg.EvalAPIKey
 
 	mgr := core.NewModelManager(filepath.Join(dataDir, "models"), "models")
 	app := &shell{
@@ -104,9 +126,10 @@ func main() {
 		history:     history,
 		models:      models,
 		languages:   languages,
+		profiles:    profiles,
 		mgr:         mgr,
 		localASR:    sherpa.New(),
-		remoteASR:   remote.New(cfg.APIBase, cfg.InstallID),
+		remoteASR:   remoteClient,
 	}
 
 	// Best-effort preload of any already-installed local model for offline fallback.
@@ -163,9 +186,9 @@ func main() {
 		app.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:             "SayEase",
 			Width:             260,
-			Height:            72,
+			Height:            90,
 			X:                 display.WorkArea.X + (display.WorkArea.Width-260)/2,
-			Y:                 display.WorkArea.Y + display.WorkArea.Height - 88,
+			Y:                 display.WorkArea.Y + display.WorkArea.Height - 106,
 			Frameless:         true,
 			Transparent:       true,
 			DisableShadow:     true,
@@ -569,9 +592,10 @@ func (s *shell) runtimePipeline() (core.UserConfig, core.HybridRouter, []string)
 		fillers = lang.Fillers
 	}
 	router := core.HybridRouter{
-		Policy: s.cfg.RoutingPolicy,
-		Remote: s.remoteASR,
-		Local:  s.localASR,
+		Policy:    s.cfg.RoutingPolicy,
+		Remote:    s.remoteASR,
+		Local:     s.localASR,
+		Formatter: s.remoteASR,
 	}
 	return s.cfg, router, fillers
 }
@@ -619,6 +643,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	var held bool
 	var pressedAt time.Time
 	var target uintptr
+	var sceneHint string
 	var smoothBands [ui.PillBarCount]float32
 	var silentSince time.Time
 	var showFinishHint bool
@@ -651,9 +676,33 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			logLine("mic stop error: %v", err)
 			return
 		}
+		cfg, router, fillers := app.runtimePipeline()
+		quickFinishPill := func(startP float32) {
+			audio.PlayDone(cfg.SoundMuted)
+			const finishSteps = 9
+			for i := 1; i <= finishSteps; i++ {
+				frac := float32(i) / float32(finishSteps)
+				eased := 1 - (1-frac)*(1-frac)
+				p := startP + (1.0-startP)*eased
+				if i < finishSteps-2 {
+					app.pill.SetProcessing(p)
+				} else {
+					app.pill.SetDone(p)
+				}
+				if app.win != nil {
+					app.win.Invalidate()
+				}
+				time.Sleep(16 * time.Millisecond)
+			}
+			app.hide()
+		}
+		if !audio.HasSpeech(samples) {
+			logLine("skipped: no speech detected device=%q samples=%d", devName, len(samples))
+			quickFinishPill(0.08)
+			return
+		}
 
 		// Full-capsule progress fill (60fps) + progress-synced ascending audio pulses.
-		cfg, router, fillers := app.runtimePipeline()
 		estSec := 1.1 + float64(len(samples))/16000.0*0.18
 		if estSec < 1.2 {
 			estSec = 1.2
@@ -716,43 +765,37 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				peak = s
 			}
 		}
-		result, err := router.Transcribe(context.Background(), core.TranscribeRequest{PCM16k: samples, Language: cfg.Language, Hotwords: cfg.Vocabulary})
+		result, err := router.Transcribe(context.Background(), core.TranscribeRequest{
+			PCM16k:    samples,
+			Language:  cfg.Language,
+			Hotwords:  cfg.Vocabulary,
+			SceneHint: sceneHint,
+		})
 		close(progDone)
 		<-progStopped
-		logLine("policy=%s device=%q samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, devName, len(samples), peak, result.InferMs, err, result.Text, target)
-		if err != nil || result.Text == "" {
+		logLine("policy=%s scene=%s device=%q samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, sceneHint, devName, len(samples), peak, result.InferMs, err, result.Text, target)
+		if err != nil {
 			audio.StopSound()
 			app.hide()
 			return
 		}
 		text := result.Text
-		if cfg.RoutingPolicy == core.RouteLocalOnly {
-			text = core.CleanTranscript(result.Text, fillers, cfg.Vocabulary)
-		} else {
-			text = core.ApplyVocabulary(text, cfg.Vocabulary)
-		}
-		if text == "" {
-			audio.StopSound()
-			app.hide()
-			return
+		if text != "" {
+			if cfg.RoutingPolicy == core.RouteLocalOnly {
+				text = core.CleanTranscript(result.Text, fillers, cfg.Vocabulary)
+			} else {
+				text = core.ApplyVocabulary(text, cfg.Vocabulary)
+			}
 		}
 
 		// Sweep fill smoothly from current progress -> 100% in exact lockstep with the 145ms completion chime.
 		progMu.Lock()
 		startP := curProg
 		progMu.Unlock()
-		audio.PlayDone(cfg.SoundMuted)
-		const finishSteps = 9
-		for i := 1; i <= finishSteps; i++ {
-			frac := float32(i) / float32(finishSteps)
-			eased := 1 - (1-frac)*(1-frac)
-			app.pill.SetDone(startP + (1.0-startP)*eased)
-			if app.win != nil {
-				app.win.Invalidate()
-			}
-			time.Sleep(16 * time.Millisecond)
+		quickFinishPill(startP)
+		if text == "" {
+			return
 		}
-		app.hide()
 
 		app.recordHistory(text)
 		go app.refreshUsage()
@@ -868,6 +911,15 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			if rec == nil {
 				cfg, _, _ := app.runtimePipeline()
 				target = injector.Foreground()
+				sceneHint = injector.DetectWindowScene(target)
+				// On onboarding interactive Slack/Gmail steps, override sceneHint to match the playground card.
+				if step, visible := app.onboardingVisibleStep(); visible {
+					if step == ui.StepSlack {
+						sceneHint = "chat"
+					} else if step == ui.StepGmail {
+						sceneHint = "email"
+					}
+				}
 				cap, err := audio.Start(cfg.Microphone)
 				if err != nil {
 					logLine("mic start error: %v", err)

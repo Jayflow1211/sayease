@@ -35,6 +35,43 @@ func RMSLevel(samples []float32) float32 {
 	return float32(math.Pow(norm, 0.85))
 }
 
+// HasSpeech returns true only when the captured 16kHz PCM contains sustained
+// voice energy rather than silence, ambient room hum, or a brief hotkey click.
+// This prevents sending silent clips to Whisper (which otherwise hallucinates
+// phrases like "Thank you.", "you.", or echoes the prompt vocabulary).
+func HasSpeech(pcm []float32) bool {
+	const (
+		frameSize        = 320  // 20ms @ 16kHz
+		minTotalSamples  = 1600 // 100ms minimum
+		trailingTrim     = 1600 // ignore final 100ms where the stop-hotkey click happens
+		minVoicedFrames  = 6    // >= 120ms total voiced energy
+		minConsecFrames  = 4    // >= 80ms continuous voice (filters key clicks & desk bumps)
+		frameLevelThresh = 0.08 // ~ -48 dBFS
+	)
+	if len(pcm) < minTotalSamples {
+		return false
+	}
+	end := len(pcm)
+	if end > trailingTrim+minTotalSamples {
+		end -= trailingTrim
+	}
+	voiced := 0
+	run := 0
+	maxRun := 0
+	for off := 0; off+frameSize <= end; off += frameSize {
+		if RMSLevel(pcm[off:off+frameSize]) >= frameLevelThresh {
+			voiced++
+			run++
+			if run > maxRun {
+				maxRun = run
+			}
+		} else {
+			run = 0
+		}
+	}
+	return voiced >= minVoicedFrames && maxRun >= minConsecFrames
+}
+
 // WindowBands splits the most recent ~200ms (3200 samples @ 16kHz) of PCM into
 // `bars` overlapping 40ms windows so each waveform bar responds dynamically to
 // real voice loudness changes across time.

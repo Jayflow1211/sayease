@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "default_profile": "cloud_full",
+  "profiles": {
+    "cloud_full": {
+      "description": "Cloud ASR + Cloud LLM (default for all platforms, <10MB client, highest accuracy)",
+      "routing_policy": "cloud_first",
+      "remote_profile": "groq_default",
+      "local_asr_model": "parakeet-tdt-0.6b-v3-int8"
+    },
+    "hybrid_fast": {
+      "description": "Local ASR + Cloud LLM /v1/format (optional desktop dev/cost profile)",
+      "routing_policy": "local_asr_remote_llm",
+      "remote_profile": "groq_llama70b",
+      "local_asr_model": "parakeet-tdt-0.6b-v3-int8"
+    },
+    "local_only": {
+      "description": "Pure on-device ASR + deterministic rules (offline / strict privacy)",
+      "routing_policy": "local_only",
+      "remote_profile": "",
+      "local_asr_model": "parakeet-tdt-0.6b-v3-int8"
+    }
+  }
+}

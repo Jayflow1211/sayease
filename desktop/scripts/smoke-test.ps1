@@ -31,6 +31,7 @@ try {
     "bin\sherpa-onnx-cxx-api.dll",
     "configs\languages.json",
     "configs\models.json",
+    "configs\profiles.json",
     "assets\sayease.ico",
     "app_windows.syso"
   )
