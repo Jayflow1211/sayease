@@ -1,0 +1,20 @@
+[
+  {
+    "id": "en_short",
+    "wav": "asr/en_short.wav",
+    "language": "en",
+    "reference": "Can we move our standup to 9:30 AM?"
+  },
+  {
+    "id": "zh_short",
+    "wav": "asr/zh_short.wav",
+    "language": "zh",
+    "reference": "把评审会改到周三下午四点。"
+  },
+  {
+    "id": "mix_terms",
+    "wav": "asr/mix_terms.wav",
+    "language": "en",
+    "reference": "SayEase uses Deepgram and Gemini."
+  }
+]

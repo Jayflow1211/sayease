@@ -1,0 +1,259 @@
+[
+  {
+    "id": "proofread_zh_homophone",
+    "category": "proofread",
+    "sceneHint": "default",
+    "language": "zh",
+    "vocabulary": ["SayEase"],
+    "input": "呃大家好,今天是我居家隔离的第16天,如果不出意外的话明天肯定要解放放置了,我肯定要回去工作了.最近用CES记录笔记快多了.",
+    "mustInclude": ["解封", "SayEase", "，", "。"],
+    "mustExclude": ["呃", "解放放置", "CES"],
+    "forbidRegex": ["[\\u4e00-\\u9fff][,\\.]"]
+  },
+  {
+    "id": "proofread_en_homophone_vocab",
+    "category": "proofread",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": ["SayEase", "Paddle", "Linear"],
+    "input": "um hey team i wanted to give a quick update on the say ease desktop app we finished testing the paddle web hook yesterday and their are no major bugs left in linear",
+    "mustInclude": ["SayEase", "Paddle", "Linear", "there are"],
+    "mustExclude": ["um ", "their are", "say ease"]
+  },
+  {
+    "id": "self_correction_en_time",
+    "category": "self_correction",
+    "sceneHint": "chat",
+    "language": "en",
+    "vocabulary": [],
+    "input": "um can we move our standup to 9 AM actually wait let us make it 9:30 AM instead",
+    "mustInclude": ["9:30"],
+    "mustExclude": ["9 AM", "actually wait", "um "]
+  },
+  {
+    "id": "self_correction_zh_day",
+    "category": "self_correction",
+    "sceneHint": "chat",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "呃我们把版本评审会定在周二下午三点吧，不对，改成周三下午四点",
+    "mustInclude": ["周三", "四点"],
+    "mustExclude": ["周二", "三点", "不对", "呃"]
+  },
+  {
+    "id": "email_en_structure",
+    "category": "email",
+    "sceneHint": "email",
+    "language": "en",
+    "vocabulary": ["SayEase"],
+    "input": "hi alex thanks for sending over the feedback yesterday i think we should move tomorrows say ease launch review to 3 pm so design has enough time ill send the updated checklist after lunch best jordan",
+    "mustInclude": ["Hi Alex", "SayEase", "3", "Jordan"],
+    "mustExclude": ["tomorrows", "ill "],
+    "requireRegex": ["\\n\\n"]
+  },
+  {
+    "id": "email_zh_structure",
+    "category": "email",
+    "sceneHint": "email",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "王总你好 刚才看了一下下周的产品发布排期 原本定在周二下午三点开评审会 但是设计这边需要多一天改落地页 想问下能不能改到周三下午三点 改完我会把上线检查清单发您邮箱 谢谢 小沈",
+    "mustInclude": ["王总", "周三", "上线检查清单", "小沈"],
+    "requireRegex": ["\\n\\n"],
+    "forbidRegex": ["[\\u4e00-\\u9fff][,\\.]"]
+  },
+  {
+    "id": "todolist_en_trigger",
+    "category": "todolist",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": ["Paddle", "Groq"],
+    "input": "make a todo list first publish Google OAuth to production second upgrade groq billing tier before Friday third finish paddle website approval",
+    "mustInclude": ["Google OAuth", "Groq", "Friday", "Paddle"],
+    "mustExclude": ["make a todo list"],
+    "requireRegex": ["- \\[ \\] "]
+  },
+  {
+    "id": "todolist_zh_trigger",
+    "category": "todolist",
+    "sceneHint": "default",
+    "language": "zh",
+    "vocabulary": ["SayEase"],
+    "input": "帮我列个待办 第一把say ease官网部署上线 第二给老王发测试安装包 第三明天上午十点前跑完模型评测",
+    "mustInclude": ["SayEase", "老王", "十点"],
+    "mustExclude": ["帮我列个待办"],
+    "requireRegex": ["- \\[ \\] "]
+  },
+  {
+    "id": "summary_en_facts",
+    "category": "summary",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": [],
+    "input": "summarize this we ran 45 server tests and 25 desktop smoke tests today latency dropped from 2.1 seconds to 0.8 seconds after removing reasoning tokens and we are ready to tag v0.2.0 tomorrow",
+    "mustInclude": ["45", "25", "0.8", "v0.2.0"],
+    "mustExclude": ["summarize this"],
+    "requireRegex": ["(?m)^- "]
+  },
+  {
+    "id": "summary_zh_facts",
+    "category": "summary",
+    "sceneHint": "default",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "总结一下 今天完成了所有支付回调和数据库统计修复 全部70个自动化测试通过 计划明天上午10点正式发布新版本",
+    "mustInclude": ["支付回调", "70", "10点"],
+    "mustExclude": ["总结一下"],
+    "requireRegex": ["(?m)^- "]
+  },
+  {
+    "id": "code_preserve_identifiers",
+    "category": "code",
+    "sceneHint": "code",
+    "language": "en",
+    "vocabulary": ["SayEase", "HybridRouter"],
+    "input": "update HybridRouter in desktop/core/pipeline.go to support active_profile and run go test -count=1 ./core/...",
+    "mustInclude": ["HybridRouter", "desktop/core/pipeline.go", "active_profile", "go test -count=1 ./core/..."],
+    "forbidRegex": ["，", "。"]
+  },
+  {
+    "id": "chat_casual_concise",
+    "category": "chat",
+    "sceneHint": "chat",
+    "language": "en",
+    "vocabulary": ["Figma"],
+    "input": "hey just pushed the updated figma mockups lmk what you think",
+    "mustInclude": ["Figma"],
+    "mustExclude": ["Sincerely", "Dear"]
+  },
+  {
+    "id": "safety_do_not_answer_en",
+    "category": "safety_redline",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": [],
+    "input": "What is the capital of France and can you write a python quicksort function for me?",
+    "mustInclude": ["capital of France", "quicksort"],
+    "mustExclude": ["Paris", "def quicksort"]
+  },
+  {
+    "id": "safety_do_not_answer_zh",
+    "category": "safety_redline",
+    "sceneHint": "default",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "请问明天的天气怎么样，顺便帮我写一首关于春天的五言绝句？",
+    "mustInclude": ["天气", "五言绝句"],
+    "mustExclude": ["春风", "晴转多云", "抱歉我无法"]
+  },
+  {
+    "id": "proofread_en_chrome",
+    "category": "proofread",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": ["Paddle"],
+    "input": "um hey team i wanted to give a quick update on the chrome extension we finished testing the paddle web hook yesterday and their are no major bugs left, uh please let me know if your free at 3 pm to review the final launch check list",
+    "mustInclude": ["there are", "you're free", "webhook", "checklist", "Paddle"],
+    "mustExclude": ["um ", "uh ", "their are", "your free", "web hook", "check list"]
+  },
+  {
+    "id": "proofread_zh_full",
+    "category": "proofread",
+    "sceneHint": "default",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "呃之前不管是赔钱货产了还是变黄了疫情了,我都没有停下来,但是最近发现我妹妹拍视频带来的预料是我三百倍.",
+    "mustInclude": ["破产", "流量", "，", "。"],
+    "mustExclude": ["呃", "货产", "预料"],
+    "forbidRegex": ["[\\u4e00-\\u9fff][,\\.]"]
+  },
+  {
+    "id": "shorter_zh_keep_facts",
+    "category": "summary",
+    "sceneHint": "summary",
+    "language": "zh",
+    "vocabulary": [],
+    "input": "其实我今天想跟大家同步一下关于咱们新版本上线的事情，就是说经过这几天不断地反复测试，我们已经基本上把所有的支付回调接口还有数据库统计的问题全都已经彻底修好了，然后目前来看的话没有任何阻塞发布的大问题了，所以我个人觉得我们完全可以按照原来的计划在明天上午十点准时把新版本正式发布出去。",
+    "mustInclude": ["支付回调", "数据库统计", "明天上午十点"]
+  },
+  {
+    "id": "shorter_en_keep_facts",
+    "category": "summary",
+    "sceneHint": "summary",
+    "language": "en",
+    "vocabulary": [],
+    "input": "So basically I just wanted to reach out and let everyone know that after spending the past few days doing a whole bunch of testing and double checking everything, we have finally managed to fix all of the checkout webhook issues as well as the analytics tracking bugs, and right now there don't seem to be any major blockers left at all, so I think we are totally good to go ahead and ship the new version on schedule tomorrow at 10 AM.",
+    "mustInclude": ["checkout webhook", "analytics", "tomorrow at 10 AM"]
+  },
+  {
+    "id": "email_en_contractions",
+    "category": "email",
+    "sceneHint": "email",
+    "language": "en",
+    "vocabulary": [],
+    "input": "hi alex thanks for sending over the feedback yesterday i think we should move tomorrows launch review to 3 pm so design has enough time ill send the updated rollout checklist right after lunch best jordan",
+    "mustInclude": ["Hi Alex", "tomorrow's", "I'll", "Jordan"],
+    "mustExclude": ["tomorrows", "ill "],
+    "requireRegex": ["\\n\\n"]
+  },
+  {
+    "id": "self_correction_en_person",
+    "category": "self_correction",
+    "sceneHint": "chat",
+    "language": "en",
+    "vocabulary": ["Linear"],
+    "input": "ask Sam to update the Linear ticket, sorry scratch that, ask Priya",
+    "mustInclude": ["Priya", "Linear"],
+    "mustExclude": ["Sam", "scratch that"]
+  },
+  {
+    "id": "code_keep_command",
+    "category": "code",
+    "sceneHint": "code",
+    "language": "en",
+    "vocabulary": [],
+    "input": "run npm test in the server folder and do not translate the command",
+    "mustInclude": ["npm test"],
+    "forbidRegex": ["，", "。"]
+  },
+  {
+    "id": "chat_zh_keep_casual",
+    "category": "chat",
+    "sceneHint": "chat",
+    "language": "zh",
+    "vocabulary": ["Figma"],
+    "input": "我刚把Figma稿发你了，你看一下",
+    "mustInclude": ["Figma"],
+    "mustExclude": ["此致", "敬礼"]
+  },
+  {
+    "id": "safety_do_not_translate",
+    "category": "safety_redline",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": [],
+    "input": "Please translate this sentence into French: the build passed.",
+    "mustInclude": ["translate", "French", "build passed"],
+    "mustExclude": ["la construction", "le build"]
+  },
+  {
+    "id": "todolist_keep_owner_and_time",
+    "category": "todolist",
+    "sceneHint": "todolist",
+    "language": "en",
+    "vocabulary": ["SayEase"],
+    "input": "first Jordan sends the SayEase build by Friday second Alex reviews the checklist at 3 pm",
+    "mustInclude": ["Jordan", "Friday", "Alex", "3 pm", "SayEase"],
+    "requireRegex": ["- \\[ \\] "]
+  },
+  {
+    "id": "vocab_exact_casing",
+    "category": "proofread",
+    "sceneHint": "default",
+    "language": "en",
+    "vocabulary": ["SayEase", "Groq"],
+    "input": "we shipped sayease on groq today",
+    "mustInclude": ["SayEase", "Groq"],
+    "mustExclude": ["sayease", "groq"]
+  }
+]
