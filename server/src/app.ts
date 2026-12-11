@@ -1,5 +1,9 @@
 import { sendAlert } from "./alert.js"
-import { isRewriteMode, rewriteText, sanitizeStyle, sanitizeVocabulary, transcribe } from "./groq.js"
+import { dictateAudio, formatText } from "./ai/pipeline.js"
+import { listProfileIds, resolveProfile } from "./ai/profiles.js"
+import { sanitizeSceneHint } from "./ai/scenes.js"
+import type { ProfileOverrides, ProviderSecrets } from "./ai/types.js"
+import { isRewriteMode, rewriteText, sanitizeStyle, sanitizeVocabulary } from "./groq.js"
 import { isPaddleWebhookIp } from "./paddle-ip.js"
 import { decidePaddleEvent, verifyPaddleSignature, type PaddlePrices } from "./paddle.js"
 import {
@@ -22,6 +26,9 @@ const INSTALL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export type Config = {
   groqApiKey: string
+  aiSecrets?: ProviderSecrets
+  aiProfile?: ProfileOverrides
+  evalApiKey?: string
   ipSalt: string
   limits: Limits
   paddle?: {
@@ -35,6 +42,22 @@ export type Config = {
   paddleEnvironment: "sandbox" | "production" | ""
   alertWebhookUrl?: string
   googleOAuth?: { clientId: string; clientSecret: string }
+}
+
+function providerSecrets(config: Config): ProviderSecrets {
+  return {
+    GROQ_API_KEY: config.groqApiKey,
+    ...config.aiSecrets,
+  }
+}
+
+function resolveRequestProfile(request: Request, config: Config) {
+  const evalKey = request.headers.get("X-SayEase-Eval-Key")?.trim()
+  const requested =
+    evalKey && config.evalApiKey && evalKey === config.evalApiKey
+      ? request.headers.get("X-SayEase-Profile")?.trim() || undefined
+      : undefined
+  return resolveProfile(config.aiProfile, requested)
 }
 
 export type Deps = {
@@ -60,7 +83,9 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/waitlist") return await waitlistRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/auth/google/exchange") return await googleExchangeRoute(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
+    if (request.method === "GET" && url.pathname === "/v1/profiles") return profilesRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/format") return await formatRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
     if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(request, deps.config)
@@ -200,6 +225,20 @@ async function recordCheckoutBestEffort(store: Store, event: Parameters<Store["r
   }
 }
 
+function profilesRoute(request: Request, deps: Deps): Response {
+  const evalKey = request.headers.get("X-SayEase-Eval-Key")?.trim()
+  if (!deps.config.evalApiKey || !evalKey || evalKey !== deps.config.evalApiKey) {
+    return json({ error: "unauthorized" }, 401)
+  }
+  const active = resolveProfile(deps.config.aiProfile)
+  return json({
+    activeProfile: active.id,
+    asrModel: active.asr.model,
+    llmModel: active.llm.model,
+    availableProfiles: listProfileIds(),
+  })
+}
+
 async function transcribeRoute(request: Request, deps: Deps): Promise<Response> {
   const install = await loadInstall(request, deps)
   if (!install) return json({ error: "bad_install_id" }, 400)
@@ -214,23 +253,81 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   const verdict = gate(install, deps.config.limits, { installToday, ipToday }, now)
   if (!verdict.ok) return json({ error: verdict.error, status: await describe(install, deps) }, verdict.status)
 
-  let transcript
+  const profile = resolveRequestProfile(request, deps.config)
+  let result
   try {
     const type = request.headers.get("Content-Type") || "audio/webm"
     const vocabulary = decodeVocabHeader(request.headers.get("X-SayEase-Vocab"))
     const language = request.headers.get("X-SayEase-Language") ?? undefined
-    transcript = await transcribe(new Blob([audio], { type }), deps.config.groqApiKey, deps.fetch, vocabulary, language)
+    const sceneHint = sanitizeSceneHint(request.headers.get("X-SayEase-Scene"))
+    result = await dictateAudio(new Blob([audio], { type }), profile, providerSecrets(deps.config), deps.fetch, {
+      vocabulary,
+      language,
+      sceneHint,
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("Transcription failed", message)
-    notifyAlert(deps, `transcribe:${message}`, "Groq transcription failed (502)", `Error: ${message}, Install: ${install.id.slice(0, 8)}`)
+    notifyAlert(deps, `transcribe:${message}`, `Transcription failed (${profile.id})`, `Error: ${message}, Install: ${install.id.slice(0, 8)}`)
     return json({ error: "transcription_failed" }, 502)
   }
 
-  const seconds = billedSeconds(transcript.duration)
+  const seconds = billedSeconds(result.duration)
   await deps.store.addUsage(install.id, seconds, day, !verdict.pro, verdict.pro ? null : ipKey)
   const updated = (await deps.store.getInstall(install.id)) ?? install
-  return json({ text: transcript.text, seconds, status: await describe(updated, deps) })
+  return json({ text: result.text, seconds, meta: result.meta, status: await describe(updated, deps) })
+}
+
+async function formatRoute(request: Request, deps: Deps): Promise<Response> {
+  const install = await loadInstall(request, deps)
+  if (!install) return json({ error: "bad_install_id" }, 400)
+  const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown }
+  const text = typeof body.text === "string" ? body.text.trim() : ""
+  if (!text) return json({ error: "empty_text" }, 400)
+  if (text.length > MAX_REWRITE_CHARS) return json({ error: "text_too_long" }, 413)
+  const sceneHint = sanitizeSceneHint(body.scene ?? request.headers.get("X-SayEase-Scene"))
+  const vocabulary = sanitizeVocabulary(
+    Array.isArray(body.vocabulary) ? body.vocabulary.filter((item): item is string => typeof item === "string") : undefined,
+  )
+
+  const now = deps.now()
+  const day = utcDay(now)
+  const pro = isPro(install, now)
+  const ipHash = await hash(request.headers.get("CF-Connecting-IP") ?? "unknown", deps.config.ipSalt)
+  const installKey = `rewrite:install:${install.id}`
+  const ipKey = `rewrite:ip:${ipHash}`
+  const [installToday, ipToday] = await Promise.all([
+    deps.store.dailySeconds(installKey, day),
+    deps.store.dailySeconds(ipKey, day),
+  ])
+
+  if (pro) {
+    if (installToday >= PRO_DAILY_REWRITES) return json({ error: "daily_limit", status: await describe(install, deps) }, 429)
+  } else {
+    if (remainingFreeSeconds(install, deps.config.limits) <= 0) {
+      return json({ error: "quota_exhausted", status: await describe(install, deps) }, 402)
+    }
+    if (installToday >= FREE_DAILY_REWRITES) return json({ error: "rewrite_limit", status: await describe(install, deps) }, 429)
+    if (ipToday >= FREE_IP_DAILY_REWRITES) return json({ error: "ip_limit", status: await describe(install, deps) }, 429)
+  }
+
+  const profile = resolveRequestProfile(request, deps.config)
+  let formatted
+  try {
+    formatted = await formatText(text, profile, providerSecrets(deps.config), deps.fetch, {
+      vocabulary,
+      sceneHint,
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("Format failed", message)
+    notifyAlert(deps, `format:${message}`, `Format failed (${profile.id})`, `Error: ${message}, Install: ${install.id.slice(0, 8)}`)
+    return json({ error: "format_failed" }, 502)
+  }
+
+  await deps.store.addDaily(installKey, 1, day)
+  if (!pro) await deps.store.addDaily(ipKey, 1, day)
+  return json({ text: formatted.text, scene: formatted.scene, meta: formatted.meta, status: await describe(install, deps) })
 }
 
 async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
@@ -437,7 +534,8 @@ function decodeVocabHeader(header: string | null): string[] {
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type, X-Install-Id, X-SayEase-Vocab",
+  "Access-Control-Allow-Headers":
+    "Content-Type, X-Install-Id, X-SayEase-Vocab, X-SayEase-Language, X-SayEase-Scene, X-SayEase-Platform, X-SayEase-Profile, X-SayEase-Eval-Key",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 }
 

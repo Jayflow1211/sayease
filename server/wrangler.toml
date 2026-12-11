@@ -11,6 +11,7 @@ database_id = "9e1371d9-94f3-4cd7-b6ee-ab9c2c0967a8"
 
 # ...
 [vars]
+ACTIVE_PROFILE = "groq_gemini"
 FREE_IP_DAILY_SECONDS = "3600"
 FREE_SECONDS = "1800"
 PADDLE_CLIENT_TOKEN = "live_e39fe3f3e34042af6d872c9ce8f"
