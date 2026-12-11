@@ -1,7 +1,6 @@
 import type { ASRConfig, LLMConfig, ProviderSecrets } from "./types.js"
 
 const RATE_LIMIT_RETRY_MS = 800
-const DEFAULT_WHISPER_PROMPT = "SayEase, Gmail, Slack, ChatGPT, Claude, Linear, Figma."
 
 export type ASRResult = {
   text: string
@@ -58,8 +57,10 @@ async function runOpenAICompatASR(
 ): Promise<ASRResult> {
   const baseUrl = (cfg.baseUrl ?? "https://api.groq.com/openai/v1").replace(/\/+$/, "")
   const endpoint = `${baseUrl}/audio/transcriptions`
-  const vocab = opts.vocabulary ?? []
-  const prompt = vocab.length ? `${vocab.join(", ")}. ${DEFAULT_WHISPER_PROMPT}` : DEFAULT_WHISPER_PROMPT
+  const vocab = (opts.vocabulary ?? []).map((v) => v.trim()).filter(Boolean)
+  // Only pass Whisper `prompt` when the user has custom vocabulary. Passing a
+  // static default prompt causes Whisper to echo those words on noise/silence.
+  const prompt = vocab.length ? vocab.join(", ") : ""
   const filename = audioFilename(audio.type)
 
   const post = (timeoutMs: number) => {
@@ -68,7 +69,7 @@ async function runOpenAICompatASR(
     body.append("model", cfg.model)
     body.append("temperature", String(cfg.params?.temperature ?? 0))
     if (opts.language) body.append("language", opts.language)
-    body.append("prompt", prompt)
+    if (prompt) body.append("prompt", prompt)
     body.append("response_format", "verbose_json")
     return fetchImpl(endpoint, {
       method: "POST",
@@ -87,12 +88,65 @@ async function runOpenAICompatASR(
   warnIfQuotaLow(response, cfg.model)
   const raw = await response.text()
   if (!response.ok) throw new Error(`ASR ${response.status}`)
-  const parsed = JSON.parse(raw) as { text?: unknown; duration?: unknown }
+  const parsed = JSON.parse(raw) as {
+    text?: unknown
+    duration?: unknown
+    segments?: Array<{
+      text?: unknown
+      no_speech_prob?: unknown
+      avg_logprob?: unknown
+      compression_ratio?: unknown
+    }>
+  }
   if (typeof parsed.text !== "string") throw new Error("ASR response had no text")
+  const duration = typeof parsed.duration === "number" ? parsed.duration : 0
+
+  // Filter Whisper silence/noise hallucinations using verbose_json segment confidence signals.
+  if (Array.isArray(parsed.segments) && parsed.segments.length > 0) {
+    const totalSegments = parsed.segments.length
+    const kept = parsed.segments
+      .filter((seg) => !isWhisperHallucinationSegment(seg, duration, totalSegments))
+      .map((seg) => (typeof seg.text === "string" ? seg.text.trim() : ""))
+      .filter(Boolean)
+    return { text: kept.join(" ").trim(), duration }
+  }
+
   return {
     text: parsed.text.trim(),
-    duration: typeof parsed.duration === "number" ? parsed.duration : 0,
+    duration,
   }
+}
+
+const WHISPER_SILENCE_HALLUCINATION_RE =
+  /^(?:thank\s+you(?:\s+very\s+much)?\.?|thanks\s+for\s+watching\.?|you\.?|bye\.?|subtitles\s+by\b.*|sayease[,\s]+gmail\b.*|谢谢观看[。！]?|感谢观看[。！]?|字幕由.*)$/i
+
+// Matches token repetition loops like "cout, cout, cout, cout" or "uh, uh, uh, uh".
+const REPETITION_LOOP_RE = /\b(\w{1,16})(?:[\s,.;:!?]+\1){3,}\b/i
+
+function isWhisperHallucinationSegment(
+  seg: {
+    text?: unknown
+    no_speech_prob?: unknown
+    avg_logprob?: unknown
+    compression_ratio?: unknown
+  },
+  duration: number,
+  totalSegments: number,
+): boolean {
+  const text = typeof seg.text === "string" ? seg.text.trim() : ""
+  if (!text) return true
+  const noSpeech = typeof seg.no_speech_prob === "number" ? seg.no_speech_prob : 0
+  const avgLogProb = typeof seg.avg_logprob === "number" ? seg.avg_logprob : 0
+  const compressionRatio = typeof seg.compression_ratio === "number" ? seg.compression_ratio : 0
+  if (noSpeech >= 0.72) return true
+  if (avgLogProb <= -1.0) return true
+  if (compressionRatio >= 2.4) return true
+  if (REPETITION_LOOP_RE.test(text) && (avgLogProb <= -0.45 || noSpeech >= 0.15)) return true
+  if (WHISPER_SILENCE_HALLUCINATION_RE.test(text)) {
+    if (noSpeech >= 0.12 || avgLogProb <= -0.45) return true
+    if (duration >= 2.2 && totalSegments === 1) return true
+  }
+  return false
 }
 
 async function runDeepgramASR(

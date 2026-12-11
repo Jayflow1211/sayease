@@ -177,3 +177,57 @@ test("formatText and /v1/format route support hybrid_fast & eval profile header 
   assert.equal(noneRes.text, "hello world")
   assert.equal(noneRes.meta.fastPath, true)
 })
+
+test("dictateAudio drops Whisper silence/noise hallucination segments", async () => {
+  const fakeFetch = (async () =>
+    Response.json({
+      text: "SayEase, Gmail, SS. Thank you.",
+      duration: 2.0,
+      segments: [
+        { text: "SayEase, Gmail, SS.", no_speech_prob: 0.88, avg_logprob: -1.4 },
+        { text: "Thank you.", no_speech_prob: 0.62, avg_logprob: -1.1 },
+      ],
+    })) as typeof fetch
+
+  const profile = resolveProfile({ activeProfile: "groq_gemini" })
+  const res = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    profile,
+    { GROQ_API_KEY: "groq-key", GEMINI_API_KEY: "gem-key" },
+    fakeFetch,
+  )
+  assert.equal(res.text, "")
+
+  // Long ambient clip (5.8s) hallucinating "Thank you." even with low no_speech_prob -> dropped
+  const longNoiseFetch = (async () =>
+    Response.json({
+      text: "Thank you.",
+      duration: 5.8,
+      segments: [{ text: "Thank you.", no_speech_prob: 0.08, avg_logprob: -0.38 }],
+    })) as typeof fetch
+  const res2 = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    profile,
+    { GROQ_API_KEY: "groq-key", GEMINI_API_KEY: "gem-key" },
+    longNoiseFetch,
+  )
+  assert.equal(res2.text, "")
+
+  // Loud non-speech noise triggering repetition loop / high compression_ratio / low avg_logprob -> dropped
+  const loopNoiseFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const form = init?.body as FormData
+    assert.equal(form.get("prompt"), null) // no default prompt sent when vocabulary is empty
+    return Response.json({
+      text: "cout, cout, cout, cout.",
+      duration: 3.1,
+      segments: [{ text: "cout, cout, cout, cout.", no_speech_prob: 0.05, avg_logprob: -1.25, compression_ratio: 2.8 }],
+    })
+  }) as typeof fetch
+  const res3 = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    profile,
+    { GROQ_API_KEY: "groq-key", GEMINI_API_KEY: "gem-key" },
+    loopNoiseFetch,
+  )
+  assert.equal(res3.text, "")
+})
