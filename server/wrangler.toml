@@ -11,7 +11,7 @@ database_id = "9e1371d9-94f3-4cd7-b6ee-ab9c2c0967a8"
 
 # ...
 [vars]
-ACTIVE_PROFILE = "groq_gemini"
+ACTIVE_PROFILE = "groq_default"
 FREE_IP_DAILY_SECONDS = "3600"
 FREE_SECONDS = "1800"
 PADDLE_CLIENT_TOKEN = "live_e39fe3f3e34042af6d872c9ce8f"
@@ -21,7 +21,12 @@ PADDLE_PRICE_MONTHLY = "pri_01m8p10qc0g4w02ke50wtcjrq8"
 PADDLE_PRICE_YEARLY = "pri_01m8p10qf3f5x3r6skvx110478"
 PRO_DAILY_SECONDS = "10800"
 GOOGLE_CLIENT_ID = "317632331992-4v1ud29pn7f65b0vlf5nvvbhf2ar0l28.apps.googleusercontent.com"
+OPS_ALERT_EMAIL = "alerts@sayease.work"
 # ...
 
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["alerts@sayease.work"]
+
 # Secrets, set with `npx wrangler secret put <NAME>`:
-# GROQ_API_KEY, IP_SALT, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET, ALERT_WEBHOOK_URL (optional)
+# GROQ_API_KEY, IP_SALT, PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET, OPS_ALERT_WEBHOOK_URL (optional)

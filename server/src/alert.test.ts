@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { clearAlertCooldownForTests, formatAlertPayload, sendAlert } from "./alert.js"
+import { clearAlertCooldownForTests, formatAlertPayload, OPS_ALERT_FROM, sendAlert, sendOpsEmail } from "./alert.js"
 
 const NOW = Date.parse("2026-12-02T05:00:00Z")
 
@@ -42,4 +42,24 @@ test("sendAlert throttles duplicate keys within cooldown and swallows network er
     throw new Error("network down")
   }) as typeof fetch
   assert.equal(await sendAlert("https://example.com/hook", { key: "y", title: "T", detail: "D", now: NOW }, failFetch), false)
+})
+
+test("sendOpsEmail sends one plain-text message and throttles the same key", async () => {
+  clearAlertCooldownForTests()
+  const sent: Array<{ to: string; from: string; subject: string; text: string }> = []
+  const email = {
+    async send(message: { to: string; from: string; subject: string; text: string }) {
+      sent.push(message)
+      return { messageId: "msg_1" }
+    },
+  }
+  const event = { key: "transcribe:429", title: "Transcription failed", detail: "Error: 429", now: NOW }
+  assert.equal(await sendOpsEmail(undefined, "ops@example.com", event), false)
+  assert.equal(await sendOpsEmail(email, "  ops@example.com  ", event), true)
+  assert.equal(await sendOpsEmail(email, "ops@example.com", { ...event, now: NOW + 10_000 }), false)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].to, "ops@example.com")
+  assert.equal(sent[0].from, OPS_ALERT_FROM)
+  assert.match(sent[0].subject, /Transcription failed/)
+  assert.match(sent[0].text, /429/)
 })

@@ -31,6 +31,42 @@ export function formatAlertPayload(url: string, event: AlertEvent): Record<strin
   return { text, content: text, title: event.title, detail: event.detail, timestamp: iso }
 }
 
+export const OPS_ALERT_FROM = "alerts@sayease.work"
+
+export type OpsEmail = {
+  send(message: {
+    to: string
+    from: string
+    subject: string
+    text: string
+  }): Promise<{ messageId: string }>
+}
+
+export async function sendOpsEmail(
+  email: OpsEmail | undefined,
+  to: string | undefined,
+  event: AlertEvent,
+): Promise<boolean> {
+  const recipient = to?.trim()
+  if (!email || !recipient) return false
+  const cooldownKey = `email:${event.key}`
+  const prev = lastSent.get(cooldownKey)
+  if (prev !== undefined && event.now - prev < COOLDOWN_MS) return false
+  lastSent.set(cooldownKey, event.now)
+  const iso = new Date(event.now).toISOString()
+  try {
+    await email.send({
+      to: recipient,
+      from: OPS_ALERT_FROM,
+      subject: `[SayEase] ${event.title}`,
+      text: `${event.title}\n${event.detail}\nTime: ${iso}`,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function sendAlert(
   url: string | undefined,
   event: AlertEvent,

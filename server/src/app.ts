@@ -1,4 +1,4 @@
-import { sendAlert } from "./alert.js"
+import { sendAlert, sendOpsEmail, type OpsEmail } from "./alert.js"
 import { dictateAudio, formatText } from "./ai/pipeline.js"
 import { listProfileIds, resolveProfile } from "./ai/profiles.js"
 import { sanitizeSceneHint } from "./ai/scenes.js"
@@ -41,6 +41,8 @@ export type Config = {
   paddleClientToken: string
   paddleEnvironment: "sandbox" | "production" | ""
   alertWebhookUrl?: string
+  opsAlertEmail?: string
+  opsEmail?: OpsEmail
   googleOAuth?: { clientId: string; clientSecret: string }
 }
 
@@ -69,8 +71,12 @@ export type Deps = {
 }
 
 function notifyAlert(deps: Deps, key: string, title: string, detail: string): void {
-  if (!deps.config.alertWebhookUrl) return
-  const promise = sendAlert(deps.config.alertWebhookUrl, { key, title, detail, now: deps.now() }, deps.fetch)
+  const event = { key, title, detail, now: deps.now() }
+  const jobs: Promise<unknown>[] = []
+  if (deps.config.alertWebhookUrl) jobs.push(sendAlert(deps.config.alertWebhookUrl, event, deps.fetch))
+  if (deps.config.opsAlertEmail) jobs.push(sendOpsEmail(deps.config.opsEmail, deps.config.opsAlertEmail, event))
+  if (!jobs.length) return
+  const promise = Promise.all(jobs)
   if (deps.waitUntil) deps.waitUntil(promise)
   else void promise
 }

@@ -11,5 +11,8 @@ PADDLE_PRICE_YEARLY=pri_01m86a90ddea7rtzg4k0916wpm
 PADDLE_PRICE_LIFETIME=pri_01m86a90gg7w4qykfaynh7gb28
 
 # Deployed Worker uses production IDs in wrangler.toml; see paddle-sandbox-to-live-map.json.
-# Optional: Feishu / Slack / Discord webhook URL for 502 / Paddle 401 alerts.
-# ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/...
+# Worker sends to alerts@sayease.work. Email Routing forwards that mailbox to a private inbox.
+# Do not use support@sayease.work here; that address is for customer complaints.
+# On the Workers Free plan the recipient must be a verified Email Sending destination.
+# OPS_ALERT_EMAIL=alerts@sayease.work
+# OPS_ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/...

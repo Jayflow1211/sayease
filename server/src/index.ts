@@ -36,7 +36,16 @@ type Env = {
   PADDLE_PRICE_LIFETIME?: string
   PADDLE_WEBHOOK_SECRET?: string
   PADDLE_CLIENT_TOKEN?: string
-  ALERT_WEBHOOK_URL?: string
+  OPS_ALERT_WEBHOOK_URL?: string
+  OPS_ALERT_EMAIL?: string
+  EMAIL?: {
+    send(message: {
+      to: string
+      from: string
+      subject: string
+      text: string
+    }): Promise<{ messageId: string }>
+  }
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   SAYEASE_GOOGLE_CLIENT_SECRET?: string
@@ -126,7 +135,9 @@ export default {
         paddlePrices: paddlePrices(env),
         paddleClientToken: env.PADDLE_CLIENT_TOKEN ?? "",
         paddleEnvironment: env.PADDLE_ENV === "sandbox" || env.PADDLE_ENV === "production" ? env.PADDLE_ENV : "",
-        alertWebhookUrl: env.ALERT_WEBHOOK_URL,
+        alertWebhookUrl: env.OPS_ALERT_WEBHOOK_URL,
+        opsAlertEmail: env.OPS_ALERT_EMAIL,
+        opsEmail: env.EMAIL,
         googleOAuth:
           env.GOOGLE_CLIENT_ID && (env.GOOGLE_CLIENT_SECRET || env.SAYEASE_GOOGLE_CLIENT_SECRET)
             ? {
