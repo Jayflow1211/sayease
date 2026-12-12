@@ -237,6 +237,15 @@
 
 ## 6. 分阶段落地计划（不破坏已通过测试的 v0.1.0）
 
-1. **Phase 1（后端配置化重构，优先）**：将 `server/src/groq.ts` 演进为 `server/src/ai/`（Profile 配置 + OpenAI-Compat / Deepgram / Gemini 适配器 + Scene 路由 + `/v1/format` + 耗时元数据），保持现有 `/v1/transcribe` 与 `/v1/rewrite` 100% 向后兼容。
-2. **Phase 2（Benchmark 评测体系）**：搭建 `eval/` 跑分工具，实测并横向对比 `Groq Whisper + 多个快 LLM`、`Deepgram Nova-3 + Gemini Flash-Lite`、`桌面本地 Parakeet + 云端 LLM` 等组合，用真实分数定出最佳默认 Profile。
-3. **Phase 3（桌面端上下文轻感知 + 速度升级）**：接入 `profiles.json`、前台应用轻分类（`email`/`chat`/`code`）、音频压缩上传（Opus）及短句 Fast-Path，为后续 macOS / iOS / Android 共用打好统一基座。
+**当前最高优先级**
+
+0. **语音唤醒代替快捷键（P0，下一件要做的事）**：说唤醒词就开始听写，用来代替按 `Right Alt`。唤醒必须在本机完成，环境音不能持续上传。唤醒后沿用现有录音胶囊；停止词或 `Esc` 结束。静音、杂音和旁人说话不能误触发。唤醒稳定之前保留快捷键作为后备，稳定后把快捷键降为设置里的可选项。端侧语音活动检测是这项能力的前置，不单独排到它前面。
+
+**已完成**
+
+1. **Phase 1（后端配置化重构）**：`server/src/ai/` 已提供 Profile、OpenAI-Compat / Deepgram / Gemini 适配器、场景路由、`/v1/format` 与分阶段耗时，并保持 `/v1/transcribe` 与 `/v1/rewrite` 向后兼容。
+2. **Phase 2（Benchmark 评测体系）**：`eval/` 已能对场景质量与延迟打分。`groq_gemini` 对 `groq_default` 的一次场景对比为总分 85.6 对 82.9。
+
+**排在 P0 之后**
+
+3. **Phase 3（桌面端上下文轻感知 + 速度升级）**：`profiles.json` 与前台应用轻分类已接入。剩余工作是音频压缩上传（Opus）、短句 Fast-Path 的真实听写验证，以及杂音幻觉收口。杂音收口并入 P0 的端侧检测，不单独插队。

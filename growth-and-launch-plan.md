@@ -48,7 +48,7 @@
 
 ### 缺口 5：峰值流量与运维兜底（发 PH / Show HN 前必须确认）
 * [x] **Groq 账户层级与限流（2026-12-02，Worker 已部署）**：Developer 升级被 Groq 临时关闭，线上留在 **Free**。`whisper-large-v3-turbo` 上限是 **20 RPM / 2,000 RPD / 7,200 音频秒每小时 / 28,800 音频秒每天**。润色模型已改为 `openai/gpt-oss-20b`，转写 429 会重试一次。新 `GROQ_API_KEY` 已写入 Worker。
-* [x] **Worker `502` / Paddle `401` 异步告警代码已就绪**（`server/src/alert.ts` + `server/src/app.ts`，支持飞书/Discord/Slack/通用 Webhook，带 60s 冷却防刷屏；只需 `npx wrangler secret put ALERT_WEBHOOK_URL` 后部署生效）。
+* [x] **Worker `502` / Paddle `401` 异步告警代码已就绪**（`server/src/alert.ts` + `server/src/app.ts`，支持飞书/Discord/Slack/通用 Webhook，带 60s 冷却防刷屏；只需 `npx wrangler secret put OPS_ALERT_WEBHOOK_URL` 后部署生效）。
 * [x] **Paddle API Key 权限收窄与延长有效期（2026-12-02）**：已修改新 Key，待在 `v1.1.3` 上跑通一笔 `EARLY20` 生产测试单做端到端验真。
 
 ---
@@ -73,7 +73,7 @@
 2. [ ] **录制 3 条 15–20 秒核心演示视频 / GIF**：已输出可直接开录的分镜脚本 [`demo-recording-script.md`](./demo-recording-script.md)，录完放入 `site/assets/` 并将 `ENABLE_DEMO_VIDEOS` 设为 `true` 即可上线。
 3. [x] **后端观测与防翻车底座**（代码已完成并通过 43/43 单测，已部署 Worker 与 D1）：
    * [x] Checkout 漏斗落库（`checkout_events`）+ 4 条 D1 监控 SQL（`server/funnel.sql` + `server/scripts/metrics.mjs`，`npm run metrics` 已实测输出生产漏斗表）；
-   * [x] Worker `502` / Paddle `401` 异步告警（`ALERT_WEBHOOK_URL`，支持飞书/Slack/Discord）；
+   * [x] Worker `502` / Paddle `401` 异步告警（`OPS_ALERT_WEBHOOK_URL`，支持飞书/Slack/Discord）；
    * [x] 已执行 `npm run db:remote` 与 `npm run deploy`。`EARLY20` 使用次数为 20，只免月付的第一笔。
    * [x] Groq 维持 Free；润色模型已切到 `openai/gpt-oss-20b` 并完成 `npm run deploy`。
    * [x] Paddle API Key 已收窄权限并延长有效期，已通过 `EARLY20` 生产测试单验通（`npm run metrics` 已记录 `monthly` 结账与转 Pro）。

@@ -68,8 +68,9 @@
 - [x] **Hybrid Switchable Router (`core/pipeline.go`)** — `cloud_first` (Groq Whisper + LLM smart formatting) with silent offline local fallback (`sherpa-onnx`), hidden from consumer UI.
 - [x] **Language & Email Formatting Fix** — `X-SayEase-Language` forwarded to Whisper; LLM prompt enforces self-correction & multi-paragraph email formatting.
 - [ ] **Groq Production Quota & Billing Guardrails** *(P0 before public launch)*
-  - Upgrade Groq account from Free Tier (30 RPM / 1,000 RPD cap) to **Developer / Pay-as-you-go Tier** before posting on Reddit / Product Hunt / X so launch traffic doesn't hit `429 Too Many Requests`.
-  - Verify `ALERT_WEBHOOK_URL` secret is set on `sayease-api` so any 502/429 spike notifies you immediately.
+  - Checked 2026-12-12 at Groq Console → Billing → Plans: the current plan is **Free**. The **Developer** upgrade is temporarily unavailable ("due to high demand"). Leave the account on Free and check that page again before a public launch. Do not keep retrying while the upgrade button is absent.
+  - On the Free plan, `whisper-large-v3-turbo` is about **20 requests/minute** and **2,000 requests/day**. Launch traffic above that returns `429`.
+  - Deliver those failures by email through `alerts@sayease.work`. Email Routing forwards that address to the private inbox. `OPS_ALERT_EMAIL` in `server/wrangler.toml` is `alerts@sayease.work`, not a secret and not `support@sayease.work`. The Worker sends from and to `alerts@sayease.work` when transcription, format, rewrite, or Paddle checkout fails, and on an unhandled 500. It does not fire when token use crosses a quota. Redeploy from `server/` after changing the address. `OPS_ALERT_WEBHOOK_URL` remains optional for a chat webhook.
 - [ ] **Custom Model CDN (Cloudflare R2)** *(P1 — if bundling or offering optional offline packs)*
   - Host `.tar.zst` weights & Windows/Mac installers on Cloudflare R2 (`cdn.sayease.app`, zero egress fees) with SHA-256 checksums.
 
@@ -80,6 +81,12 @@
 - [ ] **Custom Domain Setup** *(P0 for Paddle approval & US market trust)*
   - Bind custom domain (e.g., `sayease.app` / `sayease.work`) to Cloudflare Pages and update all links in `site/`, Google OAuth Branding, Chrome Web Store, and Paddle Website Approval.
   - Set up branded support email (e.g., `support@sayease.app` via Cloudflare Email Routing) to replace personal Gmail on public pages.
+- [ ] **Reminder — after `sayease.work` is Active, do these steps in order**
+  - Already done: `sayease.work` is on the `sayease` Pages project and was **Initializing**. `support@sayease.work` forwards to Gmail. Paddle has already approved `sayease.pages.dev` for Apple Pay and Checkout. Keep that approval until the new domain is approved.
+  1. When `sayease.work` shows **Active**, add `www.sayease.work` as its own custom domain, then open `https://sayease.work`.
+  2. In Paddle → **Website approval**, click **Add domain** and submit `https://sayease.work`. Each domain is approved separately. Also submit `www.sayease.work` if checkout will be opened from `www`.
+  3. After the new domain shows **Checkout approved**, set **Checkout → Default payment link** to `https://sayease.work/checkout`. Do not remove `sayease.pages.dev` before that.
+  4. In Google Auth Platform → Branding, change the home page, privacy policy, and terms URLs to `https://sayease.work`, `https://sayease.work/privacy`, and `https://sayease.work/terms`. Until this domain is Active, branding may stay on `https://sayease.pages.dev`.
 - [ ] **Legal Pages Compliance Audit**
   - Verify `/terms`, `/privacy`, and `/refunds` all return `200 OK`, name **Paddle.com** as Merchant of Record, accurately describe **Zero Audio Retention** (Groq processing + no training), and reflect current free/paid limits.
   - Sync updated Chrome Privacy Policy Gist if Chrome Web Store still points to it.
@@ -103,6 +110,7 @@
 
 ## 7. Future Roadmap Gates (Post-MVP)
 
+- [ ] **P0 — Voice wake instead of the hotkey** — Say a wake phrase to start dictation instead of pressing `Right Alt`. Detection stays on device, and ambient audio is not streamed. A stop phrase or `Esc` ends the session. Keep the hotkey as a fallback until false triggers are acceptable, then make it optional in Settings. This is the highest-priority feature and comes before the items below.
 - [ ] **Main Dashboard Window** — Left sidebar (`Home / History / Dictionary / Settings`) with 1-click copy of recent local dictation history.
 - [x] **Subtle Start/Stop/Processing Audio Chimes** — Soft synthesized chimes for app ready, recording start, processing loop, and completion resolve (toggleable in Settings).
 - [ ] **Phase B — Ask Anything (`Right Alt + Space`)** — Voice Q&A + voice commands on selected text.
