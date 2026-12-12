@@ -2,14 +2,14 @@
 /**
  * SayEase Multi-Model Benchmark Runner (Phase 2)
  *
- * Usage:
+ * Usage (from the repo root, not server/):
  *   node eval/run-bench.mjs --dry-run
  *   GROQ_API_KEY=... node eval/run-bench.mjs --profiles groq_default,groq_llama70b,groq_scout
  *   GROQ_API_KEY=... GEMINI_API_KEY=... node eval/run-bench.mjs --profiles groq_default,groq_llama70b,groq_gemini
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { formatText } from "../server/dist/ai/pipeline.js"
 import { BUILTIN_PROFILES, listProfileIds, resolveProfile } from "../server/dist/ai/profiles.js"
 import { computeCompositeScore, evaluateSceneCase, percentile, scoreCost, scoreLatency } from "./scoring.mjs"
@@ -168,6 +168,98 @@ async function runProfile(profileId, cases, secrets, dryRun, llmModel) {
   }
 }
 
+const ANSI = {
+  reset: "\x1b[0m",
+  bold: "\x1b[1m",
+  green: "\x1b[32m",
+  yellow: "\x1b[33m",
+  red: "\x1b[31m",
+  boldGreen: "\x1b[1;32m",
+}
+
+function rankSummaries(summaries) {
+  return [...summaries].sort((a, b) => b.scores.composite - a.scores.composite)
+}
+
+function clip(text, max) {
+  const value = String(text)
+  if (value.length <= max) return value
+  return `${value.slice(0, max - 1)}…`
+}
+
+function toneForScore(score) {
+  if (score >= 90) return "green"
+  if (score >= 70) return "yellow"
+  return "red"
+}
+
+function toneForPass(passCount, totalCount) {
+  if (totalCount > 0 && passCount === totalCount) return "green"
+  if (totalCount > 0 && passCount / totalCount >= 0.8) return "yellow"
+  return "red"
+}
+
+function toneForLatency(ms, goodMs, okMs) {
+  if (ms <= goodMs) return "green"
+  if (ms <= okMs) return "yellow"
+  return "red"
+}
+
+function paint(text, tone, color) {
+  if (!color || !tone || tone === "plain") return text
+  const code = ANSI[tone] ?? ANSI.reset
+  return `${code}${text}${ANSI.reset}`
+}
+
+function padCell(text, width, align) {
+  const gap = Math.max(0, width - text.length)
+  const spaces = " ".repeat(gap)
+  return align === "right" ? spaces + text : text + spaces
+}
+
+/**
+ * kubectl-style fixed columns. Header is bold. Pass, latency, scores, and the
+ * leading total use green / yellow / red. Other cells stay plain.
+ */
+export function renderConsoleTable(summaries, { color = false } = {}) {
+  const ranked = rankSummaries(summaries)
+  const best = ranked[0]?.scores.composite
+  const columns = [
+    { header: "PROFILE", align: "left" },
+    { header: "MODEL", align: "left" },
+    { header: "PASS", align: "right" },
+    { header: "P50", align: "right" },
+    { header: "P95", align: "right" },
+    { header: "ACC", align: "right" },
+    { header: "LAT", align: "right" },
+    { header: "SCENE", align: "right" },
+    { header: "SAFE", align: "right" },
+    { header: "COST", align: "right" },
+    { header: "TOTAL", align: "right" },
+  ]
+  const body = ranked.map((s) => [
+    { text: s.profileId, tone: "plain" },
+    { text: clip(s.llmModel, 32), tone: "plain" },
+    { text: `${s.passCount}/${s.totalCount}`, tone: toneForPass(s.passCount, s.totalCount) },
+    { text: String(s.p50Ms), tone: toneForLatency(s.p50Ms, 700, 1500) },
+    { text: String(s.p95Ms), tone: toneForLatency(s.p95Ms, 1200, 2200) },
+    { text: String(s.scores.accuracyScore), tone: toneForScore(s.scores.accuracyScore) },
+    { text: String(s.scores.latencyScore), tone: toneForScore(s.scores.latencyScore) },
+    { text: String(s.scores.sceneScore), tone: toneForScore(s.scores.sceneScore) },
+    { text: String(s.scores.safetyScore), tone: toneForScore(s.scores.safetyScore) },
+    { text: `$${s.costUsdPer1kMin.toFixed(2)}`, tone: "plain" },
+    { text: String(s.scores.composite), tone: s.scores.composite === best ? "boldGreen" : "plain" },
+  ])
+  const widths = columns.map((col, i) => Math.max(col.header.length, ...body.map((row) => row[i].text.length)))
+  const header = columns
+    .map((col, i) => paint(padCell(col.header, widths[i], col.align), "bold", color))
+    .join("  ")
+  const lines = body.map((row) =>
+    row.map((cell, i) => paint(padCell(cell.text, widths[i], columns[i].align), cell.tone, color)).join("  "),
+  )
+  return [header, ...lines].join("\n")
+}
+
 function renderMarkdown(summaries, dryRun) {
   const lines = [
     `# SayEase Model Benchmark Report${dryRun ? " (DRY RUN)" : ""}`,
@@ -177,8 +269,7 @@ function renderMarkdown(summaries, dryRun) {
     "| Profile | LLM Model | Pass | P50 (ms) | P95 (ms) | Accuracy (25%) | Latency (25%) | Scene (25%) | Safety (10%) | Cost $/1k min | **Total** |",
     "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
   ]
-  const ranked = [...summaries].sort((a, b) => b.scores.composite - a.scores.composite)
-  for (const s of ranked) {
+  for (const s of rankSummaries(summaries)) {
     lines.push(
       `| \`${s.profileId}\` | \`${s.llmModel}\` | ${s.passCount}/${s.totalCount} | ${s.p50Ms} | ${s.p95Ms} | ${s.scores.accuracyScore} | ${s.scores.latencyScore} | ${s.scores.sceneScore} | ${s.scores.safetyScore} | $${s.costUsdPer1kMin.toFixed(2)} | **${s.scores.composite}** |`,
     )
@@ -210,10 +301,17 @@ async function main() {
     writeFileSync(resolve(REPORTS_DIR, "latest.json"), JSON.stringify(summaries, null, 2))
     writeFileSync(resolve(REPORTS_DIR, "latest.md"), md + "\n")
   }
-  console.log("\n" + md)
+  const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
+  console.log("")
+  console.log(renderConsoleTable(summaries, { color }))
+  console.log("")
+  console.log(`Report: eval/reports/${args.tag}.md`)
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
-})
+const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+if (invokedDirectly) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}
