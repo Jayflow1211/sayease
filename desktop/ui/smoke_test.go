@@ -288,25 +288,18 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 			t.Fatalf("onboarding step %d rendered empty text", step)
 		}
 	}
-	for _, text := range []string{"Upgrade to Pro", "Most popular", "$8.49", "$6.83", "$82 billed yearly", "Selected", "Continue"} {
+	for _, text := range []string{"Upgrade to Pro", "Most popular", "$8.49", "$6.83", "$82 billed yearly", "Continue with Free", "Get Pro Monthly", "Get Pro Annual", "Free includes:", "Everything in Free, plus:"} {
 		if !tester.HasText(text) {
 			t.Fatalf("pricing step missing %q, got %v", text, tester.Texts())
 		}
 	}
-	if tester.HasText("$260") || tester.HasText("Lifetime") {
-		t.Fatalf("lifetime plan should not be on the onboarding pricing step")
+	if tester.HasText("Selected") || tester.HasText("$260") || tester.HasText("Lifetime") {
+		t.Fatalf("pricing step has a selectable card or lifetime plan, got %v", tester.Texts())
 	}
 	planCh := make(chan string, 1)
 	ob.cb.OnChoosePlan = func(plan string) { planCh <- plan }
-	if err := tester.Click("Pro Annual"); err != nil {
-		t.Fatalf("click Pro Annual: %v", err)
-	}
-	tester.Frame()
-	if ob.Step() != StepDone {
-		t.Fatalf("selecting a plan must stay on pricing, step=%d", ob.Step())
-	}
-	if err := tester.Click("Continue"); err != nil {
-		t.Fatalf("click Continue for annual: %v", err)
+	if err := tester.Click("Get Pro Annual"); err != nil {
+		t.Fatalf("click Get Pro Annual: %v", err)
 	}
 	select {
 	case plan := <-planCh:
@@ -316,15 +309,12 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Fatalf("timed out waiting for OnChoosePlan")
 	}
-	if err := tester.Click("Free"); err != nil {
-		t.Fatalf("click Free: %v", err)
-	}
 	tester.Frame()
 	if ob.Step() != StepDone {
-		t.Fatalf("selecting Free must stay on pricing, step=%d", ob.Step())
+		t.Fatalf("a paid plan must stay on pricing until the app is opened again, step=%d", ob.Step())
 	}
-	if err := tester.Click("Continue"); err != nil {
-		t.Fatalf("click Continue for free: %v", err)
+	if err := tester.Click("Continue with Free"); err != nil {
+		t.Fatalf("click Continue with Free: %v", err)
 	}
 	tester.Frame()
 	if ob.Step() != StepWelcome || !tester.HasText("You're ready") || !tester.HasText("Start using SayEase") {

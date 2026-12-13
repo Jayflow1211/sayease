@@ -117,10 +117,7 @@
             desc.textContent = "Complete your payment in the Paddle window.";
           } else if (data.name === "checkout.completed") {
             isCompleted = true;
-            spinner.classList.add("hidden");
-            reopenBtn.classList.add("hidden");
-            title.textContent = "Payment successful!";
-            desc.textContent = "Your SayEase Pro plan is activating now. You can close this tab and return to the extension.";
+            location.assign(location.origin + "/open-app.html");
           } else if (data.name === "checkout.closed" && !isCompleted) {
             spinner.classList.add("hidden");
             title.textContent = "Checkout closed";
@@ -134,7 +131,7 @@
         reopenBtn.classList.add("hidden");
         spinner.classList.remove("hidden");
         title.textContent = "Opening secure checkout…";
-        Paddle.Checkout.open({ transactionId: ptxn });
+        Paddle.Checkout.open({ transactionId: ptxn, settings: { successUrl: location.origin + "/open-app.html" } });
       });
     }
   </script>

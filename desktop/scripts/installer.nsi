@@ -57,6 +57,10 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+
+  WriteRegStr HKCU "Software\Classes\sayease" "" "SayEase"
+  WriteRegStr HKCU "Software\Classes\sayease" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\sayease\shell\open\command" "" '"$INSTDIR\SayEase.exe" "%1"'
 SectionEnd
 
 Section "Uninstall"
@@ -70,4 +74,5 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  DeleteRegKey HKCU "Software\Classes\sayease"
 SectionEnd

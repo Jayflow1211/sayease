@@ -377,6 +377,12 @@ test("checkout page stays closed until a public client token is configured", asy
   assert.match(html, /test_public/)
   assert.match(html, /Paddle\.Environment\.set\('sandbox'\)/)
   assert.match(html, /pwCustomer:\s*\{\s*id:\s*"ctm_01abc"/)
+  assert.match(html, /checkout\.completed/)
+  assert.match(html, /\/open-app/)
+
+  const open = await call("/open-app")
+  assert.equal(open.status, 200)
+  assert.match(await open.text(), /sayease:\/\/onboarding/)
 })
 
 test("rewrite supports proofread/email/shorter and custom my_style + vocabulary", async () => {

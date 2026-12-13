@@ -95,6 +95,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/rewrite") return await rewriteRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/webhooks/paddle") return await paddleWebhook(request, deps)
     if (request.method === "GET" && url.pathname === "/checkout") return checkoutPage(request, deps.config)
+    if (request.method === "GET" && url.pathname === "/open-app") return openAppPage()
     return json({ error: "not_found" }, 404)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -406,7 +407,21 @@ function checkoutPage(request: Request, config: Config): Response {
 <body>
 <p>Opening secure checkout…</p>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>${sandbox}Paddle.Initialize({ token: ${JSON.stringify(config.paddleClientToken)}${pwCustomer} });</script>
+<script>${sandbox}Paddle.Initialize({ token: ${JSON.stringify(config.paddleClientToken)}, eventCallback: function (data) { if (data.name === "checkout.completed") location.assign(location.origin + "/open-app"); }${pwCustomer} });
+var ptxn = new URLSearchParams(location.search).get("_ptxn");
+if (ptxn) Paddle.Checkout.open({ transactionId: ptxn, settings: { successUrl: location.origin + "/open-app" } });</script>
+</body>
+</html>`
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+}
+
+function openAppPage(): Response {
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Open SayEase</title></head>
+<body>
+<script>location.replace("sayease://onboarding")</script>
+<p><a href="sayease://onboarding">Open SayEase</a></p>
 </body>
 </html>`
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })

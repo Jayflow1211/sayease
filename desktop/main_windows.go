@@ -23,6 +23,7 @@ import (
 
 	"github.com/sayease/desktop/configs"
 	"github.com/sayease/desktop/core"
+	"github.com/sayease/desktop/infra/applink"
 	"github.com/sayease/desktop/infra/asr/remote"
 	"github.com/sayease/desktop/infra/asr/sherpa"
 	"github.com/sayease/desktop/infra/audio"
@@ -44,6 +45,7 @@ type shell struct {
 	dashWin    *mygo.Window
 	onboarding *ui.Onboarding
 	onboardWin *mygo.Window
+	tray       *mygo.Tray
 	alive      bool
 
 	mu          sync.Mutex
@@ -65,16 +67,19 @@ type shell struct {
 }
 
 func main() {
+	dataDir, err := core.AppDataDir()
+	if err != nil {
+		dataDir = "."
+	}
+	launchURL := applink.Arg(os.Args)
+	if launchURL != "" && applink.Forward(dataDir, launchURL) {
+		return
+	}
 	lock, ok := singleinstance.Acquire("SayEaseDesktopSingleInstance")
 	if !ok {
 		return
 	}
 	defer singleinstance.Release(lock)
-
-	dataDir, err := core.AppDataDir()
-	if err != nil {
-		dataDir = "."
-	}
 	cfgPath := filepath.Join(dataDir, "config.json")
 	historyPath := filepath.Join(dataDir, "history.json")
 	cfg, err := core.LoadUserConfig(cfgPath)
@@ -130,6 +135,13 @@ func main() {
 		mgr:         mgr,
 		localASR:    sherpa.New(),
 		remoteASR:   remoteClient,
+	}
+	if stopLink, linkErr := applink.Serve(dataDir, func(raw string) {
+		mygo.RunOnMain(func() { app.handleProtocol(raw) })
+	}); linkErr != nil {
+		logLine("protocol listener: %v", linkErr)
+	} else {
+		defer stopLink()
 	}
 
 	// Best-effort preload of any already-installed local model for offline fallback.
@@ -209,13 +221,19 @@ func main() {
 			Hidden:            true,
 			Content:           goui.View(app.nudgePill.View),
 		})
-		_, _ = mygo.NewTray(mygo.TrayOptions{
+		app.tray, _ = mygo.NewTray(mygo.TrayOptions{
 			Icon:    trayIcon(),
 			ToolTip: "SayEase",
 			Menu:    buildTrayMenu(app),
 		})
+		if err := applink.RegisterCurrentExecutable(); err != nil {
+			logLine("protocol registration: %v", err)
+		}
 		if !cfg.OnboardingDone {
 			app.openOnboarding()
+		}
+		if launchURL != "" {
+			app.handleProtocol(launchURL)
 		}
 		audio.PlayReady(cfg.SoundMuted)
 	})
@@ -314,6 +332,7 @@ func (s *shell) finishOnboarding() {
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Hide()
 	}
+	s.syncTrayMenu()
 }
 
 func (s *shell) chooseOnboardingPlan(plan string) {
@@ -321,6 +340,9 @@ func (s *shell) chooseOnboardingPlan(plan string) {
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Invalidate()
 	}
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	s.mu.Unlock()
 	url, err := s.createCheckout(plan)
 	if err != nil {
 		logLine("checkout: %v", err)
@@ -330,32 +352,33 @@ func (s *shell) chooseOnboardingPlan(plan string) {
 		}
 		return
 	}
-	s.openURL(url)
-	s.onboarding.SetCheckoutStatus("Complete payment in the browser. This page continues when Pro is active.", false)
+	s.openURL(checkoutLaunchURL(apiBase, url))
+	s.onboarding.SetCheckoutStatus("Finish payment in the browser, then choose Open SayEase.", false)
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Invalidate()
 	}
-	s.waitUntilPro()
 }
 
-func (s *shell) waitUntilPro() {
-	ticker := time.NewTicker(10 * time.Second)
-	defer ticker.Stop()
-	for {
-		if s.refreshUsage() == "pro" {
-			s.onboarding.ShowWelcome()
-			if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
-				s.onboardWin.Invalidate()
-			}
-			return
-		}
-		if s.onboarding == nil || s.onboarding.Step() != ui.StepDone {
-			return
-		}
-		if s.onboardWin == nil || s.onboardWin.IsDestroyed() || !s.onboardWin.IsVisible() {
-			return
-		}
-		<-ticker.C
+func (s *shell) handleProtocol(raw string) {
+	if !applink.IsOnboarding(raw) || s.onboarding == nil {
+		return
+	}
+	s.mu.Lock()
+	done := s.cfg.OnboardingDone
+	s.mu.Unlock()
+	step := s.onboarding.Step()
+	if step == ui.StepDone || (step == ui.StepSignIn && !done) {
+		s.onboarding.ShowWelcome()
+	}
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Show()
+		s.onboardWin.Focus()
+		s.onboardWin.Invalidate()
+		s.syncTrayMenu()
+		return
+	}
+	if !done {
+		s.openOnboarding()
 	}
 }
 
@@ -396,6 +419,7 @@ func (s *shell) openOnboarding() {
 	s.syncSettings()
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Show()
+		s.syncTrayMenu()
 		return
 	}
 	s.onboardWin = mygo.NewWindow(mygo.WindowOptions{
@@ -406,8 +430,12 @@ func (s *shell) openOnboarding() {
 		MinHeight: 560,
 		Content:   goui.View(s.onboarding.View),
 	})
-	s.onboardWin.OnClosed(func() { s.stopMicPreview() })
+	s.onboardWin.OnClosed(func() {
+		s.stopMicPreview()
+		s.syncTrayMenu()
+	})
 	s.onboardWin.Show()
+	s.syncTrayMenu()
 }
 
 func (s *shell) onOnboardingStep(step int) {
@@ -693,6 +721,17 @@ func (s *shell) runtimePipeline() (core.UserConfig, core.HybridRouter, []string)
 		Formatter: s.remoteASR,
 	}
 	return s.cfg, router, fillers
+}
+
+func (s *shell) syncTrayMenu() {
+	if s.tray == nil {
+		return
+	}
+	if _, visible := s.onboardingVisibleStep(); visible {
+		s.tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleQuit}}))
+		return
+	}
+	s.tray.SetMenu(buildTrayMenu(s))
 }
 
 func buildTrayMenu(app *shell) *mygo.Menu {

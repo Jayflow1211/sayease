@@ -54,12 +54,11 @@ type Onboarding struct {
 	gmailText      string
 	checkoutStatus string
 	checkoutErr    bool
-	selectedPlan   string
 	cb             OnboardingCallbacks
 }
 
 func NewOnboarding(cb OnboardingCallbacks) *Onboarding {
-	return &Onboarding{cb: cb, selectedPlan: "monthly"}
+	return &Onboarding{cb: cb}
 }
 
 func (o *Onboarding) Step() int {
@@ -147,7 +146,6 @@ func (o *Onboarding) View(c *goui.Context) {
 	keyTested := o.keyTested
 	checkoutStatus := o.checkoutStatus
 	checkoutErr := o.checkoutErr
-	selectedPlan := o.selectedPlan
 	o.mu.Unlock()
 
 	c.Root().Background(p.Surface)
@@ -162,7 +160,7 @@ func (o *Onboarding) View(c *goui.Context) {
 			return
 		}
 		if step == StepDone {
-			o.renderPricing(c, p, checkoutStatus, checkoutErr, selectedPlan)
+			o.renderPricing(c, p, checkoutStatus, checkoutErr)
 			return
 		}
 		goui.Row(c).Grow(1).Children(func() {
@@ -545,84 +543,70 @@ func (o *Onboarding) renderGmailRight(c *goui.Context, p Palette) {
 	})
 }
 
-func (o *Onboarding) renderPricing(c *goui.Context, p Palette, status string, statusErr bool, selectedPlan string) {
-	if selectedPlan == "" {
-		selectedPlan = "monthly"
-	}
-	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(24, 20).Children(func() {
-		goui.Column(c).Center().Gap(16).Children(func() {
-			goui.Text(c, "Upgrade to Pro").FontSize(28).Bold().TextColor(p.Ink)
-			goui.Text(c, "30 free minutes are already yours. Choose a plan, or keep the free version.").FontSize(13.5).TextColor(p.Muted)
-			goui.Row(c).Center().Gap(14).Children(func() {
-				o.priceCard(c, p, priceCard{
-					title: "Free", price: "$0", unit: "30 free minutes",
-					points: []string{"50 free daily polishes", "No card required"},
-					plan:   "free", popular: false,
-				}, selectedPlan)
-				o.priceCard(c, p, priceCard{
-					title: "Pro Monthly", price: "$8.49", unit: "per month",
-					points: []string{"Unlimited recording time", "200 daily AI polishes", "14-day money-back guarantee"},
-					plan:   "monthly", popular: true,
-				}, selectedPlan)
-				o.priceCard(c, p, priceCard{
-					title: "Pro Annual", price: "$6.83", unit: "$82 billed yearly",
-					points: []string{"Unlimited recording time", "200 daily AI polishes", "14-day money-back guarantee"},
-					plan:   "yearly", popular: false,
-				}, selectedPlan)
+func (o *Onboarding) renderPricing(c *goui.Context, p Palette, status string, statusErr bool) {
+	goui.Scroll(c).Grow(1).Fill().Background(p.Canvas).Children(func() {
+		goui.Box(c).Padding(22, 16).Children(func() {
+			goui.Column(c).Center().Gap(14).Children(func() {
+				goui.Text(c, "Upgrade to Pro").FontSize(28).Bold().TextColor(p.Ink)
+				goui.Text(c, "30 free minutes are already yours. Choose a plan, or keep the free version.").FontSize(13.5).TextColor(p.Muted)
+				goui.Row(c).Justify(goui.Center).AlignItems(goui.Stretch).Gap(12).Children(func() {
+					o.priceCard(c, p, priceCard{
+						title: "Free", blurb: "For getting started",
+						price: "$0", period: "30 free minutes",
+						button: "Continue with Free", includes: "Free includes:",
+						points: []string{"Standard accuracy", "Cleans fillers into clear text", "Personal dictionary", "Works in every app", "50 polishes a day", "No card required"},
+						plan:   "free",
+					})
+					o.priceCard(c, p, priceCard{
+						title: "Pro Monthly", blurb: "For everyday dictation",
+						price: "$8.49", period: "per month",
+						button: "Get Pro Monthly", includes: "Everything in Free, plus:",
+						points: []string{"Unlimited recording", "200 polishes a day", "14-day money-back guarantee"},
+						plan:   "monthly", popular: true, filled: true,
+					})
+					o.priceCard(c, p, priceCard{
+						title: "Pro Annual", blurb: "Same Pro, billed yearly",
+						price: "$6.83", period: "per month", billed: "$82 billed yearly",
+						button: "Get Pro Annual", includes: "Everything in Free, plus:",
+						points: []string{"Unlimited recording", "200 polishes a day", "14-day money-back guarantee"},
+						plan:   "yearly",
+					})
+				})
+				if status != "" {
+					color := p.Muted
+					if statusErr {
+						color = p.DangerText
+					}
+					goui.Text(c, status).FontSize(12.5).TextColor(color)
+				}
 			})
-			if BrandButton(c, "Continue").Clicked() {
-				plan := selectedPlan
-				if plan == "free" {
-					o.goStep(StepWelcome)
-					return
-				}
-				if o.cb.OnChoosePlan != nil {
-					go o.cb.OnChoosePlan(plan)
-				}
-			}
-			if status != "" {
-				color := p.Muted
-				if statusErr {
-					color = p.DangerText
-				}
-				goui.Text(c, status).FontSize(12.5).TextColor(color)
-			}
 		})
 	})
 }
 
 type priceCard struct {
-	title   string
-	price   string
-	unit    string
-	points  []string
-	plan    string
-	popular bool
+	title    string
+	blurb    string
+	price    string
+	period   string
+	billed   string
+	button   string
+	includes string
+	points   []string
+	plan     string
+	popular  bool
+	filled   bool
 }
 
-func (o *Onboarding) priceCard(c *goui.Context, p Palette, card priceCard, selectedPlan string) {
-	selected := card.plan == selectedPlan
-	bg := p.Surface
+func (o *Onboarding) priceCard(c *goui.Context, p Palette, card priceCard) {
 	border := p.Border
-	width := float32(1)
-	label := "Select"
-	labelBg := p.Bg
-	labelBorder := p.Muted
-	labelText := p.Ink
-	if selected {
-		bg = p.TealSoft
+	if card.popular {
 		border = p.Teal
-		width = 2
-		label = "Selected"
-		labelBg = p.Teal
-		labelBorder = p.Teal
-		labelText = p.OnTeal
 	}
-	cardButton := goui.ButtonBase(c).Width(260).Height(292).Padding(16, 14).Radius(16).Background(bg).Border(width, border)
-	cardButton.Children(func() {
-		goui.Column(c).Width(228).Height(260).Gap(8).Children(func() {
-			goui.Row(c).Height(24).AlignItems(goui.Center).Children(func() {
-				goui.Text(c, card.title).FontSize(15).Bold().TextColor(p.Ink)
+	goui.Box(c).Width(236).Radius(16).Background(p.Surface).Border(1, border).Clip().Children(func() {
+		goui.Column(c).Width(236).Padding(16, 14).Gap(10).Children(func() {
+			goui.Row(c).Height(26).AlignItems(goui.Center).Children(func() {
+				goui.Text(c, card.title).FontSize(16).Bold().TextColor(p.Ink)
 				if card.popular {
 					goui.Box(c).Grow(1)
 					goui.Box(c).Padding(3, 8).Radius(999).Background(p.Teal).Children(func() {
@@ -630,21 +614,64 @@ func (o *Onboarding) priceCard(c *goui.Context, p Palette, card priceCard, selec
 					})
 				}
 			})
-			goui.Text(c, card.price).FontSize(26).Bold().TextColor(p.Ink)
-			goui.Text(c, card.unit).FontSize(12).TextColor(p.Muted)
-			for _, point := range card.points {
-				goui.Text(c, point).FontSize(12).TextColor(p.Muted)
-			}
-			goui.Box(c).Grow(1)
-			goui.Box(c).WidthPercent(100).Padding(10, 12).Radius(999).Background(labelBg).Border(1, labelBorder).Center().Children(func() {
-				goui.Text(c, label).FontSize(13.5).Bold().TextColor(labelText)
+			goui.Box(c).Height(32).Children(func() {
+				goui.Text(c, card.blurb).FontSize(12).TextColor(p.Muted)
+			})
+			goui.Row(c).Height(34).AlignItems(goui.Center).Gap(4).Children(func() {
+				goui.Text(c, card.price).FontSize(28).Bold().TextColor(p.Ink)
+				goui.Text(c, "USD").FontSize(12).TextColor(p.Muted)
+			})
+			goui.Column(c).Height(40).Gap(2).Children(func() {
+				goui.Text(c, card.period).FontSize(12).TextColor(p.Muted)
+				if card.billed != "" {
+					goui.Text(c, card.billed).FontSize(12).Bold().TextColor(p.Ink)
+				}
+			})
+			o.planButton(c, p, card)
+			goui.Box(c).Height(20).Children(func() {
+				goui.Text(c, card.includes).FontSize(12.5).Bold().TextColor(p.Ink)
+			})
+			goui.Column(c).Gap(4).Children(func() {
+				for _, point := range card.points {
+					goui.Text(c, "✓  "+point).FontSize(12).TextColor(p.Muted)
+				}
 			})
 		})
 	})
-	if cardButton.Clicked() {
-		o.mu.Lock()
-		o.selectedPlan = card.plan
-		o.mu.Unlock()
+}
+
+func (o *Onboarding) planButton(c *goui.Context, p Palette, card priceCard) {
+	btn := goui.ButtonBase(c).WidthPercent(100).Padding(10, 12).Radius(999)
+	bg := p.Surface
+	border := p.Ink
+	fg := p.Ink
+	if card.filled {
+		bg = p.Teal
+		border = p.Teal
+		fg = p.OnTeal
+		if btn.Hovered() {
+			bg = p.TealDark
+			border = p.TealDark
+		}
+	} else if btn.Hovered() {
+		bg = p.Ink
+		border = p.Ink
+		fg = p.Surface
+	}
+	btn.Background(bg).Border(1, border).Children(func() {
+		goui.Row(c).Center().Children(func() {
+			goui.Text(c, card.button).FontSize(13.5).Bold().TextColor(fg)
+		})
+	})
+	if !btn.Clicked() {
+		return
+	}
+	if card.plan == "free" {
+		o.goStep(StepWelcome)
+		return
+	}
+	if o.cb.OnChoosePlan != nil {
+		go o.cb.OnChoosePlan(card.plan)
 	}
 }
 
