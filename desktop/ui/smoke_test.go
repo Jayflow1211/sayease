@@ -252,7 +252,7 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 	})
 	ob.Update("", "", false, []string{"Default Mic"}, "Default Mic")
 
-	tester := goui.NewTester(ob.View, 760, 560)
+	tester := goui.NewTester(ob.View, 980, 680)
 	if ob.Step() != StepSignIn || !tester.HasText("Continue with Google") {
 		t.Fatalf("expected StepSignIn with Google CTA, step=%d texts=%v", ob.Step(), tester.Texts())
 	}
@@ -288,11 +288,54 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 			t.Fatalf("onboarding step %d rendered empty text", step)
 		}
 	}
-	if err := tester.Click("Start Using SayEase"); err == nil {
-		select {
-		case <-finishCh:
-		case <-time.After(500 * time.Millisecond):
-			t.Fatalf("timed out waiting for OnFinish callback")
+	for _, text := range []string{"Upgrade to Pro", "Most popular", "$8.49", "$6.83", "$82 billed yearly", "Selected", "Continue"} {
+		if !tester.HasText(text) {
+			t.Fatalf("pricing step missing %q, got %v", text, tester.Texts())
 		}
+	}
+	if tester.HasText("$260") || tester.HasText("Lifetime") {
+		t.Fatalf("lifetime plan should not be on the onboarding pricing step")
+	}
+	planCh := make(chan string, 1)
+	ob.cb.OnChoosePlan = func(plan string) { planCh <- plan }
+	if err := tester.Click("Pro Annual"); err != nil {
+		t.Fatalf("click Pro Annual: %v", err)
+	}
+	tester.Frame()
+	if ob.Step() != StepDone {
+		t.Fatalf("selecting a plan must stay on pricing, step=%d", ob.Step())
+	}
+	if err := tester.Click("Continue"); err != nil {
+		t.Fatalf("click Continue for annual: %v", err)
+	}
+	select {
+	case plan := <-planCh:
+		if plan != "yearly" {
+			t.Fatalf("expected yearly plan, got %q", plan)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for OnChoosePlan")
+	}
+	if err := tester.Click("Free"); err != nil {
+		t.Fatalf("click Free: %v", err)
+	}
+	tester.Frame()
+	if ob.Step() != StepDone {
+		t.Fatalf("selecting Free must stay on pricing, step=%d", ob.Step())
+	}
+	if err := tester.Click("Continue"); err != nil {
+		t.Fatalf("click Continue for free: %v", err)
+	}
+	tester.Frame()
+	if ob.Step() != StepWelcome || !tester.HasText("You're ready") || !tester.HasText("Start using SayEase") {
+		t.Fatalf("expected welcome step, step=%d texts=%v", ob.Step(), tester.Texts())
+	}
+	if err := tester.Click("Start using SayEase"); err != nil {
+		t.Fatalf("click Start using SayEase: %v", err)
+	}
+	select {
+	case <-finishCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for OnFinish callback")
 	}
 }

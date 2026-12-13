@@ -15,6 +15,7 @@ const (
 	StepSlack   = 4
 	StepGmail   = 5
 	StepDone    = 6
+	StepWelcome = 7
 )
 
 // AuthOption defines an extensible sign-in provider (Google first; Email/Apple/SSO easily added).
@@ -29,32 +30,36 @@ var DefaultAuthOptions = []AuthOption{
 }
 
 type OnboardingCallbacks struct {
-	OnStepChanged  func(step int)
-	OnSignIn       func(providerID string)
-	OnSelectMic    func(name string)
-	OnToggleTheme  func(theme string)
-	OnFinish       func()
+	OnStepChanged func(step int)
+	OnSignIn      func(providerID string)
+	OnSelectMic   func(name string)
+	OnToggleTheme func(theme string)
+	OnFinish      func()
+	OnChoosePlan  func(plan string)
 }
 
 type Onboarding struct {
-	mu           sync.Mutex
-	step         int
-	accountEmail string
-	statusText   string
-	statusErr    bool
-	micLevel     float32
-	mics         []string
-	activeMic    string
-	showMicPick  bool
-	keyPressed   bool
-	keyTested    bool
-	slackText    string
-	gmailText    string
-	cb           OnboardingCallbacks
+	mu             sync.Mutex
+	step           int
+	accountEmail   string
+	statusText     string
+	statusErr      bool
+	micLevel       float32
+	mics           []string
+	activeMic      string
+	showMicPick    bool
+	keyPressed     bool
+	keyTested      bool
+	slackText      string
+	gmailText      string
+	checkoutStatus string
+	checkoutErr    bool
+	selectedPlan   string
+	cb             OnboardingCallbacks
 }
 
 func NewOnboarding(cb OnboardingCallbacks) *Onboarding {
-	return &Onboarding{cb: cb}
+	return &Onboarding{cb: cb, selectedPlan: "monthly"}
 }
 
 func (o *Onboarding) Step() int {
@@ -90,6 +95,13 @@ func (o *Onboarding) SetGmailText(text string) {
 	o.mu.Unlock()
 }
 
+func (o *Onboarding) SetCheckoutStatus(text string, isErr bool) {
+	o.mu.Lock()
+	o.checkoutStatus = text
+	o.checkoutErr = isErr
+	o.mu.Unlock()
+}
+
 func (o *Onboarding) AdvanceToPrivacy() {
 	o.goStep(StepPrivacy)
 }
@@ -108,8 +120,8 @@ func (o *Onboarding) goStep(next int) {
 	if next < StepSignIn {
 		next = StepSignIn
 	}
-	if next > StepDone {
-		next = StepDone
+	if next > StepWelcome {
+		next = StepWelcome
 	}
 	o.mu.Lock()
 	o.step = next
@@ -133,6 +145,9 @@ func (o *Onboarding) View(c *goui.Context) {
 	showMicPick := o.showMicPick
 	keyPressed := o.keyPressed
 	keyTested := o.keyTested
+	checkoutStatus := o.checkoutStatus
+	checkoutErr := o.checkoutErr
+	selectedPlan := o.selectedPlan
 	o.mu.Unlock()
 
 	c.Root().Background(p.Surface)
@@ -142,8 +157,12 @@ func (o *Onboarding) View(c *goui.Context) {
 			o.renderSignIn(c, p, accountEmail, statusText, statusErr)
 			return
 		}
+		if step == StepWelcome {
+			o.renderWelcome(c, p)
+			return
+		}
 		if step == StepDone {
-			o.renderDone(c, p)
+			o.renderPricing(c, p, checkoutStatus, checkoutErr, selectedPlan)
 			return
 		}
 		goui.Row(c).Grow(1).Children(func() {
@@ -188,7 +207,7 @@ func (o *Onboarding) renderTopBar(c *goui.Context, p Palette, step int) {
 	} else if step >= StepKeyTest {
 		stage = 2
 	}
-	progress := float32(step+1) / float32(StepDone+1) * 100
+	progress := float32(step+1) / float32(StepWelcome+1) * 100
 
 	goui.Column(c).Background(p.Surface).Children(func() {
 		goui.Row(c).Padding(10, 20).AlignItems(goui.Center).Children(func() {
@@ -526,22 +545,118 @@ func (o *Onboarding) renderGmailRight(c *goui.Context, p Palette) {
 	})
 }
 
-func (o *Onboarding) renderDone(c *goui.Context, p Palette) {
+func (o *Onboarding) renderPricing(c *goui.Context, p Palette, status string, statusErr bool, selectedPlan string) {
+	if selectedPlan == "" {
+		selectedPlan = "monthly"
+	}
+	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(24, 20).Children(func() {
+		goui.Column(c).Center().Gap(16).Children(func() {
+			goui.Text(c, "Upgrade to Pro").FontSize(28).Bold().TextColor(p.Ink)
+			goui.Text(c, "30 free minutes are already yours. Choose a plan, or keep the free version.").FontSize(13.5).TextColor(p.Muted)
+			goui.Row(c).Center().Gap(14).Children(func() {
+				o.priceCard(c, p, priceCard{
+					title: "Free", price: "$0", unit: "30 free minutes",
+					points: []string{"50 free daily polishes", "No card required"},
+					plan:   "free", popular: false,
+				}, selectedPlan)
+				o.priceCard(c, p, priceCard{
+					title: "Pro Monthly", price: "$8.49", unit: "per month",
+					points: []string{"Unlimited recording time", "200 daily AI polishes", "14-day money-back guarantee"},
+					plan:   "monthly", popular: true,
+				}, selectedPlan)
+				o.priceCard(c, p, priceCard{
+					title: "Pro Annual", price: "$6.83", unit: "$82 billed yearly",
+					points: []string{"Unlimited recording time", "200 daily AI polishes", "14-day money-back guarantee"},
+					plan:   "yearly", popular: false,
+				}, selectedPlan)
+			})
+			if BrandButton(c, "Continue").Clicked() {
+				plan := selectedPlan
+				if plan == "free" {
+					o.goStep(StepWelcome)
+					return
+				}
+				if o.cb.OnChoosePlan != nil {
+					go o.cb.OnChoosePlan(plan)
+				}
+			}
+			if status != "" {
+				color := p.Muted
+				if statusErr {
+					color = p.DangerText
+				}
+				goui.Text(c, status).FontSize(12.5).TextColor(color)
+			}
+		})
+	})
+}
+
+type priceCard struct {
+	title   string
+	price   string
+	unit    string
+	points  []string
+	plan    string
+	popular bool
+}
+
+func (o *Onboarding) priceCard(c *goui.Context, p Palette, card priceCard, selectedPlan string) {
+	selected := card.plan == selectedPlan
+	bg := p.Surface
+	border := p.Border
+	width := float32(1)
+	label := "Select"
+	labelBg := p.Bg
+	labelBorder := p.Muted
+	labelText := p.Ink
+	if selected {
+		bg = p.TealSoft
+		border = p.Teal
+		width = 2
+		label = "Selected"
+		labelBg = p.Teal
+		labelBorder = p.Teal
+		labelText = p.OnTeal
+	}
+	cardButton := goui.ButtonBase(c).Width(260).Height(292).Padding(16, 14).Radius(16).Background(bg).Border(width, border)
+	cardButton.Children(func() {
+		goui.Column(c).Width(228).Height(260).Gap(8).Children(func() {
+			goui.Row(c).Height(24).AlignItems(goui.Center).Children(func() {
+				goui.Text(c, card.title).FontSize(15).Bold().TextColor(p.Ink)
+				if card.popular {
+					goui.Box(c).Grow(1)
+					goui.Box(c).Padding(3, 8).Radius(999).Background(p.Teal).Children(func() {
+						goui.Text(c, "Most popular").FontSize(11).Bold().TextColor(p.OnTeal)
+					})
+				}
+			})
+			goui.Text(c, card.price).FontSize(26).Bold().TextColor(p.Ink)
+			goui.Text(c, card.unit).FontSize(12).TextColor(p.Muted)
+			for _, point := range card.points {
+				goui.Text(c, point).FontSize(12).TextColor(p.Muted)
+			}
+			goui.Box(c).Grow(1)
+			goui.Box(c).WidthPercent(100).Padding(10, 12).Radius(999).Background(labelBg).Border(1, labelBorder).Center().Children(func() {
+				goui.Text(c, label).FontSize(13.5).Bold().TextColor(labelText)
+			})
+		})
+	})
+	if cardButton.Clicked() {
+		o.mu.Lock()
+		o.selectedPlan = card.plan
+		o.mu.Unlock()
+	}
+}
+
+func (o *Onboarding) ShowWelcome() {
+	o.goStep(StepWelcome)
+}
+
+func (o *Onboarding) renderWelcome(c *goui.Context, p Palette) {
 	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(32).Children(func() {
-		goui.Column(c).Center().Gap(22).Children(func() {
-			BrandLogo(c, 28, 22)
-			goui.Row(c).Center().Gap(8).Children(func() {
-				goui.Text(c, "Your voice,").FontSize(32).Bold().TextColor(p.Ink)
-				goui.Text(c, "ready everywhere.").FontSize(32).Bold().TextColor(p.Teal)
-			})
-			goui.Box(c).Width(340).Padding(22).Radius(18).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
-				goui.Column(c).Center().Gap(10).Children(func() {
-					goui.Text(c, "Voice Dictation").FontSize(16).Bold().TextColor(p.Ink)
-					Keycap(c, "Right Alt", true)
-					goui.Text(c, "Tap once to speak · Tap again to insert anywhere").FontSize(12.5).TextColor(p.Muted)
-				})
-			})
-			goui.Text(c, "SayEase stays quietly in your system tray. Right-click the teal icon anytime for Settings.").FontSize(13).TextColor(p.Muted)
+		goui.Column(c).Center().Gap(18).Children(func() {
+			goui.Text(c, "You're ready").FontSize(36).Bold().TextColor(p.Ink)
+			goui.Text(c, "Setup is complete. Press Right Alt in any app to dictate, then press it again to insert.").FontSize(15).TextColor(p.Muted)
 			if BrandButton(c, "Start using SayEase").Clicked() && o.cb.OnFinish != nil {
 				go o.cb.OnFinish()
 			}

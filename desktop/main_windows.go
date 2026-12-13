@@ -168,15 +168,9 @@ func main() {
 			app.restartMicPreview()
 		},
 		OnToggleTheme: app.toggleTheme,
-		OnFinish: func() {
-			app.stopMicPreview()
-			app.mu.Lock()
-			app.cfg.OnboardingDone = true
-			_ = core.SaveUserConfig(app.cfgPath, app.cfg)
-			app.mu.Unlock()
-			if app.onboardWin != nil && !app.onboardWin.IsDestroyed() {
-				app.onboardWin.Hide()
-			}
+		OnFinish:      app.finishOnboarding,
+		OnChoosePlan: func(plan string) {
+			go app.chooseOnboardingPlan(plan)
 		},
 	})
 	app.syncSettings()
@@ -311,6 +305,93 @@ func (s *shell) toggleTheme(theme string) {
 	s.syncSettings()
 }
 
+func (s *shell) finishOnboarding() {
+	s.stopMicPreview()
+	s.mu.Lock()
+	s.cfg.OnboardingDone = true
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Hide()
+	}
+}
+
+func (s *shell) chooseOnboardingPlan(plan string) {
+	s.onboarding.SetCheckoutStatus("Opening checkout…", false)
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Invalidate()
+	}
+	url, err := s.createCheckout(plan)
+	if err != nil {
+		logLine("checkout: %v", err)
+		s.onboarding.SetCheckoutStatus("Checkout could not be opened. Please try again.", true)
+		if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+			s.onboardWin.Invalidate()
+		}
+		return
+	}
+	s.openURL(url)
+	s.onboarding.SetCheckoutStatus("Complete payment in the browser. This page continues when Pro is active.", false)
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Invalidate()
+	}
+	s.waitUntilPro()
+}
+
+func (s *shell) waitUntilPro() {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		if s.refreshUsage() == "pro" {
+			s.onboarding.ShowWelcome()
+			if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+				s.onboardWin.Invalidate()
+			}
+			return
+		}
+		if s.onboarding == nil || s.onboarding.Step() != ui.StepDone {
+			return
+		}
+		if s.onboardWin == nil || s.onboardWin.IsDestroyed() || !s.onboardWin.IsVisible() {
+			return
+		}
+		<-ticker.C
+	}
+}
+
+func (s *shell) createCheckout(plan string) (string, error) {
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	installID := s.cfg.InstallID
+	s.mu.Unlock()
+	body, err := json.Marshal(map[string]string{"plan": plan})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequest(http.MethodPost, apiBase+"/v1/checkout", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Install-Id", installID)
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK || payload.URL == "" {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return payload.URL, nil
+}
+
 func (s *shell) openOnboarding() {
 	s.syncSettings()
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
@@ -373,6 +454,18 @@ func (s *shell) onboardingVisibleStep() (int, bool) {
 	return s.onboarding.Step(), true
 }
 
+func (s *shell) openMain(tab string) {
+	s.mu.Lock()
+	done := s.cfg.OnboardingDone
+	s.mu.Unlock()
+	if !done {
+		s.openOnboarding()
+		return
+	}
+	go s.refreshUsage()
+	s.openDashboard(tab)
+}
+
 func (s *shell) openDashboard(tab string) {
 	if s.dashboard != nil && tab != "" {
 		s.dashboard.SetTab(tab)
@@ -429,27 +522,27 @@ func (s *shell) signOut() {
 	s.syncSettings()
 }
 
-func (s *shell) refreshUsage() {
+func (s *shell) refreshUsage() string {
 	s.mu.Lock()
 	apiBase := s.cfg.APIBase
 	installID := s.cfg.InstallID
 	s.mu.Unlock()
 	if apiBase == "" || installID == "" {
-		return
+		return ""
 	}
 	client := &http.Client{Timeout: 8 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, apiBase+"/v1/status", nil)
 	if err != nil {
-		return
+		return ""
 	}
 	req.Header.Set("X-Install-Id", installID)
 	resp, err := client.Do(req)
 	if err != nil {
-		return
+		return ""
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return
+		return ""
 	}
 	var payload struct {
 		Plan        string  `json:"plan"`
@@ -457,7 +550,7 @@ func (s *shell) refreshUsage() {
 		FreeSeconds float64 `json:"freeSeconds"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return
+		return ""
 	}
 	pct := 0
 	if payload.FreeSeconds > 0 {
@@ -473,8 +566,10 @@ func (s *shell) refreshUsage() {
 		s.plan = "free"
 	}
 	s.usagePct = pct
+	plan := s.plan
 	s.mu.Unlock()
 	s.syncSettings()
+	return plan
 }
 
 func (s *shell) clearHistory() {
@@ -625,8 +720,8 @@ func buildTrayMenu(app *shell) *mygo.Menu {
 		}
 	}
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Open SayEase", Click: func(*mygo.MenuItem, *mygo.Window) { go app.refreshUsage(); app.openDashboard("settings") }},
-		{Label: "Account", Click: func(*mygo.MenuItem, *mygo.Window) { go app.refreshUsage(); app.openDashboard("account") }},
+		{Label: "Open SayEase", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("settings") }},
+		{Label: "Account", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("account") }},
 		{Label: "Welcome / Setup…", Click: func(*mygo.MenuItem, *mygo.Window) { app.openOnboarding() }},
 		{Label: "Microphone", Submenu: micItems},
 		mygo.Separator(),
