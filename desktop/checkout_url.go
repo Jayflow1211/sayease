@@ -1,20 +1,17 @@
 package main
 
-import (
-	"net/url"
-	"strings"
-)
+import "net/url"
 
-// checkoutLaunchURL opens our checkout page for the Paddle transaction so
-// payment success can hand the browser back to sayease://.
-func checkoutLaunchURL(apiBase, paddleURL string) string {
+// checkoutLaunchURL keeps Paddle's approved checkout URL intact and marks it
+// as coming from the desktop app so the checkout page can trigger sayease://
+// after payment completes.
+func checkoutLaunchURL(paddleURL string) string {
 	parsed, err := url.Parse(paddleURL)
 	if err != nil {
 		return paddleURL
 	}
-	ptxn := parsed.Query().Get("_ptxn")
-	if ptxn == "" {
-		return paddleURL
-	}
-	return strings.TrimRight(apiBase, "/") + "/checkout?_ptxn=" + url.QueryEscape(ptxn)
+	q := parsed.Query()
+	q.Set("source", "desktop")
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
 }

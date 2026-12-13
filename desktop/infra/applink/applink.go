@@ -28,7 +28,7 @@ func Arg(args []string) string {
 	return ""
 }
 
-// Serve listens on 127.0.0.1 and writes the port next to the app config.
+// Serve listens on 127.0.0.1 and writes "<port> <pid>" next to the app config.
 // The returned function closes the listener.
 func Serve(dir string, onURL func(string)) (func(), error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -41,7 +41,8 @@ func Serve(dir string, onURL func(string)) (func(), error) {
 		return nil, fmt.Errorf("applink: unexpected address %v", ln.Addr())
 	}
 	portFile := filepath.Join(dir, "instance.port")
-	if err := os.WriteFile(portFile, []byte(strconv.Itoa(tcp.Port)), 0o600); err != nil {
+	content := fmt.Sprintf("%d %d", tcp.Port, os.Getpid())
+	if err := os.WriteFile(portFile, []byte(content), 0o600); err != nil {
 		_ = ln.Close()
 		return nil, err
 	}
@@ -60,7 +61,8 @@ func Serve(dir string, onURL func(string)) (func(), error) {
 	}, nil
 }
 
-// Forward sends raw to the running instance. It reports false when no instance is listening.
+// Forward grants foreground activation to the running instance, sends raw,
+// and waits until the running instance handles it so Windows lets it come to the front.
 func Forward(dir, raw string) bool {
 	if !IsOnboarding(raw) {
 		return false
@@ -69,16 +71,23 @@ func Forward(dir, raw string) bool {
 	if err != nil {
 		return false
 	}
-	port := strings.TrimSpace(string(portRaw))
-	if port == "" {
+	fields := strings.Fields(string(portRaw))
+	if len(fields) == 0 {
 		return false
 	}
+	port := fields[0]
+	var pid int
+	if len(fields) >= 2 {
+		pid, _ = strconv.Atoi(fields[1])
+	}
+	allowForeground(pid)
+
 	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 300*time.Millisecond)
 	if err != nil {
 		return false
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 	if _, err := fmt.Fprintf(conn, "%s\n", raw); err != nil {
 		return false
 	}
@@ -88,15 +97,13 @@ func Forward(dir, raw string) bool {
 
 func readURL(conn net.Conn, onURL func(string)) {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
 	line, err := bufio.NewReader(conn).ReadString('\n')
 	if err != nil || !IsOnboarding(line) {
-		return
-	}
-	if _, err := fmt.Fprint(conn, "ok\n"); err != nil {
 		return
 	}
 	if onURL != nil {
 		onURL(strings.TrimSpace(line))
 	}
+	_, _ = fmt.Fprint(conn, "ok\n")
 }

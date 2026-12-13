@@ -340,9 +340,6 @@ func (s *shell) chooseOnboardingPlan(plan string) {
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Invalidate()
 	}
-	s.mu.Lock()
-	apiBase := s.cfg.APIBase
-	s.mu.Unlock()
 	url, err := s.createCheckout(plan)
 	if err != nil {
 		logLine("checkout: %v", err)
@@ -352,7 +349,7 @@ func (s *shell) chooseOnboardingPlan(plan string) {
 		}
 		return
 	}
-	s.openURL(checkoutLaunchURL(apiBase, url))
+	s.openURL(checkoutLaunchURL(url))
 	s.onboarding.SetCheckoutStatus("Finish payment in the browser, then choose Open SayEase.", false)
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Invalidate()
@@ -371,7 +368,10 @@ func (s *shell) handleProtocol(raw string) {
 		s.onboarding.ShowWelcome()
 	}
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Restore()
 		s.onboardWin.Show()
+		s.onboardWin.SetAlwaysOnTop(true)
+		s.onboardWin.SetAlwaysOnTop(false)
 		s.onboardWin.Focus()
 		s.onboardWin.Invalidate()
 		s.syncTrayMenu()

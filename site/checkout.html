@@ -89,23 +89,26 @@
     <h1 id="title">Opening secure checkout…</h1>
     <p id="desc">Please wait a moment while we load Paddle's secure payment window.</p>
     <button id="reopenBtn" class="btn hidden" type="button">Reopen Checkout</button>
+    <a id="openAppLink" class="btn hidden" href="sayease://onboarding">Open SayEase</a>
     <a id="homeLink" class="btn hidden" href="/">Back to SayEase</a>
   </div>
 
   <script>
     const params = new URLSearchParams(window.location.search);
     const ptxn = params.get("_ptxn");
+    const isDesktop = params.get("source") === "desktop";
     const spinner = document.getElementById("spinner");
     const title = document.getElementById("title");
     const desc = document.getElementById("desc");
     const reopenBtn = document.getElementById("reopenBtn");
+    const openAppLink = document.getElementById("openAppLink");
     const homeLink = document.getElementById("homeLink");
     let isCompleted = false;
 
     if (!ptxn) {
       spinner.classList.add("hidden");
       title.textContent = "No active checkout found";
-      desc.textContent = "Start an upgrade from the SayEase Chrome extension Side Panel.";
+      desc.textContent = "Start an upgrade from the SayEase app or Chrome extension.";
       homeLink.classList.remove("hidden");
     } else {
       Paddle.Initialize({
@@ -117,7 +120,18 @@
             desc.textContent = "Complete your payment in the Paddle window.";
           } else if (data.name === "checkout.completed") {
             isCompleted = true;
-            location.assign(location.origin + "/open-app.html");
+            spinner.classList.add("hidden");
+            reopenBtn.classList.add("hidden");
+            title.textContent = "Payment successful!";
+            if (isDesktop) {
+              desc.textContent = "Your SayEase Pro plan is activating now. Click Open SayEase to continue setup.";
+              openAppLink.classList.remove("hidden");
+              setTimeout(function () {
+                window.location.href = "sayease://onboarding";
+              }, 800);
+            } else {
+              desc.textContent = "Your SayEase Pro plan is activating now. You can close this tab and return to the extension.";
+            }
           } else if (data.name === "checkout.closed" && !isCompleted) {
             spinner.classList.add("hidden");
             title.textContent = "Checkout closed";
@@ -131,7 +145,7 @@
         reopenBtn.classList.add("hidden");
         spinner.classList.remove("hidden");
         title.textContent = "Opening secure checkout…";
-        Paddle.Checkout.open({ transactionId: ptxn, settings: { successUrl: location.origin + "/open-app.html" } });
+        Paddle.Checkout.open({ transactionId: ptxn });
       });
     }
   </script>
