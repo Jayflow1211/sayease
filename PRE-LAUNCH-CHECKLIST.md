@@ -111,6 +111,10 @@
 ## 7. Future Roadmap Gates (Post-MVP)
 
 - [ ] **P0 — Voice wake instead of the hotkey** — Say a wake phrase to start dictation instead of pressing `Right Alt`. Detection stays on device, and ambient audio is not streamed. A stop phrase or `Esc` ends the session. Keep the hotkey as a fallback until false triggers are acceptable, then make it optional in Settings. This is the highest-priority feature and comes before the items below.
+- [ ] **P0 — Desktop subscribe and unsubscribe** *(blocks paid desktop scaling; plan in `desktop-marketing.md` §5)*
+  - **Subscribe:** Settings → Account and the sidebar Upgrade start the same in-app checkout as onboarding (`POST /v1/checkout` → browser → poll until Pro). A Google account that is already Pro on the extension is Pro on desktop with no second charge.
+  - **Unsubscribe:** Settings → Account → Manage subscription opens the Paddle Customer Portal. Cancel-at-period-end keeps Pro until the renewal date and the UI says `Pro until <date>`. An approved refund or cancel-now drops Pro on the next status refresh. Free minutes already used stay used.
+  - Done when one desktop install completes a monthly subscribe, a period-end cancel that still shows Pro, and a refund that returns the user to Free.
 - [ ] **Main Dashboard Window** — Left sidebar (`Home / History / Dictionary / Settings`) with 1-click copy of recent local dictation history.
 - [x] **Subtle Start/Stop/Processing Audio Chimes** — Soft synthesized chimes for app ready, recording start, processing loop, and completion resolve (toggleable in Settings).
 - [ ] **Phase B — Ask Anything (`Right Alt + Space`)** — Voice Q&A + voice commands on selected text.
