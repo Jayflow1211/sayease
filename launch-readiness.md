@@ -29,7 +29,7 @@
 ### 1. 仓库与线上配置收尾
 
 * [ ] 检查 `git status`（核对最新生成的 `chrome/store/*.png`），提交并推送 `manifest.json`、`privacy-policy.md` 与 `e2e-extension.mjs` 的修复。
-* [ ] **同步更新线上隐私政策 Gist**：将最新 `chrome/store/privacy-policy.md` 全文覆盖保存到 [公开 Gist](https://gist.github.com/Jayflow1211/92a0f569f464f60836f8415a4b46e81b)（保留标题 `"SayEase Privacy Policy"` 与邮箱 `jxs1211@gmail.com`）。
+* [ ] **同步更新线上隐私政策 Gist**：将最新 `chrome/store/privacy-policy.md` 全文覆盖保存到 [公开 Gist](https://gist.github.com/Jayflow1211/92a0f569f464f60836f8415a4b46e81b)（保留标题 `"SayEase Privacy Policy"`，联系邮箱使用 `support@sayease.work`）。
 * [ ] **正式包 30 秒真机冒烟验证**：解压 `chrome/release/sayease-1.1.2.zip`，在 `chrome://extensions` 移除旧开发版并加载解压目录（勿加载 `chrome/dist`），点击一次 **Allow microphone**，在普通网页输入框实测一次线上 Worker 转写写入。
 
 ### 2. 商店素材与 UI 最终核对

@@ -6,11 +6,13 @@
 
 ## 1. Authentication & Security (P0)
 
-- [ ] **Publish Google OAuth App to Production** *(Critical — otherwise strangers get `403: access_denied`)*
-  - Go to [Google Cloud Console → Google Auth Platform → Audience](https://console.cloud.google.com/auth/audience) → click **Publish App** (switch from `Testing` to `In production`).
+- [x] **Publish Google OAuth App to Production** *(Critical — otherwise strangers get `403: access_denied`)*
+  - Confirmed 2026-12-14 on project `quiet-platform-401514`: Publishing status **In production**, user type **External**. The desktop client is `SayEase Desktop` (`317632331992-4v1ud29pn7f65b0vlf5nvvbhf2ar0l28`).
   - Because SayEase only requests non-sensitive scopes (`openid email profile`), no lengthy security review is needed.
 - [ ] **Complete Google OAuth Branding**
-  - Set App Name (`SayEase`), Logo, App Domain (`https://sayease.pages.dev` or custom domain), Privacy Policy URL (`/privacy`), and Terms URL (`/terms`).
+  - Saved 2026-12-14: app domain `https://sayease.work`, privacy `https://sayease.work/privacy`, terms `https://sayease.work/terms`, authorized domain `sayease.work`.
+  - Branding verification is still pending. The updated privacy page is live at `https://sayease.work/privacy`.
+  - [ ] **Check Google branding verification** — Open [Branding](https://console.cloud.google.com/auth/branding?project=quiet-platform-401514). If the issues are still open after Search Console verification has been in place for 24 hours, choose **I have fixed the issues** and resubmit. After approval, click **Publish** within 7 days.
 - [ ] **Rotate Exposed Google OAuth Client Secret** *(if the secret previously pasted in `wrangler.toml` was ever pushed/shared)*
   - In Google Cloud Console → Credentials → SayEase Desktop → **Reset Secret** → update Worker with `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 - [ ] **Audit Local & Repo Secrets**
@@ -28,8 +30,8 @@
 - [ ] **Complete Paddle Business Verification**
   - Finish onboarding verification in Paddle Dashboard (currently `pending`).
 - [ ] **Website Approval & Default Payment Link**
-  - Submit production domain under **Paddle → My account → Settings → Website approval**.
-  - Once approved, set **Checkout → Checkout settings → Default payment link** to `https://<approved-domain>/checkout`.
+  - [x] `sayease.work` and `sayease.pages.dev` are Checkout approved (2026-12-14).
+  - [ ] Emailed Paddle on 2026-12-14 requesting access. After they grant it, set the default payment link to `https://sayease.work/checkout`.
 - [ ] **Payout Bank Details**
   - Add bank account under **Business account → Payouts → Payout settings**.
 - [ ] **End-to-End Live Smoke Test** (after verification + domain approval)
@@ -82,11 +84,11 @@
   - Bind custom domain (e.g., `sayease.app` / `sayease.work`) to Cloudflare Pages and update all links in `site/`, Google OAuth Branding, Chrome Web Store, and Paddle Website Approval.
   - Set up branded support email (e.g., `support@sayease.app` via Cloudflare Email Routing) to replace personal Gmail on public pages.
 - [ ] **Reminder — after `sayease.work` is Active, do these steps in order**
-  - Already done: `sayease.work` is on the `sayease` Pages project and was **Initializing**. `support@sayease.work` forwards to Gmail. Paddle has already approved `sayease.pages.dev` for Apple Pay and Checkout. Keep that approval until the new domain is approved.
-  1. When `sayease.work` shows **Active**, add `www.sayease.work` as its own custom domain, then open `https://sayease.work`.
-  2. In Paddle → **Website approval**, click **Add domain** and submit `https://sayease.work`. Each domain is approved separately. Also submit `www.sayease.work` if checkout will be opened from `www`.
-  3. After the new domain shows **Checkout approved**, set **Checkout → Default payment link** to `https://sayease.work/checkout`. Do not remove `sayease.pages.dev` before that.
-  4. In Google Auth Platform → Branding, change the home page, privacy policy, and terms URLs to `https://sayease.work`, `https://sayease.work/privacy`, and `https://sayease.work/terms`. Until this domain is Active, branding may stay on `https://sayease.pages.dev`.
+  - `https://sayease.work`, `https://www.sayease.work`, `/privacy`, and `/terms` returned 200 on 2026-12-14. `support@sayease.work` forwards to Gmail. Paddle has already approved `sayease.pages.dev`. Keep that approval until `sayease.work` is approved.
+  1. [x] `sayease.work` is Active, including `www.sayease.work`.
+  2. [x] `sayease.work` and `sayease.pages.dev` are both **Checkout approved** and **Apple Pay approved** (confirmed 2026-12-14 at [Website approval](https://vendors.paddle.com/settings/website-approval)).
+  3. [ ] **Waiting on Paddle access** — Emailed the Paddle team on 2026-12-14 requesting access. When they grant it, set **Default payment link** to `https://sayease.work/checkout` under [Hosted checkouts](https://vendors.paddle.com/settings/hosted-checkouts). Do not remove the `sayease.pages.dev` approval.
+  4. [x] Google Auth Platform branding home, privacy, and terms URLs point at `https://sayease.work`. Verification of that branding is still pending.
 - [ ] **Legal Pages Compliance Audit**
   - Verify `/terms`, `/privacy`, and `/refunds` all return `200 OK`, name **Paddle.com** as Merchant of Record, accurately describe **Zero Audio Retention** (Groq processing + no training), and reflect current free/paid limits.
   - Sync updated Chrome Privacy Policy Gist if Chrome Web Store still points to it.

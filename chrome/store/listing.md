@@ -2,7 +2,7 @@
 
 Copy each block into the matching field of the Chrome Web Store Developer Dashboard.
 
-- Contact email: jxs1211@gmail.com
+- Contact email: support@sayease.work
 - Privacy policy: https://gist.github.com/Jayflow1211/92a0f569f464f60836f8415a4b46e81b
 - Server host: sayease-api.sayease-jxs.workers.dev
 

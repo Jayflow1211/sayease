@@ -116,13 +116,15 @@ footer {
   <main class="container">
     <div class="legal-wrap">
       <h1>Privacy Policy</h1>
-      <div class="updated">Last updated: November 30, 2026</div>
-      <p>SayEase is a Chrome extension that turns your speech into text in the text box you are typing in. This policy explains what data the extension handles and where it goes.</p>
+      <div class="updated">Last updated: December 14, 2026</div>
+      <p>SayEase is a Chrome extension and a Windows desktop app that turn your speech into text in the text box you are typing in. This policy explains what SayEase handles and where it goes.</p>
 
       <h2>1. What SayEase Handles</h2>
       <ul>
         <li><strong>Your voice, only while you record.</strong> Recording starts when you tap the SayEase microphone (or Start Recording in the side panel) and stops when you tap it again, or after 60 seconds. SayEase never records in the background.</li>
-        <li><strong>An install ID.</strong> When you install SayEase, it creates a random ID on your computer. It is not linked to your name, email, or Google account. SayEase uses it to count your free minutes and manage usage limits.</li>
+        <li><strong>An install ID.</strong> When you install SayEase, it creates a random ID on your computer. That ID is not your name and is not your Google account. SayEase uses it to count your free minutes and manage usage limits.</li>
+        <li><strong>Google account information, only if you sign in.</strong> Sign-in is optional and is offered in the SayEase desktop app. SayEase requests the <code>openid</code>, <code>email</code>, and <code>profile</code> scopes. The sign-in exchange reads your Google account email address, name, and Google account ID. The desktop app stores the email address on your computer so it can show which account is signed in. The SayEase server uses the Google access token only to read that profile and does not save the token, the name, the account ID, or a profile photo.</li>
+        <li><strong>Text you select for AI Polish.</strong> When you highlight text and use AI Polish, only that selection is sent over HTTPS for proofreading or rewriting. The SayEase server does not save it.</li>
         <li><strong>Transcripts.</strong> The text that comes back is typed into the text box you chose and shown in the side panel. The 30 most recent transcripts are kept in Chrome's local extension storage (<code>chrome.storage.local</code>) on your computer.</li>
         <li><strong>Sites you switch off.</strong> If you turn SayEase off for a site, that site's hostname is stored locally in Chrome's extension storage.</li>
       </ul>
@@ -135,28 +137,36 @@ footer {
         <li><strong>Webpage content.</strong> SayEase does not read, collect, or send the content of the web pages you visit. It only checks which text box is focused so it can position the microphone and insert the transcript, and reads the current site's hostname so the side panel can offer a per-site toggle.</li>
       </ul>
 
-      <h2>3. What SayEase Does Not Do</h2>
+      <h2>3. Google API Services User Data Policy</h2>
+      <p>SayEase's use and transfer of information received from Google APIs to any other app adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <ul>
+        <li><strong>Purpose.</strong> Google user data is used only to identify the Google account you chose to sign in with on that device.</li>
+        <li><strong>No selling, advertising, or model training.</strong> SayEase does not sell Google user data, does not share it with advertisers, and does not use it to train generalized AI or machine-learning models.</li>
+        <li><strong>Retention and deletion.</strong> The signed-in email stays in the desktop app on your computer until you sign out or uninstall the app. You can remove SayEase's access in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google Account permissions</a>. To ask about data stored for your install, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
+      </ul>
+
+      <h2>4. What SayEase Does Not Do</h2>
       <ul>
         <li>It does not sell or transfer your data to third parties.</li>
         <li>It does not include analytics or advertising.</li>
         <li>It does not use your data for advertising, profiling, or to determine creditworthiness or for lending purposes.</li>
-        <li>It does not use your data for any purpose other than turning your speech into text, managing usage limits, and verifying paid access.</li>
+        <li>It does not use your data for any purpose other than turning your speech into text, polishing text you select, managing usage limits, verifying paid access, and identifying an optional Google sign-in on this device.</li>
       </ul>
 
-      <h2>4. Your Control</h2>
+      <h2>5. Your Control</h2>
       <ul>
         <li>Uninstalling the extension deletes the install ID, saved transcripts, and site settings from your computer.</li>
-        <li>To have your server-side usage or license record deleted, email <a href="mailto:jxs1211@gmail.com">jxs1211@gmail.com</a>.</li>
+        <li>To have your server-side usage or license record deleted, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
         <li>You can revoke microphone permission anytime in Chrome under <em>Settings &gt; Privacy and security &gt; Site settings</em>.</li>
       </ul>
 
-      <h2>5. Contact</h2>
-      <p>Questions or data deletion requests: <a href="mailto:jxs1211@gmail.com">jxs1211@gmail.com</a>.</p>
+      <h2>6. Contact</h2>
+      <p>Questions or data deletion requests: <a href="mailto:support@sayease.work">support@sayease.work</a>.</p>
     </div>
   </main>
   <footer>
   <div class="container footer-inner">
-    <div>© 2026 SayEase. All rights reserved. Support: <a href="mailto:jxs1211@gmail.com">jxs1211@gmail.com</a></div>
+    <div>© 2026 SayEase. All rights reserved. Support: <a href="mailto:support@sayease.work">support@sayease.work</a></div>
     <div class="footer-links">
       <a href="/#pricing">Pricing</a>
       <a href="/terms">Terms of Service</a>

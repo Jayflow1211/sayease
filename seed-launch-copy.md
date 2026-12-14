@@ -4,7 +4,7 @@
 * **正式安装链接**：`https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk`
 * **官网链接**：`https://sayease.pages.dev`
 * **早鸟测试码**：`EARLY20`（Paddle 限量 20 份，**仅限 Pro Monthly 首月 100% 减免**）
-* **反馈邮箱**：`jxs1211@gmail.com`
+* **反馈邮箱**：`support@sayease.work`
 
 > **合规红线（Chrome Web Store 政策）**
 > * **严禁**把 `EARLY20` 与“留五星好评”绑定（禁止 Incentivized Reviews）。
@@ -48,7 +48,7 @@
 **送 20 份首月 Pro 换真实反馈：**
 如果你每天也要写大量 Prompt 或邮件，装完免费 30 分钟不够用，可以在插件侧边栏点 Upgrade → 选 **Pro Monthly** → 结账时输入早鸟码 **`EARLY20`**（前 20 位首月 $0 免费体验，随时可取消）。
 
-唯一请求：用 2–3 天后，麻烦在评论区或发邮件到 `jxs1211@gmail.com` 告诉我 **1 个最让你不爽的地方**，或者哪个常用网站写不进去，下一版优先修。
+唯一请求：用 2–3 天后，麻烦在评论区或发邮件到 `support@sayease.work` 告诉我 **1 个最让你不爽的地方**，或者哪个常用网站写不进去，下一版优先修。
 ```
 
 ---
