@@ -674,7 +674,7 @@ func (s *shell) selectLanguage(code string) {
 	s.cfg.Language = code
 	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
 	s.mu.Unlock()
-	s.setStatus(ui.T("Dictation language updated.", "听说语言已更新。"), false)
+	s.setStatus(ui.T("Dictation language updated.", "听写语言已更新。"), false)
 	s.syncSettings()
 }
 

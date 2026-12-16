@@ -11,9 +11,18 @@ type SelectOption struct {
 	Label string
 }
 
-var UILocaleOptions = []SelectOption{
-	{Value: "en", Label: "English"},
-	{Value: "zh-CN", Label: "简体中文（中国大陆）"},
+// InterfaceLocaleOptions is the Settings language list. English mode uses an
+// English label so the default UI stays in English. The Chinese endonym appears
+// only after the user switches the interface to Simplified Chinese.
+func InterfaceLocaleOptions() []SelectOption {
+	label := "Chinese (Simplified)"
+	if Locale() == "zh-CN" {
+		label = "简体中文（中国大陆）"
+	}
+	return []SelectOption{
+		{Value: "en", Label: "English"},
+		{Value: "zh-CN", Label: label},
+	}
 }
 
 var (

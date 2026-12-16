@@ -38,7 +38,7 @@ Privacy
 Audio is sent to the SayEase server only while you record, transcribed by Groq's Whisper, and not stored. Transcripts stay on your computer. No analytics, no ads.
 
 Limits
-- Up to 60 seconds per recording.
+- Up to 3 minutes per recording.
 - Rich text editors, such as the Gmail message body, Google Docs, or Notion, are not supported yet.
 - Needs an internet connection.
 ```

@@ -226,4 +226,4 @@ Your answer directly shapes what I ship in v1.1.4 this week — really appreciat
 | **Day 3** | 发 **小红书**（外贸/AI 效率视频）+ **X 首发帖** | 验证 Gmail / Prompt 哪一类视频点击更高 | 统计 `EARLY20` 核销数 |
 | **Day 4** | 发 **Reddit `r/chrome_extensions`**（带 15–18s 录屏） | 测试英文圈对“拖拽麦克风 + 免注册”的反馈 | 汇总前 4 天反馈，冻结 `v1.1.4` 需求 |
 | **Day 5–6** | 发 **Reddit `r/SideProject`** + 在 `r/ChatGPT` / `r/ADHD` / `r/RSI` 精准回复 5–8 条旧帖 | 拿到第一批英文高频使用者与真实付费转化信号 | 回访 Day 1–3 种子用户 |
-| **Day 7** | 复盘漏斗数据（`npm run metrics`） | 明确核心付费场景，提审 `v1.1.4`（清假评价、14 天退款、Customer Portal/恢复 Pro、快捷键） | 评估是否具备打 Product Hunt / Show HN 的前置门槛 |
+| **Day 7** | 复盘漏斗数据（`npm run metrics`） | 明确核心付费场景，提审 `v1.1.4`（清假评价、周期末取消、Customer Portal/恢复 Pro、快捷键） | 评估是否具备打 Product Hunt / Show HN 的前置门槛 |

@@ -561,14 +561,14 @@ func (o *Onboarding) renderPricing(c *goui.Context, p Palette, status string, st
 						title: "Pro Monthly", blurb: "For everyday dictation",
 						price: "$8.49", period: "per month",
 						button: "Get Pro Monthly", includes: "Everything in Free, plus:",
-						points: []string{"Unlimited recording", "200 polishes a day", "14-day money-back guarantee"},
+						points: []string{"Up to 3 hours a day", "200 polishes a day", "Cancel anytime. Access lasts through the paid period."},
 						plan:   "monthly", popular: true, filled: true,
 					})
 					o.priceCard(c, p, priceCard{
 						title: "Pro Annual", blurb: "Same Pro, billed yearly",
 						price: "$6.83", period: "per month", billed: "$82 billed yearly",
 						button: "Get Pro Annual", includes: "Everything in Free, plus:",
-						points: []string{"Unlimited recording", "200 polishes a day", "14-day money-back guarantee"},
+						points: []string{"Up to 3 hours a day", "200 polishes a day", "Cancel anytime. Access lasts through the paid period."},
 						plan:   "yearly",
 					})
 				})

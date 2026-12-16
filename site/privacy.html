@@ -109,59 +109,55 @@ footer {
       <a href="/#pricing">Pricing</a>
       <a href="/terms">Terms</a>
       <a href="/privacy">Privacy</a>
-      <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+      <a class="btn btn-primary" href="/app">Get SayEase</a>
     </nav>
   </div>
 </header>
   <main class="container">
     <div class="legal-wrap">
       <h1>Privacy Policy</h1>
-      <div class="updated">Last updated: December 14, 2026</div>
-      <p>SayEase is a Chrome extension and a Windows desktop app that turn your speech into text in the text box you are typing in. This policy explains what SayEase handles and where it goes.</p>
+      <div class="updated">Last updated: December 15, 2026</div>
+      <p>SayEase turns speech into text. This policy explains what SayEase handles and where it goes.</p>
 
-      <h2>1. What SayEase Handles</h2>
+      <h2>1. What SayEase handles</h2>
       <ul>
-        <li><strong>Your voice, only while you record.</strong> Recording starts when you tap the SayEase microphone (or Start Recording in the side panel) and stops when you tap it again, or after 60 seconds. SayEase never records in the background.</li>
-        <li><strong>An install ID.</strong> When you install SayEase, it creates a random ID on your computer. That ID is not your name and is not your Google account. SayEase uses it to count your free minutes and manage usage limits.</li>
-        <li><strong>Google account information, only if you sign in.</strong> Sign-in is optional and is offered in the SayEase desktop app. SayEase requests the <code>openid</code>, <code>email</code>, and <code>profile</code> scopes. The sign-in exchange reads your Google account email address, name, and Google account ID. The desktop app stores the email address on your computer so it can show which account is signed in. The SayEase server uses the Google access token only to read that profile and does not save the token, the name, the account ID, or a profile photo.</li>
-        <li><strong>Text you select for AI Polish.</strong> When you highlight text and use AI Polish, only that selection is sent over HTTPS for proofreading or rewriting. The SayEase server does not save it.</li>
-        <li><strong>Transcripts.</strong> The text that comes back is typed into the text box you chose and shown in the side panel. The 30 most recent transcripts are kept in Chrome's local extension storage (<code>chrome.storage.local</code>) on your computer.</li>
-        <li><strong>Sites you switch off.</strong> If you turn SayEase off for a site, that site's hostname is stored locally in Chrome's extension storage.</li>
+        <li><strong>Your voice, only while you record.</strong> SayEase does not record in the background. Recording starts when you start it and stops when you stop it or cancel.</li>
+        <li><strong>Transcripts and dictionary.</strong> SayEase inserts the transcript where you are typing. That insert uses the clipboard only for the moment of pasting. SayEase keeps it out of clipboard history and restores your previous clipboard text when that is still possible. Recent transcripts, and the words in your Personal Dictionary, stay on your device. A local troubleshooting log on your device may also include the dictated text. SayEase does not upload that log. When a recording is transcribed in the cloud, those dictionary words are included in that request so names can be spelled correctly. SayEase does not keep a copy of them after the request. If you turn SayEase off for a site, that site name stays on your device.</li>
+        <li><strong>The app you are typing in.</strong> SayEase reads the name of the app you are using, on your device, only to choose a short formatting label, such as email, chat, code, or general. The window title itself is not uploaded. That short label may be sent with the transcription request.</li>
       </ul>
 
-      <h2>2. Where Your Data Goes</h2>
+      <h2>2. Where your data goes</h2>
       <ul>
-        <li><strong>Recordings.</strong> Each recording is sent once over HTTPS to the SayEase server, which forwards it to Groq's speech-to-text API and returns the punctuated text. Groq's handling of that request is covered by the <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener">Groq Privacy Policy</a>. The SayEase server does not save your audio or transcript, does not write them to logs, and never uses them to train AI models.</li>
-        <li><strong>Usage counts.</strong> The SayEase server stores your install ID, how many seconds you have recorded, and your usage tier. To prevent abuse of free minutes, it also stores a daily count of free seconds per network, keyed by a one-way hash of your IP address. The raw IP address is not stored.</li>
-        <li><strong>Payments &amp; billing.</strong> Paid plans (Monthly, Yearly, and Lifetime) are processed securely by <strong>Paddle.com</strong> (our Merchant of Record). SayEase does not collect or store your credit card details. We store only minimal subscription or license status linked to your install ID or checkout email to verify active plans.</li>
-        <li><strong>Webpage content.</strong> SayEase does not read, collect, or send the content of the web pages you visit. It only checks which text box is focused so it can position the microphone and insert the transcript, and reads the current site's hostname so the side panel can offer a per-site toggle.</li>
+        <li><strong>Recordings.</strong> A cloud transcription is sent once over HTTPS to the SayEase server, which forwards it to Groq’s speech-to-text API and returns the text. Groq’s handling of that request is covered by the <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener">Groq Privacy Policy</a>. The SayEase server does not save your audio or transcript, does not write them to logs, and does not use them to train AI models. If the cloud service is unavailable, SayEase may transcribe that attempt on your device. That on-device attempt is not uploaded.</li>
+        <li><strong>Usage counts.</strong> The SayEase server stores your install ID, how many seconds you have recorded, and your usage tier. To limit abuse of free minutes, it also stores a daily count of free seconds per network, keyed by a one-way hash of your IP address. The raw IP address is not stored.</li>
+        <li><strong>Payments.</strong> Paid plans (Monthly, Yearly, and Lifetime) are processed by <strong>Paddle.com</strong>, our Merchant of Record. SayEase does not collect or store your card number. We store only the subscription or license status needed to tell whether Pro is active, linked to your install ID or checkout email.</li>
+        <li><strong>Web pages.</strong> SayEase does not read, collect, or send the contents of the pages you visit. It checks which text box is focused so it can insert the transcript.</li>
       </ul>
 
       <h2>3. Google API Services User Data Policy</h2>
-      <p>SayEase's use and transfer of information received from Google APIs to any other app adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <p>SayEase’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
       <ul>
         <li><strong>Purpose.</strong> Google user data is used only to identify the Google account you chose to sign in with on that device.</li>
         <li><strong>No selling, advertising, or model training.</strong> SayEase does not sell Google user data, does not share it with advertisers, and does not use it to train generalized AI or machine-learning models.</li>
-        <li><strong>Retention and deletion.</strong> The signed-in email stays in the desktop app on your computer until you sign out or uninstall the app. You can remove SayEase's access in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google Account permissions</a>. To ask about data stored for your install, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
+        <li><strong>Retention and deletion.</strong> The signed-in email stays on your computer until you sign out or delete the local SayEase data. You can remove SayEase’s access in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">Google Account permissions</a>. To ask about data stored for your install, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
       </ul>
 
-      <h2>4. What SayEase Does Not Do</h2>
+      <h2>4. What SayEase does not do</h2>
       <ul>
-        <li>It does not sell or transfer your data to third parties.</li>
-        <li>It does not include analytics or advertising.</li>
-        <li>It does not use your data for advertising, profiling, or to determine creditworthiness or for lending purposes.</li>
-        <li>It does not use your data for any purpose other than turning your speech into text, polishing text you select, managing usage limits, verifying paid access, and identifying an optional Google sign-in on this device.</li>
+        <li>It does not sell your data or share it with advertisers.</li>
+        <li>It does not include advertising, and it does not use your data for advertising, profiling, creditworthiness, or lending.</li>
+        <li>It does not use your data for any purpose other than turning speech into text, formatting that text for the app you are using, managing usage limits, verifying paid access, and identifying an optional Google sign-in on this device.</li>
       </ul>
 
-      <h2>5. Your Control</h2>
+      <h2>5. Your control</h2>
       <ul>
-        <li>Uninstalling the extension deletes the install ID, saved transcripts, and site settings from your computer.</li>
-        <li>To have your server-side usage or license record deleted, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
-        <li>You can revoke microphone permission anytime in Chrome under <em>Settings &gt; Privacy and security &gt; Site settings</em>.</li>
+        <li>Uninstalling SayEase removes the app. Recent transcripts, your Personal Dictionary, and the signed-in email stay on your device until you clear them in SayEase, sign out, or delete SayEase’s local data.</li>
+        <li>To ask for deletion of the server-side usage or license record, email <a href="mailto:support@sayease.work">support@sayease.work</a>.</li>
+        <li>You can turn off microphone access in your device settings.</li>
       </ul>
 
       <h2>6. Contact</h2>
-      <p>Questions or data deletion requests: <a href="mailto:support@sayease.work">support@sayease.work</a>.</p>
+      <p>Questions or deletion requests: <a href="mailto:support@sayease.work">support@sayease.work</a>.</p>
     </div>
   </main>
   <footer>
@@ -171,7 +167,7 @@ footer {
       <a href="/#pricing">Pricing</a>
       <a href="/terms">Terms of Service</a>
       <a href="/privacy">Privacy Policy</a>
-      <a href="/refunds">Refund Policy</a>
+      <a href="/refunds">Cancellation</a>
     </div>
   </div>
 </footer>

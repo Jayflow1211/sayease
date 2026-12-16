@@ -228,7 +228,7 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 	SetLocale("zh-CN")
 	dash.Update("zh-CN", langs, "zh", []string{"Default Mic"}, "Default Mic", []string{"SayEase"}, "user@gmail.com", "free", 25, true, false)
 	tester.Frame()
-	if !tester.HasText("界面语言") || !tester.HasText("听说语言") {
+	if !tester.HasText("界面语言") || !tester.HasText("听写语言") {
 		t.Fatalf("expected Chinese Settings language labels after locale switch, got %v", tester.Texts())
 	}
 	SetLocale("en")

@@ -100,7 +100,7 @@
 
 待测试版验证核心留存、并确定全面启用 Paddle 收款后推进：
 
-* [ ] **收口支付代码与配置**：在生产环境配置 Paddle client token 与 webhook 密钥，跑通一笔真实小额支付、续费与取消/退款回调；清理旧版 Lemon Squeezy 代码与环境变量残留（`lemon.ts`、`LEMON_WEBHOOK_SECRET`）。
+* [ ] **收口支付代码与配置**：在生产环境配置 Paddle client token 与 webhook 密钥，跑通一笔真实小额支付、续费与周期末取消回调；清理旧版 Lemon Squeezy 代码与环境变量残留（`lemon.ts`、`LEMON_WEBHOOK_SECRET`）。不提供退款。
 * [ ] **调整发布脚本自动提审判断**：目前 `scripts/release.mjs` 在未检测到三档静态 `CHECKOUT_` 链接时仅上传草稿、不提交审核；正式切换 Paddle 后需同步更新该判断逻辑。
 * [ ] **更新合规与隐私声明**：在 `privacy-policy.md` 及线上 Gist 中补充 Paddle 名称及其接收的支付数据说明；在 Chrome 商店后台勾选“含应用内购买”。
 * [ ] **升级商店视觉素材并公开发布**：补齐带卖点标注的 `1280×800` 高清截图（包含完整价格/Pro 展示）与宣传图，将可见性从 **Unlisted** 切换为 **Public**。

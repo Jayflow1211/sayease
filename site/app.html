@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Get SayEase Desktop App — Private Local Voice Typing</title>
+  <title>Get SayEase</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="Download SayEase for Windows (Beta) or join macOS Early Access. Press Right Alt to dictate locally in Slack, VS Code, Notion, Word, Gmail, and every app — 100% offline privacy.">
+  <meta name="description" content="Download SayEase. Press Right Alt to dictate into the app you are using. Audio is used to return text and is not kept.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -258,54 +258,52 @@ footer {
         <a href="/#features">Features</a>
         <a href="/terms">Terms</a>
         <a href="/privacy">Privacy</a>
-        <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
       </nav>
     </div>
   </header>
 
   <section class="hero">
     <div class="container">
-      <div class="pill">100% Local &amp; Offline · Free Beta · No Sign-up</div>
-      <h1>Speak in Every App on Your Computer</h1>
-      <p class="lead">Press <strong>Right Alt</strong> to dictate into Slack, VS Code, Notion, Word, Notepad, and every desktop app. Speech recognition runs 100% locally on your device.</p>
+      <div class="pill">30 free minutes · No sign-up</div>
+      <h1>Speak instead of typing</h1>
+      <p class="lead">SayEase turns speech into text in the app you are using. Press <strong>Right Alt</strong> to start, then press it again to insert the text. Audio is sent only to return text, then discarded.</p>
 
       <div class="download-grid">
         <div class="panel-card featured">
           <div>
             <div class="badge-row">
               <span class="badge">Available Now · Beta v0.1.0</span>
-              <span class="badge muted">Windows 10 / 11 (x64)</span>
             </div>
-            <h2>SayEase for Windows</h2>
-            <p class="sub">Lightweight native installer (~10 MB). Runs silently in your system tray with zero audio sent to the cloud.</p>
+            <h2>SayEase</h2>
+            <p class="sub">A small installer, about 10 MB. SayEase runs quietly and uploads a recording only while you are dictating. SayEase does not keep the audio.</p>
             <ol class="steps">
               <li>Download and run <strong>SayEase-Setup-0.1.0.exe</strong>.</li>
-              <li>Pick a local speech model in the Welcome screen (28 MB starter or 465 MB Pro).</li>
+              <li>Allow the microphone when SayEase asks. Google sign-in is optional.</li>
               <li>Press <strong>Right Alt</strong> in any app to speak, and press again to insert.</li>
             </ol>
           </div>
           <div>
-            <a class="btn btn-primary" style="width:100%" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download for Windows (Beta)</a>
-            <p class="meta-note">First beta build is unsigned — if Windows SmartScreen appears, click <strong>More info → Run anyway</strong>.</p>
+            <a class="btn btn-primary" style="width:100%" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
+            <p class="meta-note">This beta build is unsigned. If your device warns that the publisher is unknown, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
           </div>
         </div>
 
         <div class="panel-card">
           <div>
             <div class="badge-row">
-              <span class="badge muted">Coming Next</span>
-              <span class="badge muted">macOS Apple Silicon</span>
+              <span class="badge muted">Notify me</span>
             </div>
-            <h2>SayEase for Mac</h2>
-            <p class="sub">Native Metal-accelerated dictation for M1–M4 Macs with Right Option shortcut and Apple notarization.</p>
+            <h2>SayEase, when you are ready</h2>
+            <p class="sub">Leave your email if you want one note when a SayEase download is ready for you.</p>
           </div>
           <form id="waitlist-form">
-            <label class="field-label" for="email">Get notified when macOS beta drops</label>
+            <label class="field-label" for="email">Email</label>
             <div class="email-row">
               <input id="email" class="email-input" type="email" required autocomplete="email" placeholder="you@example.com">
               <button id="submit-btn" class="btn btn-outline" type="submit">Notify Me</button>
             </div>
-            <p class="meta-note">One email when Mac beta is ready. No spam, ever.</p>
+            <p class="meta-note">One email. No spam.</p>
             <div id="status-msg" class="status-msg" role="status" hidden></div>
           </form>
         </div>
@@ -318,11 +316,11 @@ footer {
       <div class="grid-3">
         <div class="card">
           <h3>Works Everywhere</h3>
-          <p>Slack, VS Code, Cursor, Notion, Microsoft Word, Notepad, Discord — press Right Alt and speak into any focused window.</p>
+          <p>Slack, VS Code, Cursor, Notion, Microsoft Word, Notepad, Discord — press Right Alt and SayEase types into the app you are using.</p>
         </div>
         <div class="card">
-          <h3>100% Local Privacy</h3>
-          <p>Speech recognition runs entirely on your computer. Your microphone audio and transcripts never leave your device.</p>
+          <h3>Audio is not kept</h3>
+          <p>A recording is sent to return text, then discarded. SayEase does not store the audio and does not use your speech to train models. If the cloud service is unavailable, that attempt can be transcribed on your computer instead.</p>
         </div>
         <div class="card">
           <h3>Fast &amp; Lightweight</h3>
@@ -363,11 +361,11 @@ footer {
           var res = await fetch(API, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, os: "mac", installId: installId || undefined })
+            body: JSON.stringify({ email: email, os: "notify", installId: installId || undefined })
           });
           if (!res.ok) throw new Error("request_failed");
           statusMsg.className = "status-msg ok";
-          statusMsg.textContent = "You're on the macOS list! We'll email you as soon as the Mac beta is ready.";
+          statusMsg.textContent = "You're on the list. We'll email you when SayEase is ready for you.";
           statusMsg.hidden = false;
           submitBtn.textContent = "Joined ✓";
           emailInput.value = "";

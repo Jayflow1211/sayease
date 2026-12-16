@@ -166,7 +166,7 @@ func (d *Dashboard) View(c *goui.Context) {
 				if plan != "pro" {
 					goui.Box(c).WidthPercent(100).Padding(14).Radius(14).Background(p.Bg).Border(1, p.Border).Children(func() {
 						goui.Column(c).Gap(10).Children(func() {
-							goui.Text(c, T("Get unlimited", "升级无限版")).FontSize(13).Bold().TextColor(p.Ink)
+							goui.Text(c, T("Get Pro", "升级到 Pro")).FontSize(13).Bold().TextColor(p.Ink)
 							goui.Row(c).AlignItems(goui.Center).Justify(goui.SpaceBetween).Children(func() {
 								goui.Text(c, fmt.Sprintf(T("%d%% used", "已用 %d%%"), usagePct)).FontSize(12).Bold().TextColor(p.Muted)
 								goui.Text(c, T("Free", "免费")).FontSize(11.5).TextColor(p.SlateLight)
@@ -271,7 +271,7 @@ func (d *Dashboard) renderAccount(c *goui.Context, p Palette, email, plan string
 				if plan != "pro" {
 					goui.Text(c, fmt.Sprintf(T("Free quota used: %d%%", "免费额度已用：%d%%"), usagePct)).FontSize(12.5).TextColor(p.Muted)
 				} else {
-					goui.Text(c, T("Unlimited dictation active", "无限语音输入已生效")).FontSize(12.5).TextColor(p.TealDark)
+					goui.Text(c, T("Up to 3 hours a day", "每天最多 3 小时")).FontSize(12.5).TextColor(p.TealDark)
 				}
 			})
 			if plan != "pro" {
@@ -313,7 +313,7 @@ func (d *Dashboard) renderSettings(c *goui.Context, p Palette, languages []core.
 					goui.Text(c, T("Interface Language", "界面语言")).FontSize(14).Bold().TextColor(p.Ink)
 					goui.Text(c, T("Choose the language used for the user interface.", "选择用户界面使用的语言。")).FontSize(12.5).TextColor(p.Muted)
 				})
-				if DropdownSelect(c, &d.selLocale, UILocaleOptions) && d.cb.OnSelectUILocale != nil {
+				if DropdownSelect(c, &d.selLocale, InterfaceLocaleOptions()) && d.cb.OnSelectUILocale != nil {
 					next := d.selLocale
 					go d.cb.OnSelectUILocale(next)
 				}
@@ -321,11 +321,10 @@ func (d *Dashboard) renderSettings(c *goui.Context, p Palette, languages []core.
 
 			goui.Box(c).WidthPercent(100).Height(1).Background(p.Border)
 
-			// Dictation Language (听说语言)
 			goui.Row(c).AlignItems(goui.Center).Justify(goui.SpaceBetween).Gap(16).Children(func() {
 				goui.Column(c).Grow(1).Gap(3).Children(func() {
-					goui.Text(c, T("Dictation Language", "听说语言")).FontSize(14).Bold().TextColor(p.Ink)
-					goui.Text(c, T("Choose the language you speak when dictating.", "选择语音听写时使用的听说语言。")).FontSize(12.5).TextColor(p.Muted)
+					goui.Text(c, T("Dictation Language", "听写语言")).FontSize(14).Bold().TextColor(p.Ink)
+					goui.Text(c, T("Choose the language you speak when dictating.", "选择语音听写时使用的语言。")).FontSize(12.5).TextColor(p.Muted)
 				})
 				if DropdownSelect(c, &d.selLang, langOpts) && d.cb.OnSelectLanguage != nil {
 					next := d.selLang
@@ -460,8 +459,8 @@ func (d *Dashboard) renderAbout(c *goui.Context, p Palette) {
 					go d.cb.OnOpenOnboarding()
 				}
 			})
-			aboutLinkRow(c, p, T("Privacy Policy", "隐私政策"), "https://sayease.pages.dev/privacy", d.cb.OnOpenURL)
-			aboutLinkRow(c, p, T("Terms of Service", "服务条款"), "https://sayease.pages.dev/terms", d.cb.OnOpenURL)
+			aboutLinkRow(c, p, T("Privacy Policy", "隐私政策"), "https://sayease.work/privacy", d.cb.OnOpenURL)
+			aboutLinkRow(c, p, T("Terms of Service", "服务条款"), "https://sayease.work/terms", d.cb.OnOpenURL)
 		})
 	})
 }

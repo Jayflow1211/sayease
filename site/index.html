@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SayEase — Voice Typing &amp; 1-Click AI Polish for Chrome</title>
+  <title>SayEase — Speak instead of typing</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="Press Right Alt to speak in Gmail, ChatGPT, Claude &amp; Gemini. Highlight any text to Proofread, turn into Email, make Shorter, or Remember custom words. Free in Chrome, no sign-up.">
+  <meta name="description" content="SayEase turns speech into text in the app you are using. Press Right Alt to start. 30 free minutes, no sign-up.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -116,6 +116,13 @@ footer {
   margin: 14px auto 0;
   color: var(--muted);
   font-size: 17px;
+}
+.hero-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 22px;
 }
 
 .demo-section { padding: 8px 0 64px; }
@@ -252,38 +259,33 @@ footer {
       <nav class="nav-links">
         <a href="#demo">Demo</a>
         <a href="#features">Features</a>
-        <a href="/app">Desktop App</a>
         <a href="#pricing">Pricing</a>
         <a href="/terms">Terms</a>
         <a href="/privacy">Privacy</a>
-        <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
       </nav>
     </div>
   </header>
 
   <section class="hero">
     <div class="container">
-      <div class="pill">Chrome Extension · Right Alt to Speak · Free in Chrome</div>
-      <h1>Speak Instead of Typing</h1>
-      <p><strong>SayEase</strong> is a voice-to-text dictation and text-polishing app for Chrome and Windows. Signing in with Google is optional and only identifies the account on that device. SayEase processes speech and text you select. It does not generate, edit, or process images.</p>
+      <div class="pill">Right Alt · 30 free minutes</div>
+      <h1>Speak instead of typing</h1>
+      <p>SayEase turns speech into text in the app you are already using. Press <strong>Right Alt</strong> to start, speak, and press it again. SayEase inserts the text. Audio is used to return text and is not kept.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
+      </div>
     </div>
   </section>
 
   <section id="demo" class="demo-section">
     <div class="container">
       <div class="demo-shell">
-        <div class="demo-tabs" role="tablist" aria-label="SayEase demo scenarios">
-          <button class="demo-tab" type="button" role="tab" aria-selected="true" data-demo="video">▶ Product Video (36s)</button>
-          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="polish">✦ AI Polish &amp; Remember</button>
-          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="ai">AI Prompts (ChatGPT &amp; Claude)</button>
-          <button class="demo-tab" type="button" role="tab" aria-selected="false" data-demo="draggable">Draggable Mic Widget</button>
-        </div>
         <div class="demo-stage" id="demo-stage">
           <video id="demo-video" src="assets/sayease-demo-1080p.mp4" poster="assets/demo-video-poster.png" autoplay muted playsinline controls></video>
-          <img id="demo-image" src="assets/demo-polish.png" alt="Highlight any text and polish it in one click with SayEase" hidden>
         </div>
         <p class="demo-caption" id="demo-caption">
-          <strong>36s Full Walkthrough:</strong> Press <strong>Right Alt</strong> to speak in Gmail, click <strong>✦</strong> to polish into a clean email with 1-click Undo, save custom words with <strong>Remember</strong>, and dictate in ChatGPT.
+          <strong>36s walkthrough:</strong> Press <strong>Right Alt</strong> to start, speak, and press it again to insert the text.
         </p>
       </div>
     </div>
@@ -291,32 +293,32 @@ footer {
 
   <section id="features" class="section">
     <div class="container">
-      <h2 class="section-title">Built for Everyday Browser Writing</h2>
-      <p class="section-sub">Fast, lightweight voice typing and AI polish on Windows, Mac, and Chromebooks.</p>
+      <h2 class="section-title">How SayEase works</h2>
+      <p class="section-sub">SayEase types into the app you are already using.</p>
       <div class="grid-3">
         <div class="card">
-          <h3>Right Alt 1-Tap Dictation</h3>
-          <p>Tap Right Alt (Right Option on Mac) in any input to start or stop speaking — up to 3 minutes per recording, with automatic punctuation and filler cleanup.</p>
+          <h3>Right Alt to speak</h3>
+          <p>Press Right Alt to start. Press it again to finish, or press Escape to cancel. SayEase does not record in the background.</p>
         </div>
         <div class="card">
-          <h3>1-Click AI Polish (✦)</h3>
-          <p>Highlight any phrase or paragraph and click ✦ below your selection to Proofread, turn into a polite Email, or make it Shorter — with instant 1-click Undo.</p>
+          <h3>Pastes into the app you are using</h3>
+          <p>Slack, VS Code, Cursor, Notion, Word, Notepad, and other apps. The text goes in at the cursor.</p>
         </div>
         <div class="card">
-          <h3>Personal Dictionary (Remember)</h3>
-          <p>Highlight any product name, colleague name, or catchphrase and click Remember right in place so SayEase recognizes it accurately every time you speak.</p>
+          <h3>Personal dictionary</h3>
+          <p>Save names and product terms on this computer so SayEase spells them the way you do.</p>
         </div>
         <div class="card">
-          <h3>Gmail &amp; AI Workspaces</h3>
-          <p>Works seamlessly in Gmail Compose, ChatGPT, Claude, Gemini, and standard web forms. Dictated prompts activate Send buttons automatically.</p>
+          <h3>Optional Google sign-in</h3>
+          <p>You can use the free minutes without an account. Sign in only if you want this computer to show which Google account is signed in.</p>
         </div>
         <div class="card">
-          <h3>Draggable Floating Widget</h3>
-          <p>Drag the green dot or microphone anywhere around your input box so it never blocks original buttons or toolbars.</p>
+          <h3>Audio is not kept</h3>
+          <p>A recording is sent to return text, then discarded. SayEase does not store the audio and does not use it to train models.</p>
         </div>
         <div class="card">
-          <h3>Private by Design</h3>
-          <p>Audio and highlighted text are processed in real time and discarded immediately. SayEase never stores recordings or trains on your data.</p>
+          <h3>Small installer</h3>
+          <p>About 10 MB. SayEase installs for your user account and can start when you sign in.</p>
         </div>
       </div>
     </div>
@@ -325,7 +327,7 @@ footer {
   <section id="pricing" class="section">
     <div class="container">
       <h2 class="section-title">Simple, Transparent Pricing</h2>
-      <p class="section-sub">Start with 30 free minutes + 50 free daily AI polishes — no sign-up required. Upgrade anytime in one click from the SayEase Side Panel.</p>
+      <p class="section-sub">Start with 30 free minutes. No sign-up required. Download SayEase, then upgrade inside SayEase when you want Pro.</p>
       <div class="grid-3" id="pricing-grid">
         <div class="card price-card" data-plan="monthly" tabindex="0">
           <div>
@@ -333,13 +335,13 @@ footer {
             <div class="price">$8.49<span> / month</span></div>
             <p>For everyday use — billed monthly.</p>
             <ul class="price-list">
-              <li>Unlimited recording time</li>
+              <li>Up to 3 hours a day</li>
               <li>200 daily AI polishes</li>
               <li>Priority support</li>
-              <li>14-day money-back guarantee</li>
+              <li>Cancel anytime. Access lasts through the paid period.</li>
             </ul>
           </div>
-          <a class="btn btn-outline plan-cta" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+          <a class="btn btn-outline plan-cta" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
         </div>
 
         <div class="card price-card featured" data-plan="yearly" tabindex="0">
@@ -348,13 +350,13 @@ footer {
             <div class="price">$6.83<span> / month</span></div>
             <p>For everyday use — billed annually ($82/year).</p>
             <ul class="price-list">
-              <li>Unlimited recording time</li>
+              <li>Up to 3 hours a day</li>
               <li>200 daily AI polishes</li>
               <li>Priority support</li>
-              <li>14-day money-back guarantee</li>
+              <li>Cancel anytime. Access lasts through the paid period.</li>
             </ul>
           </div>
-          <a class="btn btn-primary plan-cta" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+          <a class="btn btn-primary plan-cta" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
         </div>
 
         <div class="card price-card" data-plan="lifetime" tabindex="0">
@@ -363,13 +365,13 @@ footer {
             <div class="price">$260.00<span> one-time</span></div>
             <p>Pay once, use forever — limited time offer.</p>
             <ul class="price-list">
-              <li>Unlimited recording time</li>
+              <li>Up to 3 hours a day</li>
               <li>200 daily AI polishes</li>
               <li>Future updates included</li>
-              <li>14-day money-back guarantee</li>
+              <li>One-time purchase. It does not renew.</li>
             </ul>
           </div>
-          <a class="btn btn-outline plan-cta" href="https://chromewebstore.google.com/detail/jkbdnagkhjbifmlgkkanhandgcdakmfk" target="_blank" rel="noopener">Start Free in Chrome</a>
+          <a class="btn btn-outline plan-cta" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download SayEase</a>
         </div>
       </div>
     </div>
@@ -382,79 +384,13 @@ footer {
         <a href="#pricing">Pricing</a>
         <a href="/terms">Terms of Service</a>
         <a href="/privacy">Privacy Policy</a>
-        <a href="/refunds">Refund Policy</a>
+        <a href="/refunds">Cancellation</a>
       </div>
     </div>
   </footer>
 
   <script>
     (function () {
-      var DEMOS = {
-        video: {
-          type: "video",
-          src: "assets/sayease-demo-1080p.mp4",
-          poster: "assets/demo-video-poster.png",
-          caption: "<strong>36s Full Walkthrough:</strong> Press <strong>Right Alt</strong> to speak in Gmail, click <strong>✦</strong> to polish into a clean email with 1-click Undo, save custom words with <strong>Remember</strong>, and dictate in ChatGPT."
-        },
-        polish: {
-          type: "image",
-          image: "assets/demo-polish.png",
-          alt: "Highlight any text and polish it in one click with SayEase",
-          caption: "<strong>1-Click AI Polish &amp; Remember:</strong> Highlight text in Gmail or any web input, click <strong>✦</strong> below your selection without covering a word, and undo in one click."
-        },
-        ai: {
-          type: "image",
-          image: "assets/demo-ai-chats.png",
-          alt: "Dictating prompts into ChatGPT, Claude, and Gemini with SayEase",
-          caption: "<strong>AI Chats:</strong> Think out loud with natural pauses — SayEase removes fillers, adds punctuation, and activates the Send button automatically."
-        },
-        draggable: {
-          type: "image",
-          image: "assets/demo-draggable.png",
-          alt: "Dragging the SayEase floating microphone widget away from webpage buttons",
-          caption: "<strong>Draggable Mic:</strong> Grab the green dot or microphone and move it anywhere around your input box so it never blocks original buttons."
-        }
-      };
-
-      var tabs = document.querySelectorAll(".demo-tab");
-      var stage = document.getElementById("demo-stage");
-      var img = document.getElementById("demo-image");
-      var video = document.getElementById("demo-video");
-      var caption = document.getElementById("demo-caption");
-
-      function selectDemo(key) {
-        var item = DEMOS[key];
-        if (!item) return;
-        tabs.forEach(function (tab) {
-          tab.setAttribute("aria-selected", tab.dataset.demo === key ? "true" : "false");
-        });
-        caption.innerHTML = item.caption;
-        if (item.type === "video") {
-          stage.classList.remove("shot-ratio");
-          img.hidden = true;
-          video.hidden = false;
-          if (video.getAttribute("src") !== item.src) {
-            video.setAttribute("src", item.src);
-            video.poster = item.poster;
-            video.load();
-          }
-          video.play().catch(function () {});
-        } else {
-          stage.classList.add("shot-ratio");
-          video.pause();
-          video.hidden = true;
-          img.hidden = false;
-          img.src = item.image;
-          img.alt = item.alt;
-        }
-      }
-
-      tabs.forEach(function (tab) {
-        tab.addEventListener("click", function () {
-          selectDemo(tab.dataset.demo);
-        });
-      });
-
       var priceCards = document.querySelectorAll(".price-card");
       function selectPlanCard(selected) {
         priceCards.forEach(function (card) {

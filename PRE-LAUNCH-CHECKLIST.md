@@ -24,9 +24,8 @@
 
 ## 2. Payments & Billing — Paddle Live Go-Live (P0 before charging)
 
-- [ ] **Confirm Production Worker Secrets** (from `server/`):
-  - `npx wrangler secret put PADDLE_API_KEY` (`pdl_live_apikey_…`)
-  - `npx wrangler secret put PADDLE_WEBHOOK_SECRET` (signing secret from live notification destination `ntfset_01m8p10qya5qrdtn5x89v8cj5f` — **never delete/recreate an existing live destination**).
+- [x] **Confirm Production Worker Secrets** (from `server/`):
+  - Confirmed 2026-12-15: `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET` are set on the live Worker. Do not delete or recreate the live notification destination `ntfset_01m8p10qya5qrdtn5x89v8cj5f`.
 - [ ] **Complete Paddle Business Verification**
   - Finish onboarding verification in Paddle Dashboard (currently `pending`).
 - [ ] **Website Approval & Default Payment Link**
@@ -35,7 +34,9 @@
 - [ ] **Payout Bank Details**
   - Add bank account under **Business account → Payouts → Payout settings**.
 - [ ] **End-to-End Live Smoke Test** (after verification + domain approval)
-  - Verify 1 controlled real transaction, webhook IP allowlist (`https://api.paddle.com/ips`), signature verification, Pro entitlement grant, and cancellation/refund revocation.
+  - [x] One live cancellation and one live refund were completed on 2026-12-15. Both revoked Pro through the webhook.
+  - SayEase does not offer refunds. The user-facing action is cancel-at-period-end, tracked in section 8.
+  - Still open: confirm the webhook IP allowlist (`https://api.paddle.com/ips`) on the live destination.
 - [ ] **Cross-Platform Account Entitlements** *(when launching paid Desktop Pro)*
   - Add `users` table in Cloudflare D1 linking `google_sub` / `email` ↔ `install_id` ↔ Paddle `customer_id` / `subscription_id` so one Pro subscription unlocks Chrome + Windows + macOS + future Mobile.
 
@@ -116,9 +117,15 @@
 - [ ] **P0 — Desktop subscribe and unsubscribe** *(blocks paid desktop scaling; plan in `desktop-marketing.md` §5)*
   - **Subscribe:** Settings → Account and the sidebar Upgrade start the same in-app checkout as onboarding (`POST /v1/checkout` → browser → poll until Pro). A Google account that is already Pro on the extension is Pro on desktop with no second charge.
   - **Unsubscribe:** Settings → Account → Manage subscription opens the Paddle Customer Portal. Cancel-at-period-end keeps Pro until the renewal date and the UI says `Pro until <date>`. An approved refund or cancel-now drops Pro on the next status refresh. Free minutes already used stay used.
-  - Done when one desktop install completes a monthly subscribe, a period-end cancel that still shows Pro, and a refund that returns the user to Free.
+  - Done when one desktop install completes a monthly subscribe and a period-end cancel that still shows Pro until the date already paid for.
 - [ ] **Main Dashboard Window** — Left sidebar (`Home / History / Dictionary / Settings`) with 1-click copy of recent local dictation history.
 - [x] **Subtle Start/Stop/Processing Audio Chimes** — Soft synthesized chimes for app ready, recording start, processing loop, and completion resolve (toggleable in Settings).
 - [ ] **Phase B — Ask Anything (`Right Alt + Space`)** — Voice Q&A + voice commands on selected text.
 - [ ] **Phase C — Instant Voice Translation (`Right Alt + Right Shift`)** — Speak in native language, insert directly in target language.
 - [ ] **Phase D — Mobile Apps (iOS / Android)** — Cloud-backed dictation sharing the same Google account, Personal Dictionary, and Paddle Pro subscription.
+
+---
+
+## 8. Next sprint
+
+- [ ] **Cancel at the end of the billing period.** SayEase does not offer refunds. A subscriber who is unsatisfied cancels. Paddle Billing `POST /subscriptions/{subscription_id}/cancel` accepts `effective_from: "next_billing_period"`, which keeps the subscription `active` and sets `scheduled_change.action` to `cancel`. Paddle sends `subscription.canceled` when the period ends. The Worker ignores `subscription.updated` and revokes Pro only on `subscription.canceled`, so this already keeps Pro until that event. Next sprint: the user-facing cancel must call `effective_from: "next_billing_period"` and the app must show `Pro until <date>`. Do not add a refund action.

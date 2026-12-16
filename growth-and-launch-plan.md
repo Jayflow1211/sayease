@@ -31,7 +31,7 @@
 
 ### 缺口 1：信任与合规硬伤（发 Reddit / Show HN 极易翻车）
 * [x] **清理 `chrome/static/pricing.html` 中的假好评**：已移除 `Nicholas Cino` 假评价及其样式。
-* [x] **统一退款周期文案**：已将 `chrome/static/pricing.html` 全部统一为 **14-day money-back guarantee**，与官网 `site/index.html` / `site/refunds.html` 一致。
+* [x] **统一退款周期文案**：已将 `chrome/static/pricing.html` 全部统一为 **14-day money-back guarantee**，与官网 `site/index.html` / `site/refunds.html` 一致。2026-12-15 起不再提供退款，现行文案改为取消订阅，已付周期结束前仍可使用。
 * [x] **规避 Chrome 商店“利益交换好评”红线**：已在 `seed-launch-copy.md` 全部文案中严守规范（`EARLY20` 只换真实反馈，不绑好评）。
 
 ### 缺口 2：旧版 Lemon Squeezy 残留清理

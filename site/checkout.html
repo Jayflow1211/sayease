@@ -108,7 +108,7 @@
     if (!ptxn) {
       spinner.classList.add("hidden");
       title.textContent = "No active checkout found";
-      desc.textContent = "Start an upgrade from the SayEase app or Chrome extension.";
+      desc.textContent = "Start an upgrade from SayEase.";
       homeLink.classList.remove("hidden");
     } else {
       Paddle.Initialize({
@@ -130,7 +130,7 @@
                 window.location.href = "sayease://onboarding";
               }, 800);
             } else {
-              desc.textContent = "Your SayEase Pro plan is activating now. You can close this tab and return to the extension.";
+              desc.textContent = "Your SayEase Pro plan is activating now. You can close this tab and return to SayEase.";
             }
           } else if (data.name === "checkout.closed" && !isCompleted) {
             spinner.classList.add("hidden");
