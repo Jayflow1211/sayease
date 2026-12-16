@@ -16,6 +16,7 @@ const (
 	keyEventKeyUp = 0x0002
 	inputKeyboard = 1
 	vkControl     = 0x11
+	vkRMenu       = 0xA5
 	vkV           = 0x56
 )
 
@@ -72,13 +73,14 @@ func Foreground() uintptr {
 	return hwnd
 }
 
-func Focus(hwnd uintptr) {
+// Focus brings hwnd to the foreground and returns true only if focus actually changed.
+func Focus(hwnd uintptr) bool {
 	if hwnd == 0 {
-		return
+		return false
 	}
 	current, _, _ := getForegroundWindow.Call()
 	if current == hwnd {
-		return
+		return false
 	}
 	currentThread, _, _ := getWindowThreadProcessId.Call(current, 0)
 	targetThread, _, _ := getWindowThreadProcessId.Call(hwnd, 0)
@@ -88,6 +90,7 @@ func Focus(hwnd uintptr) {
 	setForegroundWindow.Call(hwnd)
 	attachThreadInput.Call(this, targetThread, 0)
 	attachThreadInput.Call(this, currentThread, 0)
+	return true
 }
 
 func Copy(text string) error {
@@ -106,10 +109,14 @@ func Paste(text string) error {
 	if err := pressCtrlV(); err != nil {
 		return err
 	}
-	time.Sleep(180 * time.Millisecond)
-	seqNow, _, _ := getClipboardSeq.Call()
-	if hadText && seqNow == seqAfterWrite {
-		_ = writeClipboard(previous, false)
+	if hadText {
+		go func(prev string, expectedSeq uintptr) {
+			time.Sleep(180 * time.Millisecond)
+			seqNow, _, _ := getClipboardSeq.Call()
+			if seqNow == expectedSeq {
+				_ = writeClipboard(prev, false)
+			}
+		}(previous, seqAfterWrite)
 	}
 	return nil
 }
@@ -198,6 +205,7 @@ func pressCtrlV() error {
 		return fmt.Errorf("unexpected keyboard input size %d", unsafe.Sizeof(input{}))
 	}
 	keys := []input{
+		key(vkRMenu, true),
 		key(vkControl, false),
 		key(vkV, false),
 		key(vkV, true),

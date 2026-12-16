@@ -79,3 +79,17 @@ func TestHasSpeechRejectsSilenceAndKeyClickAcceptsVoice(t *testing.T) {
 		t.Fatalf("expected 200ms soft speech to have HasSpeech=true")
 	}
 }
+
+func TestTrimSilenceKeepsPaddingAndDropsDeadAir(t *testing.T) {
+	// 2s silence + 1s voice + 2s silence = 5s (80,000 samples)
+	pcm := append(sinePCM(32000, 0.0005), sinePCM(16000, 0.04)...)
+	pcm = append(pcm, sinePCM(32000, 0.0005)...)
+	trimmed := TrimSilence(pcm)
+	// Should keep 1s voice + ~0.32s padding = ~21,120 samples (< 26,000)
+	if len(trimmed) < 16000 || len(trimmed) > 26000 {
+		t.Fatalf("expected trimmed length in [16000, 26000], got %d", len(trimmed))
+	}
+	if !HasSpeech(trimmed) {
+		t.Fatalf("trimmed audio must still preserve speech")
+	}
+}

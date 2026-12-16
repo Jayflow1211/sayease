@@ -108,6 +108,8 @@ func main() {
 	}
 
 	remoteClient := remote.New(cfg.APIBase, cfg.InstallID)
+	go audio.Warmup()
+	go remoteClient.Warmup()
 	if cfg.ActiveProfile != "" {
 		prof := profiles.Resolve(cfg.ActiveProfile)
 		if prof.RoutingPolicy != "" {
@@ -783,6 +785,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	var showFinishHint bool
 
 	cancelRecording := func() {
+		audio.StopSound()
 		if rec == nil {
 			return
 		}
@@ -798,7 +801,6 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		if rec == nil {
 			return
 		}
-		time.Sleep(150 * time.Millisecond)
 		devName := rec.DeviceName()
 		samples, err := rec.Stop()
 		rec = nil
@@ -806,13 +808,13 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		silentSince = time.Time{}
 		showFinishHint = false
 		if err != nil {
+			audio.StopSound()
 			app.hide()
 			logLine("mic stop error: %v", err)
 			return
 		}
 		cfg, router, fillers := app.runtimePipeline()
-		quickFinishPill := func(startP float32) {
-			audio.PlayDone(cfg.SoundMuted)
+		animatePillFinish := func(startP float32) {
 			const finishSteps = 9
 			for i := 1; i <= finishSteps; i++ {
 				frac := float32(i) / float32(finishSteps)
@@ -832,17 +834,20 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		}
 		if !audio.HasSpeech(samples) {
 			logLine("skipped: no speech detected device=%q samples=%d", devName, len(samples))
-			quickFinishPill(0.08)
+			audio.FinishProgressSound(cfg.SoundMuted)
+			animatePillFinish(0.08)
 			return
 		}
 
-		// Full-capsule progress fill (60fps) + progress-synced ascending audio pulses.
-		estSec := 1.1 + float64(len(samples))/16000.0*0.18
-		if estSec < 1.2 {
-			estSec = 1.2
+		trimmed := audio.TrimSilence(samples)
+
+		// Full-capsule progress fill (60fps) + real-time progress-coupled audio synth.
+		estSec := 0.9 + float64(len(trimmed))/16000.0*0.14
+		if estSec < 1.0 {
+			estSec = 1.0
 		}
-		if estSec > 3.2 {
-			estSec = 3.2
+		if estSec > 2.6 {
+			estSec = 2.6
 		}
 
 		var progMu sync.Mutex
@@ -851,15 +856,13 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		if app.win != nil {
 			app.win.Invalidate()
 		}
-		audio.PlayProgressStep(curProg, cfg.SoundMuted)
+		audio.StartProgressSound(curProg, cfg.SoundMuted)
 
 		progDone := make(chan struct{})
 		progStopped := make(chan struct{})
 		go func() {
 			defer close(progStopped)
 			started := time.Now()
-			lastPulse := started
-			lastStepIdx := 0
 			t := time.NewTicker(16 * time.Millisecond)
 			defer t.Stop()
 			for {
@@ -874,24 +877,16 @@ func dictate(app *shell, hook *holdkey.Hook) {
 					curProg = p
 					progMu.Unlock()
 					app.pill.SetProcessing(p)
+					audio.SetProgressSound(p)
 					if app.win != nil {
 						app.win.Invalidate()
-					}
-					stepIdx := int(p * 5.0)
-					if stepIdx > lastStepIdx && now.Sub(lastPulse) >= 420*time.Millisecond {
-						lastStepIdx = stepIdx
-						lastPulse = now
-						audio.PlayProgressStep(p, cfg.SoundMuted)
-					} else if now.Sub(lastPulse) >= 650*time.Millisecond {
-						lastPulse = now
-						audio.PlayProgressStep(p, cfg.SoundMuted)
 					}
 				}
 			}
 		}()
 
 		var peak float32
-		for _, s := range samples {
+		for _, s := range trimmed {
 			if s < 0 {
 				s = -s
 			}
@@ -900,14 +895,14 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			}
 		}
 		result, err := router.Transcribe(context.Background(), core.TranscribeRequest{
-			PCM16k:    samples,
+			PCM16k:    trimmed,
 			Language:  cfg.Language,
 			Hotwords:  cfg.Vocabulary,
 			SceneHint: sceneHint,
 		})
 		close(progDone)
 		<-progStopped
-		logLine("policy=%s scene=%s device=%q samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, sceneHint, devName, len(samples), peak, result.InferMs, err, result.Text, target)
+		logLine("policy=%s scene=%s device=%q raw_samples=%d trimmed_samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, sceneHint, devName, len(samples), len(trimmed), peak, result.InferMs, err, result.Text, target)
 		if err != nil {
 			audio.StopSound()
 			app.hide()
@@ -922,14 +917,17 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			}
 		}
 
-		// Sweep fill smoothly from current progress -> 100% in exact lockstep with the 145ms completion chime.
+		// Seamlessly resolve the progress synth into the completion chord (0ms lag)
+		// and sweep the pill to 100% concurrently so text pastes immediately.
 		progMu.Lock()
 		startP := curProg
 		progMu.Unlock()
-		quickFinishPill(startP)
+		audio.FinishProgressSound(cfg.SoundMuted)
 		if text == "" {
+			animatePillFinish(startP)
 			return
 		}
+		go animatePillFinish(startP)
 
 		app.recordHistory(text)
 		go app.refreshUsage()
@@ -943,8 +941,9 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			app.onboardWin.Invalidate()
 			return
 		}
-		injector.Focus(target)
-		time.Sleep(60 * time.Millisecond)
+		if injector.Focus(target) {
+			time.Sleep(50 * time.Millisecond)
+		}
 		if err := injector.Paste(text); err != nil {
 			logLine("paste: %v", err)
 		} else {
@@ -1054,12 +1053,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 						sceneHint = "email"
 					}
 				}
-				cap, err := audio.Start(cfg.Microphone)
-				if err != nil {
-					logLine("mic start error: %v", err)
-					continue
-				}
-				rec = cap
+				// Show pill + play start chime IMMEDIATELY (0ms wait for mic open),
+				// and pre-warm the HTTPS/TLS connection in parallel while the user speaks.
 				smoothBands = [ui.PillBarCount]float32{}
 				silentSince = time.Time{}
 				showFinishHint = false
@@ -1069,6 +1064,16 @@ func dictate(app *shell, hook *holdkey.Hook) {
 					app.win.Invalidate()
 				}
 				audio.PlayStart(cfg.SoundMuted)
+				go app.remoteASR.Warmup()
+
+				cap, err := audio.Start(cfg.Microphone)
+				if err != nil {
+					audio.StopSound()
+					app.hide()
+					logLine("mic start error: %v", err)
+					continue
+				}
+				rec = cap
 				continue
 			}
 			finishRecording()

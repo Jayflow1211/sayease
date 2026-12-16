@@ -72,6 +72,41 @@ func HasSpeech(pcm []float32) bool {
 	return voiced >= minVoicedFrames && maxRun >= minConsecFrames
 }
 
+// TrimSilence removes dead leading and trailing silence from 16kHz PCM while
+// keeping 160ms of natural padding around speech so ASR never clips word edges.
+func TrimSilence(pcm []float32) []float32 {
+	const (
+		frameSize        = 320  // 20ms @ 16kHz
+		padSamples       = 2560 // 160ms padding on each side
+		frameLevelThresh = 0.06 // ~ -50 dBFS
+	)
+	if len(pcm) <= padSamples*2 {
+		return pcm
+	}
+	firstVoiced := -1
+	lastVoiced := -1
+	for off := 0; off+frameSize <= len(pcm); off += frameSize {
+		if RMSLevel(pcm[off:off+frameSize]) >= frameLevelThresh {
+			if firstVoiced < 0 {
+				firstVoiced = off
+			}
+			lastVoiced = off + frameSize
+		}
+	}
+	if firstVoiced < 0 || lastVoiced <= firstVoiced {
+		return pcm
+	}
+	start := firstVoiced - padSamples
+	if start < 0 {
+		start = 0
+	}
+	end := lastVoiced + padSamples
+	if end > len(pcm) {
+		end = len(pcm)
+	}
+	return pcm[start:end]
+}
+
 // WindowBands splits the most recent ~200ms (3200 samples @ 16kHz) of PCM into
 // `bars` overlapping 40ms windows so each waveform bar responds dynamically to
 // real voice loudness changes across time.

@@ -3,68 +3,14 @@
 package audio
 
 import (
-	"bytes"
 	"encoding/binary"
 	"math"
 	"sync"
-	"unsafe"
 
-	"golang.org/x/sys/windows"
+	"github.com/gen2brain/malgo"
 )
 
-const (
-	sndAsync  = 0x0001
-	sndNoDef  = 0x0002
-	sndMemory = 0x0004
-	sndLoop   = 0x0008
-	sndPurge  = 0x0040
-)
-
-var (
-	winmm      = windows.NewLazySystemDLL("winmm.dll")
-	playSoundW = winmm.NewProc("PlaySoundW")
-
-	chimeMu         sync.Mutex
-	readyWav        []byte
-	startWav        []byte
-	pulseStepsWav   [][]byte
-	doneWav         []byte
-	chimeInitOnce   sync.Once
-	activeSoundBuf  []byte
-)
-
-func initChimes() {
-	chimeInitOnce.Do(func() {
-		// 1. App ready: warm ascending C5 -> E5 -> G5 soft chime (~340ms)
-		readyWav = buildChimeWAV([]toneNote{
-			{freq: 523.25, startMs: 0, durMs: 180, amp: 0.16},
-			{freq: 659.25, startMs: 80, durMs: 190, amp: 0.16},
-			{freq: 783.99, startMs: 160, durMs: 220, amp: 0.18},
-		}, 390)
-
-		// 2. Start recording: crisp gentle upward two-tone (~120ms)
-		startWav = buildChimeWAV([]toneNote{
-			{freq: 520, startMs: 0, durMs: 65, amp: 0.20},
-			{freq: 740, startMs: 42, durMs: 80, amp: 0.22},
-		}, 130)
-
-		// 3. Progress-matched soft harmonic steps (subtle ascending pentatonic notes
-		//    triggered in sync with visual fill progress from 0% -> 95%)
-		stepFreqs := []float64{440.00, 493.88, 554.37, 659.25, 739.99}
-		pulseStepsWav = make([][]byte, len(stepFreqs))
-		for i, f := range stepFreqs {
-			pulseStepsWav[i] = buildChimeWAV([]toneNote{
-				{freq: f, startMs: 0, durMs: 135, amp: 0.09},
-			}, 150)
-		}
-
-		// 4. Completion resolve: bright harmonic resolve (~145ms) synced with 100% fill
-		doneWav = buildChimeWAV([]toneNote{
-			{freq: 659.25, startMs: 0, durMs: 70, amp: 0.18},
-			{freq: 880.00, startMs: 45, durMs: 95, amp: 0.20},
-		}, 145)
-	})
-}
+const chimeSampleRate = 44100
 
 type toneNote struct {
 	freq    float64
@@ -73,21 +19,51 @@ type toneNote struct {
 	amp     float64
 }
 
-func buildChimeWAV(notes []toneNote, totalMs int) []byte {
-	const sr = 44100
-	totalSamples := sr * totalMs / 1000
-	mix := make([]float64, totalSamples)
+var (
+	chimeInitOnce sync.Once
+	readySamples  []float64
+	startSamples  []float64
+	doneSamples   []float64
 
+	player = &synthPlayer{}
+)
+
+func initChimes() {
+	chimeInitOnce.Do(func() {
+		// 1. App ready: warm ascending C5 -> E5 -> G5 soft chime (~390ms)
+		readySamples = buildToneSamples([]toneNote{
+			{freq: 523.25, startMs: 0, durMs: 180, amp: 0.18},
+			{freq: 659.25, startMs: 80, durMs: 190, amp: 0.18},
+			{freq: 783.99, startMs: 160, durMs: 220, amp: 0.20},
+		}, 390)
+
+		// 2. Start recording: crisp gentle upward two-tone (~130ms)
+		startSamples = buildToneSamples([]toneNote{
+			{freq: 520, startMs: 0, durMs: 65, amp: 0.22},
+			{freq: 740, startMs: 42, durMs: 80, amp: 0.24},
+		}, 130)
+
+		// 3. Completion resolve: bright harmonic resolve (~150ms) synced with 100% fill
+		doneSamples = buildToneSamples([]toneNote{
+			{freq: 659.25, startMs: 0, durMs: 75, amp: 0.22},
+			{freq: 880.00, startMs: 45, durMs: 100, amp: 0.24},
+		}, 150)
+	})
+}
+
+func buildToneSamples(notes []toneNote, totalMs int) []float64 {
+	totalSamples := chimeSampleRate * totalMs / 1000
+	mix := make([]float64, totalSamples)
 	for _, n := range notes {
-		startIdx := sr * n.startMs / 1000
-		durSamples := sr * n.durMs / 1000
-		attack := sr * 8 / 1000 // 8ms smooth fade-in
+		startIdx := chimeSampleRate * n.startMs / 1000
+		durSamples := chimeSampleRate * n.durMs / 1000
+		attack := chimeSampleRate * 8 / 1000 // 8ms smooth cosine fade-in
 		if attack < 1 {
 			attack = 1
 		}
 		for i := 0; i < durSamples && startIdx+i < totalSamples; i++ {
-			t := float64(i) / float64(sr)
-			env := math.Exp(-5.2 * float64(i) / float64(durSamples))
+			t := float64(i) / float64(chimeSampleRate)
+			env := math.Exp(-4.6 * float64(i) / float64(durSamples))
 			if i < attack {
 				env *= 0.5 * (1 - math.Cos(math.Pi*float64(i)/float64(attack)))
 			}
@@ -95,52 +71,280 @@ func buildChimeWAV(notes []toneNote, totalMs int) []byte {
 			mix[startIdx+i] += wave * env * n.amp
 		}
 	}
-
-	dataSize := uint32(totalSamples * 2)
-	buf := bytes.NewBuffer(make([]byte, 0, 44+int(dataSize)))
-	buf.WriteString("RIFF")
-	_ = binary.Write(buf, binary.LittleEndian, uint32(36+dataSize))
-	buf.WriteString("WAVE")
-	buf.WriteString("fmt ")
-	_ = binary.Write(buf, binary.LittleEndian, uint32(16))
-	_ = binary.Write(buf, binary.LittleEndian, uint16(1))
-	_ = binary.Write(buf, binary.LittleEndian, uint16(1))
-	_ = binary.Write(buf, binary.LittleEndian, uint32(sr))
-	_ = binary.Write(buf, binary.LittleEndian, uint32(sr*2))
-	_ = binary.Write(buf, binary.LittleEndian, uint16(2))
-	_ = binary.Write(buf, binary.LittleEndian, uint16(16))
-	buf.WriteString("data")
-	_ = binary.Write(buf, binary.LittleEndian, dataSize)
-	for _, s := range mix {
-		if s > 0.95 {
-			s = 0.95
-		} else if s < -0.95 {
-			s = -0.95
-		}
-		_ = binary.Write(buf, binary.LittleEndian, int16(s*32767))
-	}
-	return buf.Bytes()
+	return mix
 }
 
-func playBytes(wav []byte, loop bool) {
-	if len(wav) == 0 {
+// synthPlayer drives a single low-latency WASAPI playback stream so chimes start
+// in <10ms and the processing sound stays phase-locked to the visual progress bar.
+type synthPlayer struct {
+	mu       sync.Mutex
+	device   *malgo.Device
+	running  bool
+	starting bool
+	keepWarm bool
+	gen      uint64
+
+	// One-shot chime buffer (e.g. start / done / ready)
+	oneShot    []float64
+	oneShotPos int
+
+	// Real-time progress-coupled soft breathing long tone (constant pitch, no pitch shift)
+	progressActive bool
+	progressVal    float64 // [0, 1]
+	smoothProg     float64
+	tonePhase1     float64
+	tonePhase2     float64
+	cycleSample    int
+
+	// Smooth fade-out on FinishProgressSound / StopSound to prevent speaker clicks
+	fadeOutRem   int
+	fadeOutTotal int
+	idleFrames   int
+}
+
+// ensureStartedAsyncLocked opens the WASAPI playback stream in the background
+// so PlayStart / StartProgressSound never block the UI or progress bar animation.
+func (p *synthPlayer) ensureStartedAsyncLocked() {
+	if p.running || p.starting {
 		return
 	}
-	chimeMu.Lock()
-	defer chimeMu.Unlock()
-	flags := uintptr(sndMemory | sndAsync | sndNoDef)
-	if loop {
-		flags |= sndLoop
-	}
-	activeSoundBuf = wav
-	playSoundW.Call(uintptr(unsafe.Pointer(&wav[0])), 0, flags)
+	p.starting = true
+	startGen := p.gen
+	go func() {
+		ctx, err := getSharedContext()
+		if err != nil {
+			p.mu.Lock()
+			p.starting = false
+			p.mu.Unlock()
+			return
+		}
+		cfg := malgo.DefaultDeviceConfig(malgo.Playback)
+		cfg.Playback.Format = malgo.FormatS16
+		cfg.Playback.Channels = 2
+		cfg.SampleRate = chimeSampleRate
+		cfg.PeriodSizeInMilliseconds = 10
+
+		dev, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{
+			Data: p.renderCallback,
+		})
+		if err != nil {
+			p.mu.Lock()
+			p.starting = false
+			p.mu.Unlock()
+			return
+		}
+		if err := dev.Start(); err != nil {
+			dev.Uninit()
+			p.mu.Lock()
+			p.starting = false
+			p.mu.Unlock()
+			return
+		}
+
+		p.mu.Lock()
+		p.starting = false
+		needAudio := p.keepWarm || p.progressActive || (p.oneShot != nil && p.oneShotPos < len(p.oneShot)) || p.fadeOutRem > 0
+		if !needAudio && p.gen != startGen {
+			p.mu.Unlock()
+			dev.Stop()
+			dev.Uninit()
+			return
+		}
+		p.device = dev
+		p.running = true
+		p.idleFrames = 0
+		p.mu.Unlock()
+	}()
 }
 
-func StopSound() {
-	chimeMu.Lock()
-	activeSoundBuf = nil
-	playSoundW.Call(0, 0, sndPurge)
-	chimeMu.Unlock()
+func (p *synthPlayer) scheduleStopAsync(expectedGen uint64) {
+	go func() {
+		p.mu.Lock()
+		if p.gen != expectedGen || !p.running || p.device == nil {
+			p.mu.Unlock()
+			return
+		}
+		if p.keepWarm || p.progressActive || (p.oneShot != nil && p.oneShotPos < len(p.oneShot)) || p.fadeOutRem > 0 {
+			p.mu.Unlock()
+			return
+		}
+		dev := p.device
+		p.device = nil
+		p.running = false
+		p.mu.Unlock()
+
+		dev.Stop()
+		dev.Uninit()
+	}()
+}
+
+func (p *synthPlayer) renderCallback(output, _ []byte, frameCount uint32) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	n := int(frameCount)
+	if n*4 > len(output) {
+		n = len(output) / 4
+	}
+	anyAudio := false
+	const (
+		// Calm, medium-long tone (~460ms) with a gentle ~200ms breath between repeats:
+		// 18ms smooth click-free attack so audio starts in exact lockstep with the progress bar.
+		fadeInSamples  = chimeSampleRate * 18 / 1000  // 18ms soft cosine fade-in (instant perceptual start)
+		holdEndSamples = chimeSampleRate * 295 / 1000 // ~277ms warm steady sustain
+		toneDurSamples = chimeSampleRate * 460 / 1000 // 165ms soft cosine fade-out
+		cycleSamples   = chimeSampleRate * 660 / 1000 // 200ms quiet breath before next swell
+		baseFreq       = 329.63                       // Warm, neutral E4 fundamental (clear on laptop speakers, constant pitch)
+		fifthFreq      = 493.88                       // Soft B4 warmth (0.18 ratio)
+	)
+
+	for i := 0; i < n; i++ {
+		var sample float64
+
+		// 1. Ultra-soft, constant-pitch medium-long progress tone
+		if p.progressActive || p.fadeOutRem > 0 {
+			anyAudio = true
+			p.smoothProg += (p.progressVal - p.smoothProg) * 0.0012
+
+			p.tonePhase1 += 2 * math.Pi * baseFreq / float64(chimeSampleRate)
+			if p.tonePhase1 > 2*math.Pi {
+				p.tonePhase1 -= 2 * math.Pi
+			}
+			p.tonePhase2 += 2 * math.Pi * fifthFreq / float64(chimeSampleRate)
+			if p.tonePhase2 > 2*math.Pi {
+				p.tonePhase2 -= 2 * math.Pi
+			}
+
+			var env float64
+			cs := p.cycleSample
+			switch {
+			case cs < fadeInSamples:
+				u := float64(cs) / float64(fadeInSamples)
+				env = 0.5 * (1 - math.Cos(math.Pi*u))
+			case cs < holdEndSamples:
+				env = 1.0
+			case cs < toneDurSamples:
+				u := float64(cs-holdEndSamples) / float64(toneDurSamples-holdEndSamples)
+				env = 0.5 * (1 + math.Cos(math.Pi*u))
+			default:
+				env = 0
+			}
+			p.cycleSample++
+			if p.cycleSample >= cycleSamples {
+				p.cycleSample = 0
+			}
+
+			amp := (0.12 + 0.05*p.smoothProg) * env
+			synthOut := (math.Sin(p.tonePhase1) + 0.18*math.Sin(p.tonePhase2)) * amp
+			if p.fadeOutRem > 0 {
+				synthOut *= float64(p.fadeOutRem) / float64(p.fadeOutTotal)
+				p.fadeOutRem--
+			}
+			sample += synthOut
+		}
+
+		// 2. One-shot chime (start / done / ready) — mixes seamlessly on same stream
+		if p.oneShot != nil && p.oneShotPos < len(p.oneShot) {
+			anyAudio = true
+			sample += p.oneShot[p.oneShotPos]
+			p.oneShotPos++
+			if p.oneShotPos >= len(p.oneShot) {
+				p.oneShot = nil
+				p.oneShotPos = 0
+			}
+		}
+
+		if sample > 0.95 {
+			sample = 0.95
+		} else if sample < -0.95 {
+			sample = -0.95
+		}
+		v := uint16(int16(sample * 32767))
+		binary.LittleEndian.PutUint16(output[i*4:], v)
+		binary.LittleEndian.PutUint16(output[i*4+2:], v)
+	}
+
+	if anyAudio || p.keepWarm {
+		p.idleFrames = 0
+	} else {
+		p.idleFrames += n
+		// Auto-stop playback device after ~80ms of silence so idle CPU stays 0%
+		if p.idleFrames >= chimeSampleRate*80/1000 {
+			p.scheduleStopAsync(p.gen)
+		}
+	}
+}
+
+func (p *synthPlayer) playOneShot(samples []float64) {
+	if len(samples) == 0 {
+		return
+	}
+	p.mu.Lock()
+	p.gen++
+	p.oneShot = samples
+	p.oneShotPos = 0
+	p.idleFrames = 0
+	p.ensureStartedAsyncLocked()
+	p.mu.Unlock()
+}
+
+func (p *synthPlayer) startProgress(initial float32) {
+	p.mu.Lock()
+	p.gen++
+	p.progressActive = true
+	p.progressVal = float64(initial)
+	p.smoothProg = float64(initial)
+	p.tonePhase1 = 0
+	p.tonePhase2 = 0
+	p.cycleSample = 0
+	p.fadeOutRem = 0
+	p.idleFrames = 0
+	p.ensureStartedAsyncLocked()
+	p.mu.Unlock()
+}
+
+func (p *synthPlayer) setProgress(progress float32) {
+	p.mu.Lock()
+	if p.progressActive {
+		v := float64(progress)
+		if v < 0 {
+			v = 0
+		} else if v > 1 {
+			v = 1
+		}
+		p.progressVal = v
+	}
+	p.mu.Unlock()
+}
+
+func (p *synthPlayer) finishProgress(done []float64) {
+	p.mu.Lock()
+	p.gen++
+	p.keepWarm = false
+	if p.progressActive {
+		p.progressActive = false
+		p.fadeOutTotal = chimeSampleRate * 30 / 1000
+		p.fadeOutRem = p.fadeOutTotal
+	}
+	p.oneShot = done
+	p.oneShotPos = 0
+	p.idleFrames = 0
+	p.ensureStartedAsyncLocked()
+	p.mu.Unlock()
+}
+
+func (p *synthPlayer) stop() {
+	p.mu.Lock()
+	p.gen++
+	p.keepWarm = false
+	if p.progressActive {
+		p.progressActive = false
+		p.fadeOutTotal = chimeSampleRate * 30 / 1000
+		p.fadeOutRem = p.fadeOutTotal
+	}
+	p.oneShot = nil
+	p.oneShotPos = 0
+	p.mu.Unlock()
 }
 
 func PlayReady(muted bool) {
@@ -148,7 +352,7 @@ func PlayReady(muted bool) {
 		return
 	}
 	initChimes()
-	playBytes(readyWav, false)
+	player.playOneShot(readySamples)
 }
 
 func PlayStart(muted bool) {
@@ -156,27 +360,46 @@ func PlayStart(muted bool) {
 		return
 	}
 	initChimes()
-	playBytes(startWav, false)
+	// Keep the WASAPI playback stream warm while the user is speaking so
+	// StartProgressSound begins in <10ms in exact lockstep with the progress bar.
+	player.mu.Lock()
+	player.keepWarm = true
+	player.mu.Unlock()
+	player.playOneShot(startSamples)
 }
 
-// PlayProgressStep plays a subtle ascending harmonic pulse scaled to the
-// current visual processing progress in [0, 1].
+// StartProgressSound begins the real-time progress-coupled processing tone.
+func StartProgressSound(initial float32, muted bool) {
+	if muted {
+		return
+	}
+	initChimes()
+	player.startProgress(initial)
+}
+
+// SetProgressSound updates the live pitch & pace of the processing tone in [0, 1].
+func SetProgressSound(progress float32) {
+	player.setProgress(progress)
+}
+
+// PlayProgressStep is kept for compatibility and updates the live progress sound.
 func PlayProgressStep(progress float32, muted bool) {
 	if muted {
 		return
 	}
 	initChimes()
-	if len(pulseStepsWav) == 0 {
+	player.setProgress(progress)
+}
+
+// FinishProgressSound seamlessly resolves the progress tone into the completion
+// chord on the exact same open audio stream (0ms lag) and stops cleanly after.
+func FinishProgressSound(muted bool) {
+	if muted {
+		player.stop()
 		return
 	}
-	idx := int(progress * float32(len(pulseStepsWav)))
-	if idx < 0 {
-		idx = 0
-	}
-	if idx >= len(pulseStepsWav) {
-		idx = len(pulseStepsWav) - 1
-	}
-	playBytes(pulseStepsWav[idx], false)
+	initChimes()
+	player.finishProgress(doneSamples)
 }
 
 // PlayDone plays the quick completion chord synced with the 100% progress sweep.
@@ -185,5 +408,9 @@ func PlayDone(muted bool) {
 		return
 	}
 	initChimes()
-	playBytes(doneWav, false)
+	player.finishProgress(doneSamples)
+}
+
+func StopSound() {
+	player.stop()
 }

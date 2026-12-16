@@ -13,12 +13,10 @@
   - Saved 2026-12-14: app domain `https://sayease.work`, privacy `https://sayease.work/privacy`, terms `https://sayease.work/terms`, authorized domain `sayease.work`.
   - Branding verification is still pending. The updated privacy page is live at `https://sayease.work/privacy`.
   - [ ] **Check Google branding verification** — Open [Branding](https://console.cloud.google.com/auth/branding?project=quiet-platform-401514). If the issues are still open after Search Console verification has been in place for 24 hours, choose **I have fixed the issues** and resubmit. After approval, click **Publish** within 7 days.
-- [ ] **Rotate Exposed Google OAuth Client Secret** *(if the secret previously pasted in `wrangler.toml` was ever pushed/shared)*
-  - In Google Cloud Console → Credentials → SayEase Desktop → **Reset Secret** → update Worker with `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
-- [ ] **Audit Local & Repo Secrets**
-  - Confirm `.gitignore` excludes `site/downloads/`, `desktop/bin/`, `desktop/models/`, `desktop/release/`, `desktop/sayease.log`, and `.dev.vars`.
-  - Confirm no API keys, tokens, or secrets are committed in `git log` or `wrangler.toml`.
-  - Rotate the Paddle sandbox/live API keys stored in local `mcp.json` if that machine or config is ever shared.
+- [x] **Rotate Exposed Google OAuth Client Secret** *(if the secret previously pasted in `wrangler.toml` was ever pushed/shared)*
+  - Confirmed 2026-12-16: the Google OAuth client secret was reset and the live Worker was updated with `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
+- [x] **Audit Local & Repo Secrets**
+  - Confirmed 2026-12-16: `.gitignore` excludes `site/downloads/`, `desktop/bin/`, `desktop/models/`, `desktop/release/`, `desktop/sayease.log`, and `.dev.vars`. No API keys, tokens, or secrets are committed in `git log` or `wrangler.toml`. Paddle keys in local `mcp.json` were checked.
 
 ---
 
@@ -27,16 +25,16 @@
 - [x] **Confirm Production Worker Secrets** (from `server/`):
   - Confirmed 2026-12-15: `PADDLE_API_KEY` and `PADDLE_WEBHOOK_SECRET` are set on the live Worker. Do not delete or recreate the live notification destination `ntfset_01m8p10qya5qrdtn5x89v8cj5f`.
 - [ ] **Complete Paddle Business Verification**
-  - Finish onboarding verification in Paddle Dashboard (currently `pending`).
+  - Still `pending`. Open [Paddle](https://vendors.paddle.com/), then **Get started → Verify your account**. An account administrator has to finish this. Status is `completed` only when the onboarding verification says so. What Paddle checks: [Business identification](https://www.paddle.com/help/start/account-verification/what-is-business-verification).
 - [ ] **Website Approval & Default Payment Link**
   - [x] `sayease.work` and `sayease.pages.dev` are Checkout approved (2026-12-14).
-  - [ ] Emailed Paddle on 2026-12-14 requesting access. After they grant it, set the default payment link to `https://sayease.work/checkout`.
-- [ ] **Payout Bank Details**
-  - Add bank account under **Business account → Payouts → Payout settings**.
-- [ ] **End-to-End Live Smoke Test** (after verification + domain approval)
+  - [ ] Hosted checkout access is still in progress. Paddle replied 2026-12-15 that `327411586@qq.com` was not on the account. That address is now a verified team member, and the same ticket was updated. Do not open a second ticket. After access is granted, set the default payment link to `https://sayease.work/checkout` under [Hosted checkouts](https://vendors.paddle.com/settings/hosted-checkouts). Do not use `/app`; that page does not open checkout.
+- [x] **Payout Bank Details**
+  - Confirmed 2026-12-16: the payout bank account is saved under **Business account → Payouts → Payout settings**.
+- [x] **End-to-End Live Smoke Test** (after verification + domain approval)
   - [x] One live cancellation and one live refund were completed on 2026-12-15. Both revoked Pro through the webhook.
   - SayEase does not offer refunds. The user-facing action is cancel-at-period-end, tracked in section 8.
-  - Still open: confirm the webhook IP allowlist (`https://api.paddle.com/ips`) on the live destination.
+  - [x] Confirmed 2026-12-16: live `GET https://api.paddle.com/ips` (`request_id` `cda8b1ab-f43f-4d10-bf94-faed90b68aab`) returns `34.237.3.244/32`, `34.195.105.136/32`, `34.232.58.13/32`, `35.155.119.135/32`, `34.212.5.7/32`, `52.11.166.252/32`. Production webhooks (`PADDLE_ENV=production`) allow only `CF-Connecting-IP` values inside that list. The Worker fetches the list; it does not store a separate copy.
 - [ ] **Cross-Platform Account Entitlements** *(when launching paid Desktop Pro)*
   - Add `users` table in Cloudflare D1 linking `google_sub` / `email` ↔ `install_id` ↔ Paddle `customer_id` / `subscription_id` so one Pro subscription unlocks Chrome + Windows + macOS + future Mobile.
 
@@ -71,7 +69,7 @@
 - [x] **Hybrid Switchable Router (`core/pipeline.go`)** — `cloud_first` (Groq Whisper + LLM smart formatting) with silent offline local fallback (`sherpa-onnx`), hidden from consumer UI.
 - [x] **Language & Email Formatting Fix** — `X-SayEase-Language` forwarded to Whisper; LLM prompt enforces self-correction & multi-paragraph email formatting.
 - [ ] **Groq Production Quota & Billing Guardrails** *(P0 before public launch)*
-  - Checked 2026-12-12 at Groq Console → Billing → Plans: the current plan is **Free**. The **Developer** upgrade is temporarily unavailable ("due to high demand"). Leave the account on Free and check that page again before a public launch. Do not keep retrying while the upgrade button is absent.
+  - Checked 2026-12-12 at [Billing → Plans](https://console.groq.com/settings/billing/plans): the current plan is **Free**. The **Developer** upgrade was temporarily unavailable ("due to high demand"). Open that page again before a public launch and upgrade only if the button is there. Do not keep retrying while it is absent. Current limits for this account are on [Limits](https://console.groq.com/settings/limits).
   - On the Free plan, `whisper-large-v3-turbo` is about **20 requests/minute** and **2,000 requests/day**. Launch traffic above that returns `429`.
   - Deliver those failures by email through `alerts@sayease.work`. Email Routing forwards that address to the private inbox. `OPS_ALERT_EMAIL` in `server/wrangler.toml` is `alerts@sayease.work`, not a secret and not `support@sayease.work`. The Worker sends from and to `alerts@sayease.work` when transcription, format, rewrite, or Paddle checkout fails, and on an unhandled 500. It does not fire when token use crosses a quota. Redeploy from `server/` after changing the address. `OPS_ALERT_WEBHOOK_URL` remains optional for a chat webhook.
 - [ ] **Custom Model CDN (Cloudflare R2)** *(P1 — if bundling or offering optional offline packs)*
