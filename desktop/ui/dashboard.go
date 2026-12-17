@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	goui "github.com/egoist/mygo/ui"
 
@@ -36,6 +37,8 @@ type Dashboard struct {
 	vocabulary   []string
 	accountEmail string
 	plan         string // "free" | "pro"
+	billingPlan  string // "monthly" | "yearly" | "lifetime" | ""
+	proUntil     string // RFC3339 period end from /v1/status, empty for lifetime
 	usagePct     int
 	autoStart    bool
 	soundMuted   bool
@@ -80,6 +83,8 @@ func (d *Dashboard) Update(
 	usagePct int,
 	autoStart bool,
 	soundMuted bool,
+	billingPlan string,
+	proUntil string,
 ) {
 	d.mu.Lock()
 	if uiLocale == "" {
@@ -94,8 +99,12 @@ func (d *Dashboard) Update(
 	d.accountEmail = accountEmail
 	if plan == "pro" {
 		d.plan = "pro"
+		d.billingPlan = billingPlan
+		d.proUntil = proUntil
 	} else {
 		d.plan = "free"
+		d.billingPlan = ""
+		d.proUntil = ""
 	}
 	if usagePct < 0 {
 		usagePct = 0
@@ -128,6 +137,8 @@ func (d *Dashboard) View(c *goui.Context) {
 	vocab := append([]string(nil), d.vocabulary...)
 	accountEmail := d.accountEmail
 	plan := d.plan
+	billingPlan := d.billingPlan
+	proUntil := d.proUntil
 	usagePct := d.usagePct
 	autoStart := d.autoStart
 	soundMuted := d.soundMuted
@@ -207,7 +218,7 @@ func (d *Dashboard) View(c *goui.Context) {
 				}
 				switch tab {
 				case "account":
-					d.renderAccount(c, p, accountEmail, plan, usagePct)
+					d.renderAccount(c, p, accountEmail, plan, billingPlan, proUntil, usagePct)
 				case "about":
 					d.renderAbout(c, p)
 				default:
@@ -236,10 +247,35 @@ func (d *Dashboard) navItem(c *goui.Context, p Palette, id, label string, active
 	}
 }
 
-func (d *Dashboard) renderAccount(c *goui.Context, p Palette, email, plan string, usagePct int) {
+func proBillingTitle(billing string) string {
+	switch billing {
+	case "monthly":
+		return T("Pro Monthly", "Pro 月付")
+	case "yearly":
+		return T("Pro Annual", "Pro 年付")
+	case "lifetime":
+		return T("Pro Lifetime", "Pro 终身")
+	default:
+		return "Pro"
+	}
+}
+
+func formatAccessUntil(raw string) string {
+	parsed, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return ""
+	}
+	local := parsed.Local()
+	if Locale() == "zh-CN" {
+		return "到期：" + local.Format("2006年1月2日 15:04")
+	}
+	return "Until " + local.Format("Jan 2, 2006, 3:04 PM")
+}
+
+func (d *Dashboard) renderAccount(c *goui.Context, p Palette, email, plan, billingPlan, proUntil string, usagePct int) {
 	planLabel := T("Free", "免费版")
 	if plan == "pro" {
-		planLabel = "Pro"
+		planLabel = proBillingTitle(billingPlan)
 	}
 	goui.Row(c).AlignItems(goui.Center).Gap(10).Children(func() {
 		goui.Text(c, T("Account", "账户")).FontSize(22).Bold().TextColor(p.Ink)
@@ -267,11 +303,11 @@ func (d *Dashboard) renderAccount(c *goui.Context, p Palette, email, plan string
 	card(c, p, T("Subscription", "订阅"), T("Manage your SayEase plan and usage.", "管理您的 SayEase 方案与用量。"), func() {
 		goui.Row(c).AlignItems(goui.Center).Justify(goui.SpaceBetween).Children(func() {
 			goui.Column(c).Gap(2).Children(func() {
-				goui.Text(c, T(planLabel+" plan", planLabel)).FontSize(14).Bold().TextColor(p.Ink)
+				goui.Text(c, planLabel).FontSize(14).Bold().TextColor(p.Ink)
 				if plan != "pro" {
 					goui.Text(c, fmt.Sprintf(T("Free quota used: %d%%", "免费额度已用：%d%%"), usagePct)).FontSize(12.5).TextColor(p.Muted)
-				} else {
-					goui.Text(c, T("Up to 3 hours a day", "每天最多 3 小时")).FontSize(12.5).TextColor(p.TealDark)
+				} else if until := formatAccessUntil(proUntil); until != "" {
+					goui.Text(c, until).FontSize(12.5).TextColor(p.TealDark)
 				}
 			})
 			if plan != "pro" {

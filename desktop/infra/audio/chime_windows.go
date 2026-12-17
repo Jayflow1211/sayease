@@ -88,7 +88,7 @@ type synthPlayer struct {
 	oneShot    []float64
 	oneShotPos int
 
-	// Real-time progress-coupled soft breathing long tone (constant pitch, no pitch shift)
+	// Real-time progress-coupled short tone (constant pitch, no pitch shift)
 	progressActive bool
 	progressVal    float64 // [0, 1]
 	smoothProg     float64
@@ -188,12 +188,11 @@ func (p *synthPlayer) renderCallback(output, _ []byte, frameCount uint32) {
 	}
 	anyAudio := false
 	const (
-		// Calm, medium-long tone (~460ms) with a gentle ~200ms breath between repeats:
-		// 18ms smooth click-free attack so audio starts in exact lockstep with the progress bar.
-		fadeInSamples  = chimeSampleRate * 18 / 1000  // 18ms soft cosine fade-in (instant perceptual start)
-		holdEndSamples = chimeSampleRate * 295 / 1000 // ~277ms warm steady sustain
-		toneDurSamples = chimeSampleRate * 460 / 1000 // 165ms soft cosine fade-out
-		cycleSamples   = chimeSampleRate * 660 / 1000 // 200ms quiet breath before next swell
+		// Standard short tone, same length as the start chime (~130ms).
+		fadeInSamples  = chimeSampleRate * 8 / 1000   // 8ms cosine fade-in
+		holdEndSamples = chimeSampleRate * 50 / 1000  // 42ms steady tone
+		toneDurSamples = chimeSampleRate * 130 / 1000 // 80ms cosine fade-out
+		cycleSamples   = chimeSampleRate * 380 / 1000 // 250ms quiet gap before the next tone
 		baseFreq       = 329.63                       // Warm, neutral E4 fundamental (clear on laptop speakers, constant pitch)
 		fifthFreq      = 493.88                       // Soft B4 warmth (0.18 ratio)
 	)
@@ -201,7 +200,7 @@ func (p *synthPlayer) renderCallback(output, _ []byte, frameCount uint32) {
 	for i := 0; i < n; i++ {
 		var sample float64
 
-		// 1. Ultra-soft, constant-pitch medium-long progress tone
+		// 1. Constant-pitch short progress tone
 		if p.progressActive || p.fadeOutRem > 0 {
 			anyAudio = true
 			p.smoothProg += (p.progressVal - p.smoothProg) * 0.0012

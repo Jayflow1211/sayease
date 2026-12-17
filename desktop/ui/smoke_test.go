@@ -162,7 +162,7 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 		{Code: "en", Name: "English"},
 		{Code: "zh", Name: "Chinese"},
 	}
-	dash.Update("en", langs, "en", []string{"Default Mic", "USB Mic"}, "Default Mic", []string{"SayEase", "Linear"}, "user@gmail.com", "free", 25, true, false)
+	dash.Update("en", langs, "en", []string{"Default Mic", "USB Mic"}, "Default Mic", []string{"SayEase", "Linear"}, "user@gmail.com", "free", 25, true, false, "", "")
 
 	tester := goui.NewTester(dash.View, 880, 620)
 	if !tester.HasText("SayEase") || !tester.HasText("Settings") || !tester.HasText("Account") || !tester.HasText("About") {
@@ -226,12 +226,20 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 
 	// Live bilingual switch to Simplified Chinese
 	SetLocale("zh-CN")
-	dash.Update("zh-CN", langs, "zh", []string{"Default Mic"}, "Default Mic", []string{"SayEase"}, "user@gmail.com", "free", 25, true, false)
+	dash.Update("zh-CN", langs, "zh", []string{"Default Mic"}, "Default Mic", []string{"SayEase"}, "user@gmail.com", "free", 25, true, false, "", "")
 	tester.Frame()
 	if !tester.HasText("界面语言") || !tester.HasText("听写语言") {
 		t.Fatalf("expected Chinese Settings language labels after locale switch, got %v", tester.Texts())
 	}
 	SetLocale("en")
+	dash.Update("en", langs, "en", []string{"Default Mic"}, "Default Mic", nil, "user@gmail.com", "pro", 0, true, false, "monthly", "2027-01-17T08:00:00Z")
+	tester.Frame()
+	if err := tester.Click("Account"); err != nil {
+		t.Fatalf("click Account for pro: %v", err)
+	}
+	if !tester.HasText("Pro Monthly") || !tester.HasText(formatAccessUntil("2027-01-17T08:00:00Z")) || tester.HasText("Up to 3 hours a day") {
+		t.Fatalf("expected monthly Pro with access end, got %v", tester.Texts())
+	}
 	SetTheme("light")
 }
 
@@ -312,6 +320,12 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 	tester.Frame()
 	if ob.Step() != StepDone {
 		t.Fatalf("a paid plan must stay on pricing until the app is opened again, step=%d", ob.Step())
+	}
+	ob.SetCheckoutStatus("Opening checkout…", false)
+	ob.ShowPricing()
+	tester.Frame()
+	if ob.Step() != StepDone || tester.HasText("Opening checkout…") {
+		t.Fatalf("ShowPricing should reopen a clean plan step, step=%d texts=%v", ob.Step(), tester.Texts())
 	}
 	if err := tester.Click("Continue with Free"); err != nil {
 		t.Fatalf("click Continue with Free: %v", err)

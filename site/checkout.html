@@ -87,7 +87,7 @@
 
     <div id="spinner" class="spinner"></div>
     <h1 id="title">Opening secure checkout…</h1>
-    <p id="desc">Please wait a moment while we load Paddle's secure payment window.</p>
+    <p id="desc"></p>
     <button id="reopenBtn" class="btn hidden" type="button">Reopen Checkout</button>
     <a id="openAppLink" class="btn hidden" href="sayease://onboarding">Open SayEase</a>
     <a id="homeLink" class="btn hidden" href="/">Back to SayEase</a>
@@ -145,6 +145,7 @@
         reopenBtn.classList.add("hidden");
         spinner.classList.remove("hidden");
         title.textContent = "Opening secure checkout…";
+        desc.textContent = "";
         Paddle.Checkout.open({ transactionId: ptxn });
       });
     }

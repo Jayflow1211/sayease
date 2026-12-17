@@ -679,6 +679,12 @@ func (o *Onboarding) ShowWelcome() {
 	o.goStep(StepWelcome)
 }
 
+// ShowPricing opens the same plan step used at the end of setup.
+func (o *Onboarding) ShowPricing() {
+	o.SetCheckoutStatus("", false)
+	o.goStep(StepDone)
+}
+
 func (o *Onboarding) renderWelcome(c *goui.Context, p Palette) {
 	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(32).Children(func() {
 		goui.Column(c).Center().Gap(18).Children(func() {

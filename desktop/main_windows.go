@@ -62,6 +62,8 @@ type shell struct {
 	statusMsg   string
 	statusErr   bool
 	plan        string
+	billingPlan string
+	proUntil    string
 	usagePct    int
 	micPreview  *audio.Capture
 }
@@ -170,10 +172,9 @@ func main() {
 		OnOpenOnboarding: app.openOnboarding,
 		OnSignIn:         func() { app.signIn("google") },
 		OnSignOut:        app.signOut,
-		OnUpgrade:        func() { app.openURL("https://sayease.pages.dev/#pricing") },
+		OnUpgrade:        app.openUpgrade,
 		OnOpenURL:        app.openURL,
 	})
-	go app.refreshUsage()
 	app.onboarding = ui.NewOnboarding(ui.OnboardingCallbacks{
 		OnStepChanged: app.onOnboardingStep,
 		OnSignIn:      app.signIn,
@@ -236,6 +237,8 @@ func main() {
 		}
 		if launchURL != "" {
 			app.handleProtocol(launchURL)
+		} else {
+			go app.refreshUsage()
 		}
 		audio.PlayReady(cfg.SoundMuted)
 	})
@@ -369,6 +372,7 @@ func (s *shell) handleProtocol(raw string) {
 	if step == ui.StepDone || (step == ui.StepSignIn && !done) {
 		s.onboarding.ShowWelcome()
 	}
+	go s.refreshUsage()
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
 		s.onboardWin.Restore()
 		s.onboardWin.Show()
@@ -417,6 +421,17 @@ func (s *shell) createCheckout(plan string) (string, error) {
 	return payload.URL, nil
 }
 
+func (s *shell) openUpgrade() {
+	if s.onboarding == nil {
+		return
+	}
+	s.onboarding.ShowPricing()
+	s.openOnboarding()
+	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+		s.onboardWin.Invalidate()
+	}
+}
+
 func (s *shell) openOnboarding() {
 	s.syncSettings()
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
@@ -434,6 +449,14 @@ func (s *shell) openOnboarding() {
 	})
 	s.onboardWin.OnClosed(func() {
 		s.stopMicPreview()
+		s.mu.Lock()
+		done := s.cfg.OnboardingDone
+		s.mu.Unlock()
+		// Upgrade reuses this window. After setup is finished, closing it
+		// should not leave Welcome / Setup parked on the plan step.
+		if done && s.onboarding != nil && s.onboarding.Step() == ui.StepDone {
+			s.onboarding.ShowWelcome()
+		}
 		s.syncTrayMenu()
 	})
 	s.onboardWin.Show()
@@ -485,6 +508,7 @@ func (s *shell) onboardingVisibleStep() (int, bool) {
 }
 
 func (s *shell) openMain(tab string) {
+	go s.refreshUsage()
 	s.mu.Lock()
 	done := s.cfg.OnboardingDone
 	s.mu.Unlock()
@@ -492,7 +516,6 @@ func (s *shell) openMain(tab string) {
 		s.openOnboarding()
 		return
 	}
-	go s.refreshUsage()
 	s.openDashboard(tab)
 }
 
@@ -576,8 +599,12 @@ func (s *shell) refreshUsage() string {
 	}
 	var payload struct {
 		Plan        string  `json:"plan"`
+		ProUntil    *string `json:"proUntil"`
 		UsedSeconds float64 `json:"usedSeconds"`
 		FreeSeconds float64 `json:"freeSeconds"`
+		Purchase    *struct {
+			Plan *string `json:"plan"`
+		} `json:"purchase"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return ""
@@ -592,8 +619,20 @@ func (s *shell) refreshUsage() string {
 	s.mu.Lock()
 	if payload.Plan == "pro" {
 		s.plan = "pro"
+		if payload.Purchase != nil && payload.Purchase.Plan != nil {
+			s.billingPlan = *payload.Purchase.Plan
+		} else {
+			s.billingPlan = ""
+		}
+		if payload.ProUntil != nil {
+			s.proUntil = *payload.ProUntil
+		} else {
+			s.proUntil = ""
+		}
 	} else {
 		s.plan = "free"
+		s.billingPlan = ""
+		s.proUntil = ""
 	}
 	s.usagePct = pct
 	plan := s.plan
@@ -635,6 +674,8 @@ func (s *shell) syncSettings() {
 	s.mu.Lock()
 	cfg := s.cfg
 	plan := s.plan
+	billingPlan := s.billingPlan
+	proUntil := s.proUntil
 	usagePct := s.usagePct
 	languages := s.languages
 	statusMsg := s.statusMsg
@@ -648,7 +689,7 @@ func (s *shell) syncSettings() {
 		}
 	}
 	if s.dashboard != nil {
-		s.dashboard.Update(cfg.UILocale, languages.Languages, cfg.Language, mics, cfg.Microphone, cfg.Vocabulary, cfg.AccountEmail, plan, usagePct, autostart.IsEnabled(), cfg.SoundMuted)
+		s.dashboard.Update(cfg.UILocale, languages.Languages, cfg.Language, mics, cfg.Microphone, cfg.Vocabulary, cfg.AccountEmail, plan, usagePct, autostart.IsEnabled(), cfg.SoundMuted, billingPlan, proUntil)
 	}
 	if s.onboarding != nil {
 		s.onboarding.Update(cfg.AccountEmail, statusMsg, statusErr, mics, cfg.Microphone)
