@@ -36,17 +36,20 @@ import (
 )
 
 type shell struct {
-	pill       ui.Pill
-	win        *mygo.Window
-	nudgePill  ui.NudgePill
-	nudgeWin   *mygo.Window
-	nudgeAlive bool
-	dashboard  *ui.Dashboard
-	dashWin    *mygo.Window
-	onboarding *ui.Onboarding
-	onboardWin *mygo.Window
-	tray       *mygo.Tray
-	alive      bool
+	pill         ui.Pill
+	win          *mygo.Window
+	nudgePill    ui.NudgePill
+	nudgeWin     *mygo.Window
+	nudgeAlive   bool
+	copyDialog   ui.CopyDialog
+	copyWin      *mygo.Window
+	copyCloseGen int
+	dashboard    *ui.Dashboard
+	dashWin      *mygo.Window
+	onboarding   *ui.Onboarding
+	onboardWin   *mygo.Window
+	tray         *mygo.Tray
+	alive        bool
 
 	mu          sync.Mutex
 	cfgPath     string
@@ -188,6 +191,14 @@ func main() {
 			go app.chooseOnboardingPlan(plan)
 		},
 	})
+	app.copyDialog.OnCopy = func(text string) error { return injector.Copy(text) }
+	app.copyDialog.OnChanged = func() {
+		if app.copyWin != nil && !app.copyWin.IsDestroyed() {
+			app.copyWin.Invalidate()
+		}
+		app.armCopyDialogClose()
+	}
+	app.copyDialog.OnClose = app.hideCopyDialog
 	app.syncSettings()
 
 	mygo.App.WhenReady(func() {
@@ -223,6 +234,21 @@ func main() {
 			DisableResize:     true,
 			Hidden:            true,
 			Content:           goui.View(app.nudgePill.View),
+		})
+		app.copyWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:         "SayEase",
+			Width:         ui.CopyDialogWidth,
+			Height:        ui.CopyDialogHeight(""),
+			X:             display.WorkArea.X + (display.WorkArea.Width-ui.CopyDialogWidth)/2,
+			Y:             display.WorkArea.Y + display.WorkArea.Height - ui.CopyDialogHeight("") - 16,
+			Frameless:     true,
+			Transparent:   true,
+			DisableShadow: true,
+			AlwaysOnTop:   true,
+			SkipTaskbar:   true,
+			DisableResize: true,
+			Hidden:        true,
+			Content:       goui.View(app.copyDialog.View),
 		})
 		app.tray, _ = mygo.NewTray(mygo.TrayOptions{
 			Icon:    trayIcon(),
@@ -982,6 +1008,11 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			app.onboardWin.Invalidate()
 			return
 		}
+		if !injector.CaretScreenPos().OK {
+			logLine("no input field; showing copy dialog")
+			app.showCopyDialog(text)
+			return
+		}
 		if injector.Focus(target) {
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -1180,6 +1211,60 @@ func (s *shell) showNudgeAboveCaret() {
 	s.nudgeAlive = true
 	s.nudgeWin.ShowInactive()
 	s.nudgeWin.Invalidate()
+}
+
+func (s *shell) showCopyDialog(text string) {
+	if s.copyWin == nil || s.copyWin.IsDestroyed() {
+		return
+	}
+	s.mu.Lock()
+	s.copyCloseGen++
+	s.mu.Unlock()
+	s.copyDialog.SetText(text)
+	display := mygo.Screen.PrimaryDisplay()
+	height := ui.CopyDialogHeight(text)
+	x := display.WorkArea.X + (display.WorkArea.Width-ui.CopyDialogWidth)/2
+	// Same bottom band as the recording capsule (capsule bottom sits 16px above the work area).
+	y := display.WorkArea.Y + display.WorkArea.Height - height - 16
+	s.copyWin.SetBounds(mygo.Rectangle{X: x, Y: y, Width: ui.CopyDialogWidth, Height: height})
+	s.copyWin.Show()
+	s.copyWin.Focus()
+	s.copyWin.Invalidate()
+}
+
+func (s *shell) armCopyDialogClose() {
+	s.mu.Lock()
+	gen := s.copyCloseGen
+	s.mu.Unlock()
+	time.AfterFunc(2*time.Second, func() {
+		s.mu.Lock()
+		if s.copyCloseGen != gen {
+			s.mu.Unlock()
+			return
+		}
+		s.copyCloseGen++
+		closeGen := s.copyCloseGen
+		win := s.copyWin
+		s.mu.Unlock()
+		s.mu.Lock()
+		if s.copyCloseGen != closeGen {
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+		if win != nil && !win.IsDestroyed() {
+			win.Hide()
+		}
+	})
+}
+
+func (s *shell) hideCopyDialog() {
+	s.mu.Lock()
+	s.copyCloseGen++
+	s.mu.Unlock()
+	if s.copyWin != nil && !s.copyWin.IsDestroyed() {
+		s.copyWin.Hide()
+	}
 }
 
 func (s *shell) hideNudge() {

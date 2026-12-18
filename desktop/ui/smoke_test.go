@@ -343,3 +343,42 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 		t.Fatalf("timed out waiting for OnFinish callback")
 	}
 }
+
+func TestCopyDialogShowsTranscriptAndCopiedState(t *testing.T) {
+	SetTheme("dark")
+	SetLocale("zh-CN")
+	var copied string
+	closed := false
+	dialog := CopyDialog{
+		OnCopy: func(text string) error {
+			copied = text
+			return nil
+		},
+		OnClose: func() { closed = true },
+	}
+	dialog.SetText("Can you hear me?")
+	tester := goui.NewTester(dialog.View, CopyDialogWidth, CopyDialogHeight("Can you hear me?"))
+	for _, text := range []string{"复制最后的转录", "\"Can you hear me?\"", "复制"} {
+		if !tester.HasText(text) {
+			t.Fatalf("copy dialog missing %q, got %v", text, tester.Texts())
+		}
+	}
+	if tester.HasText("已复制") {
+		t.Fatalf("copied state should be hidden before the click, got %v", tester.Texts())
+	}
+	if err := tester.Click("复制"); err != nil {
+		t.Fatalf("click copy: %v", err)
+	}
+	tester.Frame()
+	if copied != "Can you hear me?" || !tester.HasText("已复制") {
+		t.Fatalf("expected copied transcript, copied=%q texts=%v", copied, tester.Texts())
+	}
+	if err := tester.Click("×"); err != nil {
+		t.Fatalf("click close: %v", err)
+	}
+	if !closed {
+		t.Fatal("expected close callback")
+	}
+	SetLocale("en")
+	SetTheme("light")
+}
