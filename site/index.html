@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SayEase</title>
+  <title>Voice typing for Windows — SayEase</title>
+  <link rel="canonical" href="https://sayease.work/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="SayEase is a voice typing application for Windows, Mac, Android, and iOS. Its purpose is to turn speech into text in the application you are already using. This page is public.">
+  <meta name="description" content="SayEase is voice typing for Windows. Press Right Alt, speak, and insert the text in the app you are using. This page is public.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -238,14 +239,6 @@ footer {
   .demo-shell { padding: 14px; }
 }
   </style>
-  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-  <script>
-    if (window.Paddle) {
-      Paddle.Initialize({
-        token: "live_e39fe3f3e34042af6d872c9ce8f"
-      });
-    }
-  </script>
 </head>
 <body>
   <header>
@@ -269,10 +262,10 @@ footer {
 
   <section class="hero">
     <div class="container">
-      <div class="pill">Voice typing · Windows, Mac, Android &amp; iOS</div>
-      <h1>SayEase</h1>
-      <p><strong>SayEase</strong> is a voice typing application for Windows, Mac, Android, and iOS. Its purpose is to turn speech into text in the application you are already using. This page is public. You can read it without an account, and SayEase does not require a Google login.</p>
-      <p>Start a recording — press <strong>Right Alt</strong> on Windows or tap to speak on mobile — talk naturally, and finish to insert clean text at your cursor. Audio is used to return text and is not kept.</p>
+      <div class="pill">Voice typing for Windows</div>
+      <h1>Voice typing for Windows</h1>
+      <p><strong>SayEase</strong> turns speech into text in the application you are already using. The Windows download is available now. Mac, Android, and iOS are not available to download yet. This page is public. You can read it without an account, and SayEase does not require a Google login.</p>
+      <p>Start a recording — press <strong>Right Alt</strong> on Windows — talk naturally, and finish to insert clean text at your cursor. Audio is used to return text and is not kept.</p>
       <p>SayEase does not use Google user data, and does not use Google APIs, to generate images, video, or intimate content. Connecting a Google account is optional and is used only to identify that account. Read the <a href="/privacy">Privacy Policy</a>.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.0.exe" download>Download for Windows</a>
@@ -285,7 +278,7 @@ footer {
     <div class="container">
       <div class="demo-shell">
         <div class="demo-stage" id="demo-stage">
-          <video id="demo-video" src="assets/sayease-demo-1080p.mp4" poster="assets/demo-video-poster.png" autoplay muted playsinline controls></video>
+          <video id="demo-video" src="assets/sayease-demo-1080p.mp4" poster="assets/demo-video-poster.webp" autoplay muted playsinline controls></video>
         </div>
         <p class="demo-caption" id="demo-caption">
           <strong>36s walkthrough:</strong> Press <strong>Right Alt</strong> to start, speak, and press it again to insert the text.
@@ -301,11 +294,11 @@ footer {
       <div class="grid-3">
         <div class="card">
           <h3>Instant voice trigger</h3>
-          <p>Press Right Alt on Windows (or tap to speak on mobile) to start, and finish or cancel anytime. SayEase does not record in the background.</p>
+          <p>Press Right Alt on Windows to start, and finish or cancel anytime. SayEase does not record in the background.</p>
         </div>
         <div class="card">
           <h3>Types into the app you are using</h3>
-          <p>Slack, VS Code, Cursor, Notion, Word, email, and messaging apps across desktop and mobile. Clean text goes in right at your cursor.</p>
+          <p>Slack, VS Code, Cursor, Notion, Word, email, and messaging apps on Windows. Clean text goes in right at your cursor.</p>
         </div>
         <div class="card">
           <h3>Personal dictionary</h3>
@@ -320,8 +313,8 @@ footer {
           <p>A recording is sent to return text, then discarded. SayEase does not store the audio and does not use it to train models.</p>
         </div>
         <div class="card">
-          <h3>Built for Windows, Mac, Android &amp; iOS</h3>
-          <p>Lightweight native Windows app (~10 MB) available now. macOS, Android, and iOS apps are on the way — <a href="/app">get notified</a>.</p>
+          <h3>Windows download available now</h3>
+          <p>Lightweight native Windows app (~10 MB) available now. macOS, Android, and iOS apps are not available to download yet — <a href="/app">get notified</a>.</p>
         </div>
       </div>
     </div>
@@ -387,6 +380,9 @@ footer {
         <a href="#pricing">Pricing</a>
         <a href="/terms">Terms of Service</a>
         <a href="/privacy">Privacy Policy</a>
+        <a href="/dictate-in-word">Dictate in Word</a>
+        <a href="/voice-typing-windows">Voice typing on Windows</a>
+        <a href="/wispr-flow-alternative">Wispr Flow alternative</a>
         <a href="/refunds">Cancellation</a>
       </div>
     </div>
