@@ -837,6 +837,36 @@ func buildTrayMenu(app *shell) *mygo.Menu {
 	})
 }
 
+// armedCapture is a microphone stream opened on key-down, before the tap is
+// confirmed on key-up, so words spoken right as the key is pressed are kept.
+type armedCapture struct {
+	done chan armedResult
+}
+
+type armedResult struct {
+	capture *audio.Capture
+	err     error
+	ready   time.Time
+}
+
+func armCapture(mic string) *armedCapture {
+	a := &armedCapture{done: make(chan armedResult, 1)}
+	go func() {
+		c, err := audio.Start(mic)
+		a.done <- armedResult{capture: c, err: err, ready: time.Now()}
+	}()
+	return a
+}
+
+// discard closes the stream once it has finished opening. It never blocks.
+func (a *armedCapture) discard() {
+	go func() {
+		if r := <-a.done; r.capture != nil {
+			_, _ = r.capture.Stop()
+		}
+	}()
+}
+
 func dictate(app *shell, hook *holdkey.Hook) {
 	app.mu.Lock()
 	nudge := core.NewTypingNudge(app.cfg.LastNudgeAM, app.cfg.LastNudgePM)
@@ -850,9 +880,14 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	var smoothBands [ui.PillBarCount]float32
 	var silentSince time.Time
 	var showFinishHint bool
+	var armed *armedCapture
 
 	cancelRecording := func() {
 		audio.StopSound()
+		if armed != nil {
+			armed.discard()
+			armed = nil
+		}
 		if rec == nil {
 			return
 		}
@@ -1028,6 +1063,12 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	for {
 		select {
 		case <-ticker.C:
+			// A key held past the tap window is not a dictation tap: release the armed mic.
+			if armed != nil && held && time.Since(pressedAt) > 1200*time.Millisecond {
+				armed.discard()
+				armed = nil
+				audio.StopSound()
+			}
 			if rec != nil && app.win != nil {
 				rawBands := rec.Bands(ui.PillBarCount)
 				var maxBand float32
@@ -1106,24 +1147,44 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				if !held {
 					held = true
 					pressedAt = time.Now()
+					// Arm the microphone and the chime stream now, in parallel with
+					// the key press, so nothing spoken during the tap is lost and
+					// the chime is instant once the tap is confirmed on key-up.
+					if rec == nil && armed == nil {
+						app.mu.Lock()
+						mic, muted := app.cfg.Microphone, app.cfg.SoundMuted
+						app.mu.Unlock()
+						armed = armCapture(mic)
+						audio.PrepareSound(muted)
+					}
 				}
 				continue
 			}
 			held = false
 			if pressedAt.IsZero() || time.Since(pressedAt) > 1200*time.Millisecond {
+				if armed != nil {
+					armed.discard()
+					armed = nil
+					audio.StopSound()
+				}
 				continue
 			}
 			if rec == nil {
 				cfg, _, _ := app.runtimePipeline()
-				// Open the microphone before the capsule or start chime.
-				// The previous order showed "listening" and played the chime
-				// while WASAPI capture was still opening, so speech that
-				// started on the click lost its first words.
-				cap, err := audio.Start(cfg.Microphone)
-				if err != nil {
-					logLine("mic start error: %v", err)
+				a := armed
+				armed = nil
+				if a == nil {
+					a = armCapture(cfg.Microphone) // safety net: arming was skipped
+				}
+				// The microphone is already open (or opening since key-down).
+				// Wait for it before showing the capsule and playing the chime.
+				res := <-a.done
+				if res.err != nil {
+					logLine("mic start error: %v", res.err)
+					audio.StopSound()
 					continue
 				}
+				cap := res.capture
 				rec = cap
 				target = injector.Foreground()
 				sceneHint = injector.DetectWindowScene(target)
@@ -1144,6 +1205,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 					app.win.Invalidate()
 				}
 				audio.PlayStart(cfg.SoundMuted)
+				logLine("start timing: mic open %v after key-down, capsule+chime %v after key-down", res.ready.Sub(pressedAt), time.Since(pressedAt))
 				go app.remoteASR.Warmup()
 				continue
 			}

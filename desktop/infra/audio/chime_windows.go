@@ -367,6 +367,20 @@ func PlayStart(muted bool) {
 	player.playOneShot(startSamples)
 }
 
+// PrepareSound opens the playback stream ahead of time (for example on key-down)
+// so PlayStart is audible within ~10ms instead of waiting for the device to open.
+// Call StopSound to release it if no chime follows.
+func PrepareSound(muted bool) {
+	if muted {
+		return
+	}
+	initChimes()
+	player.mu.Lock()
+	player.keepWarm = true
+	player.ensureStartedAsyncLocked()
+	player.mu.Unlock()
+}
+
 // StartProgressSound begins the real-time progress-coupled processing tone.
 func StartProgressSound(initial float32, muted bool) {
 	if muted {
