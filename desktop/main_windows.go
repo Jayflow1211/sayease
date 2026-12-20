@@ -1115,6 +1115,16 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			}
 			if rec == nil {
 				cfg, _, _ := app.runtimePipeline()
+				// Open the microphone before the capsule or start chime.
+				// The previous order showed "listening" and played the chime
+				// while WASAPI capture was still opening, so speech that
+				// started on the click lost its first words.
+				cap, err := audio.Start(cfg.Microphone)
+				if err != nil {
+					logLine("mic start error: %v", err)
+					continue
+				}
+				rec = cap
 				target = injector.Foreground()
 				sceneHint = injector.DetectWindowScene(target)
 				// On onboarding interactive Slack/Gmail steps, override sceneHint to match the playground card.
@@ -1125,8 +1135,6 @@ func dictate(app *shell, hook *holdkey.Hook) {
 						sceneHint = "email"
 					}
 				}
-				// Show pill + play start chime IMMEDIATELY (0ms wait for mic open),
-				// and pre-warm the HTTPS/TLS connection in parallel while the user speaks.
 				smoothBands = [ui.PillBarCount]float32{}
 				silentSince = time.Time{}
 				showFinishHint = false
@@ -1137,15 +1145,6 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				}
 				audio.PlayStart(cfg.SoundMuted)
 				go app.remoteASR.Warmup()
-
-				cap, err := audio.Start(cfg.Microphone)
-				if err != nil {
-					audio.StopSound()
-					app.hide()
-					logLine("mic start error: %v", err)
-					continue
-				}
-				rec = cap
 				continue
 			}
 			finishRecording()
