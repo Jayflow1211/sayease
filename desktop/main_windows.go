@@ -1236,7 +1236,7 @@ func (s *shell) armCopyDialogClose() {
 	s.mu.Lock()
 	gen := s.copyCloseGen
 	s.mu.Unlock()
-	time.AfterFunc(2*time.Second, func() {
+	time.AfterFunc(1*time.Second, func() {
 		s.mu.Lock()
 		if s.copyCloseGen != gen {
 			s.mu.Unlock()
