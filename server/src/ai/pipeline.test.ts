@@ -178,6 +178,71 @@ test("formatText and /v1/format route support hybrid_fast & eval profile header 
   assert.equal(noneRes.meta.fastPath, true)
 })
 
+test("dictateAudio keeps English when polish translates the transcript into Chinese", async () => {
+  const english = "My target users are elderly people or people with disabilities."
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes("/audio/transcriptions")) {
+      const form = init?.body as FormData
+      assert.equal(form.get("language"), "en")
+      return Response.json({ text: english, duration: 3.2 })
+    }
+    if (url.includes("/chat/completions")) {
+      return Response.json({
+        choices: [{ message: { content: "我的目标用户是老年人或残障人士。" } }],
+      })
+    }
+    throw new Error(`unexpected url ${url}`)
+  }) as typeof fetch
+
+  const profile = resolveProfile({ activeProfile: "groq_default" })
+  const res = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    profile,
+    { GROQ_API_KEY: "groq-key" },
+    fakeFetch,
+    { language: "en" },
+  )
+  assert.equal(res.rawText, english)
+  assert.equal(res.text, english)
+})
+
+test("dictateAudio retries English ASR when the first transcript comes back in Chinese", async () => {
+  let asrCalls = 0
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes("/audio/transcriptions")) {
+      asrCalls++
+      const form = init?.body as FormData
+      assert.equal(form.get("language"), "en")
+      if (asrCalls === 1) {
+        return Response.json({ text: "我的目标用户是老年人或残障人士。", duration: 3.2 })
+      }
+      return Response.json({
+        text: "My target users are elderly people or people with disabilities.",
+        duration: 3.2,
+      })
+    }
+    if (url.includes("/chat/completions")) {
+      return Response.json({
+        choices: [{ message: { content: "My target users are elderly people or people with disabilities." } }],
+      })
+    }
+    throw new Error(`unexpected url ${url}`)
+  }) as typeof fetch
+
+  const profile = resolveProfile({ activeProfile: "groq_default" })
+  const res = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    profile,
+    { GROQ_API_KEY: "groq-key" },
+    fakeFetch,
+    { language: "en" },
+  )
+  assert.equal(asrCalls, 2)
+  assert.equal(res.text, "My target users are elderly people or people with disabilities.")
+})
+
 test("dictateAudio drops Whisper silence/noise hallucination segments", async () => {
   const fakeFetch = (async () =>
     Response.json({

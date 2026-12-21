@@ -145,11 +145,12 @@ func (c *Client) Transcribe(ctx context.Context, req core.TranscribeRequest) (co
 }
 
 // FormatText calls POST /v1/format for hybrid_fast (local ASR + cloud LLM scene formatting).
-func (c *Client) FormatText(ctx context.Context, text, sceneHint string, hotwords []string) (string, error) {
+func (c *Client) FormatText(ctx context.Context, text, language, sceneHint string, hotwords []string) (string, error) {
 	body, err := json.Marshal(map[string]any{
 		"text":       text,
 		"scene":      sceneHint,
 		"vocabulary": hotwords,
+		"language":   language,
 	})
 	if err != nil {
 		return "", err
@@ -160,6 +161,9 @@ func (c *Client) FormatText(ctx context.Context, text, sceneHint string, hotword
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	c.attachCommonHeaders(httpReq.Header, sceneHint)
+	if language != "" && language != "auto" {
+		httpReq.Header.Set("X-SayEase-Language", language)
+	}
 	resp, err := c.HTTP.Do(httpReq)
 	c.markUsed()
 	if err != nil {

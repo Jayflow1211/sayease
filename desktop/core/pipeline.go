@@ -14,7 +14,7 @@ type Transcriber interface {
 
 // TextFormatter formats raw ASR text into scene-aware polished output (e.g. cloud /v1/format).
 type TextFormatter interface {
-	FormatText(ctx context.Context, text, sceneHint string, hotwords []string) (string, error)
+	FormatText(ctx context.Context, text, language, sceneHint string, hotwords []string) (string, error)
 }
 
 // HybridRouter routes speech requests according to RoutingPolicy with automatic
@@ -52,7 +52,7 @@ func (r HybridRouter) Transcribe(ctx context.Context, req TranscribeRequest) (Tr
 			return res, err
 		}
 		if r.Formatter != nil {
-			if formatted, ferr := r.Formatter.FormatText(ctx, res.Text, req.SceneHint, req.Hotwords); ferr == nil && formatted != "" {
+			if formatted, ferr := r.Formatter.FormatText(ctx, res.Text, req.Language, req.SceneHint, req.Hotwords); ferr == nil && formatted != "" {
 				res.Text = formatted
 			}
 		}

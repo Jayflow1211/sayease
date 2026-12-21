@@ -9,6 +9,33 @@ export function sanitizeLanguage(input: string | undefined): string {
   return clean
 }
 
+function scriptCounts(text: string): { cjk: number; latin: number } {
+  return {
+    cjk: (text.match(/[\u4e00-\u9fff]/g) ?? []).length,
+    latin: (text.match(/[A-Za-z]/g) ?? []).length,
+  }
+}
+
+export function isMostlyCjk(text: string): boolean {
+  const { cjk, latin } = scriptCounts(text)
+  return cjk >= 4 && cjk > latin
+}
+
+export function isMostlyLatin(text: string): boolean {
+  const { cjk, latin } = scriptCounts(text)
+  return latin >= 8 && cjk === 0
+}
+
+/** Polish may clean wording. It may not change the transcript into another language. */
+export function polishChangedLanguage(rawText: string, polished: string, language = ""): boolean {
+  if (!rawText || !polished) return false
+  if (language === "en" && isMostlyCjk(polished)) return true
+  if (language === "zh" && isMostlyCjk(rawText) && isMostlyLatin(polished)) return true
+  if (isMostlyLatin(rawText) && isMostlyCjk(polished)) return true
+  if (isMostlyCjk(rawText) && isMostlyLatin(polished)) return true
+  return false
+}
+
 export function normalizeChinesePunctuation(text: string): string {
   return text
     .replace(/([\u4e00-\u9fff]),\s*/g, "$1，")
@@ -45,7 +72,13 @@ export async function dictateAudio(
   const vocab = opts.vocabulary ?? []
 
   const asrStart = clock()
-  const asr = await runASR(audio, profile.asr, secrets, fetchImpl, { vocabulary: vocab, language: lang })
+  let asr = await runASR(audio, profile.asr, secrets, fetchImpl, { vocabulary: vocab, language: lang })
+  // English dictation must stay English. Whisper can emit Chinese for a Chinese-accented
+  // English clip, and the polish model can then keep that translation.
+  if (lang === "en" && isMostlyCjk(asr.text)) {
+    const retry = await runASR(audio, profile.asr, secrets, fetchImpl, { vocabulary: vocab, language: "en" })
+    if (retry.text.trim() && !isMostlyCjk(retry.text)) asr = retry
+  }
   const asrMs = Math.max(0, clock() - asrStart)
   const rawText = asr.text.trim()
 
@@ -99,7 +132,7 @@ export async function dictateAudio(
   const llmStart = clock()
   let polished = rawText
   try {
-    const systemPrompt = buildSceneSystemPrompt(scene, vocab)
+    const systemPrompt = buildSceneSystemPrompt(scene, vocab, lang)
     const maxTokens = Math.min(profile.llm.params?.maxTokens ?? 512, Math.max(128, Math.ceil(rawText.length * 2)))
     const content = await runLLM(
       systemPrompt,
@@ -110,7 +143,7 @@ export async function dictateAudio(
       { maxTokens },
     )
     const cleaned = unwrapTranscript(content)
-    if (isSafePolishLength(rawText, cleaned, scene)) {
+    if (isSafePolishLength(rawText, cleaned, scene) && !polishChangedLanguage(rawText, cleaned, lang)) {
       polished = cleaned
     }
   } catch {
@@ -148,7 +181,7 @@ export async function formatText(
   profile: AIProfile,
   secrets: ProviderSecrets,
   fetchImpl: typeof fetch,
-  opts: { vocabulary?: string[]; sceneHint?: SceneId; now?: () => number } = {},
+  opts: { vocabulary?: string[]; language?: string; sceneHint?: SceneId; now?: () => number } = {},
 ): Promise<FormatResult> {
   const clock = opts.now ?? Date.now
   const startedAt = clock()
@@ -200,7 +233,8 @@ export async function formatText(
   }
 
   const llmStart = clock()
-  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocabulary ?? [])
+  const lang = sanitizeLanguage(opts.language)
+  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocabulary ?? [], lang)
   const maxTokens = Math.min(2048, Math.max(256, Math.ceil(trimmed.length * 2)))
   const content = await runLLM(
     systemPrompt,
@@ -212,7 +246,7 @@ export async function formatText(
   )
   const llmMs = Math.max(0, clock() - llmStart)
   const cleaned = unwrapTranscript(content)
-  const out = cleaned || trimmed
+  const out = cleaned && !polishChangedLanguage(trimmed, cleaned, lang) ? cleaned : trimmed
   return {
     text: scene === "code" ? out : normalizeChinesePunctuation(out),
     scene,

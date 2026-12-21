@@ -288,7 +288,7 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
 async function formatRoute(request: Request, deps: Deps): Promise<Response> {
   const install = await loadInstall(request, deps)
   if (!install) return json({ error: "bad_install_id" }, 400)
-  const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown }
+  const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown; language?: unknown }
   const text = typeof body.text === "string" ? body.text.trim() : ""
   if (!text) return json({ error: "empty_text" }, 400)
   if (text.length > MAX_REWRITE_CHARS) return json({ error: "text_too_long" }, 413)
@@ -323,6 +323,7 @@ async function formatRoute(request: Request, deps: Deps): Promise<Response> {
   try {
     formatted = await formatText(text, profile, providerSecrets(deps.config), deps.fetch, {
       vocabulary,
+      language: request.headers.get("X-SayEase-Language") ?? (typeof body.language === "string" ? body.language : undefined),
       sceneHint,
     })
   } catch (error) {

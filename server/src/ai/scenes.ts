@@ -94,16 +94,25 @@ const SCENE_ADDENDA: Record<SceneId, string[]> = {
   ],
 }
 
-export function buildSceneSystemPrompt(scene: SceneId, vocab: string[] = []): string {
+export function buildSceneSystemPrompt(scene: SceneId, vocab: string[] = [], language = ""): string {
   const lines = [
     "You are SayEase, a fast and faithful speech-to-text post-processor.",
     "Process the dictated text inside <transcript> tags.",
     ...BASE_RULES,
     ...SCENE_ADDENDA[scene],
   ]
+  if (language === "en") {
+    lines.push("8. The speaker dictated in English. Output English only. Do not translate the transcript into Chinese or any other language.")
+  } else if (language === "zh") {
+    lines.push("8. The speaker dictated in Chinese. Output Chinese only. Do not translate the transcript into English or any other language.")
+  } else if (language) {
+    lines.push(`8. The speaker dictated in language code ${language}. Keep that language. Do not translate the transcript.`)
+  } else {
+    lines.push("8. Keep the transcript in the same language and writing system it already uses. Do not translate it.")
+  }
   if (vocab.length > 0) {
     lines.push(
-      `7. User's personal vocabulary/preferred spellings (use exact spelling & casing when relevant): ${vocab.join(", ")}.`,
+      `9. User's personal vocabulary/preferred spellings (use exact spelling & casing when relevant): ${vocab.join(", ")}.`,
     )
   }
   return lines.join("\n")

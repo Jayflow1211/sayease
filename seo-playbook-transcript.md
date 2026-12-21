@@ -19,13 +19,13 @@ The method has three steps. First, give the agent real inputs: keyword and diffi
 ## Key points
 
 - Do not ask a chat model to "do SEO" with no data. Keyword volume and ranking difficulty have to come from a real source. The agent also needs the product, the site, Search Console, and conversion numbers.
-- Teach the agent who the customer is. For Voicey, he says the customers are older people and people with disabilities, not developers or productivity users, so the pages have to be written for those readers.
-- Clicks and impressions are not the goal. Ten visits that become signups beat a thousand visits to a free tool that never produces a customer.
-- The loop is research, write, audit, improve, and repeat. A page written six weeks ago and sitting on page 12 has to be revised. One generated article will not jump to position one.
-- One keyword can support more than one page. For "how to use dictation in Microsoft Word," he writes both a how-to article and a Word voice-typing landing page, and the article links to that page.
-- Pages should be readable: a summary at the top, screenshots, pros and cons, and a clear next step. Agents are good at SEO-shaped text and bad at text a person wants to read.
-- Ranking pages have to be updated. He says he has revised "the 12 best talk to text apps for 2026" at least 20 times, because competitors keep improving their own pages.
-- After the system was tuned, his daily work is about five minutes: read the report and approve the agent's task list. Getting the agent to that point took him about six months. He also says a less competitive market needs less of that time, and that following the process takes about 20 minutes a day.
+- **Teach the agent who the customer is.** For Voicey, he says the customers are older people and people with disabilities, not developers or productivity users, so the pages have to be written for those readers.
+- **Clicks and impressions are not the goal.** Ten visits that become signups beat a thousand visits to a free tool that never produces a customer.
+- **The loop is research, write, audit, improve, and repeat.** A page written six weeks ago and sitting on page 12 has to be revised. One generated article will not jump to position one.
+- **One keyword can support more than one page.** For "how to use dictation in Microsoft Word," he writes both a how-to article and a Word voice-typing landing page, and the article links to that page.
+- **Pages should be readable: a summary at the top, screenshots, pros and cons, and a clear next step.** Agents are good at SEO-shaped text and bad at text a person wants to read.
+- **Ranking pages have to be updated.** He says he has revised "the 12 best talk to text apps for 2026" at least 20 times, because competitors keep improving their own pages.
+- **After the system was tuned, his daily work is about five minutes:** read the report and approve the agent's task list. Getting the agent to that point took him about six months. He also says a less competitive market needs less of that time, and that following the process takes about 20 minutes a day.
 - SEO is slower than social posts, but he treats it as closer to engineering: find a query people already search, write the page, and measure it.
 - New sites need backlinks. Directories such as Product Hunt are the usual first step. Do not publish pages that do not answer a real question.
 - Good SEO can help a site get cited by language models. The reverse is not reliable, and he calls that area unsettled.

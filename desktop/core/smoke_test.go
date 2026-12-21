@@ -90,7 +90,7 @@ func TestSmokeDictationPipelineCloudLocalAndFallback(t *testing.T) {
 
 type stubFormatter struct{ out string }
 
-func (f stubFormatter) FormatText(_ context.Context, _, _ string, _ []string) (string, error) {
+func (f stubFormatter) FormatText(_ context.Context, _, _, _ string, _ []string) (string, error) {
 	return f.out, nil
 }
 
