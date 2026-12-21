@@ -858,8 +858,10 @@ func armCapture(mic string) *armedCapture {
 	return a
 }
 
-// discard closes the stream once it has finished opening. It never blocks.
+// discard releases the chime stream and closes the microphone once it has
+// finished opening. It never blocks.
 func (a *armedCapture) discard() {
+	audio.StopSound()
 	go func() {
 		if r := <-a.done; r.capture != nil {
 			_, _ = r.capture.Stop()
@@ -881,12 +883,22 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	var silentSince time.Time
 	var showFinishHint bool
 	var armed *armedCapture
+	// pending* describe a start whose capsule is already visible but whose
+	// microphone is still opening (slow devices only).
+	var pendingArm *armedCapture
+	var pendingDone <-chan armedResult
+	var cueAt time.Time
 
 	cancelRecording := func() {
 		audio.StopSound()
 		if armed != nil {
 			armed.discard()
 			armed = nil
+		}
+		if pendingArm != nil {
+			pendingArm.discard()
+			pendingArm, pendingDone = nil, nil
+			app.hide()
 		}
 		if rec == nil {
 			return
@@ -897,6 +909,32 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		silentSince = time.Time{}
 		showFinishHint = false
 		app.hide()
+	}
+
+	showCapsule := func() {
+		smoothBands = [ui.PillBarCount]float32{}
+		silentSince = time.Time{}
+		showFinishHint = false
+		app.pill.SetListening(nil, false)
+		app.show()
+		if app.win != nil {
+			app.win.Invalidate()
+		}
+	}
+
+	// attachMic hands the microphone to the dictation once it is really open.
+	// The capsule and chime already fired together at the click.
+	attachMic := func(res armedResult) {
+		pendingArm, pendingDone = nil, nil
+		if res.err != nil {
+			logLine("mic start error: %v", res.err)
+			audio.StopSound()
+			app.hide()
+			return
+		}
+		rec = res.capture
+		logLine("start timing: capsule+chime %v after key-down, mic ready %v after key-down (%v after the cue)", cueAt.Sub(pressedAt), res.ready.Sub(pressedAt), res.ready.Sub(cueAt))
+		go app.remoteASR.Warmup()
 	}
 
 	finishRecording := func() {
@@ -1109,6 +1147,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				app.onboarding.SetMicLevel(preview.Level())
 				app.onboardWin.Invalidate()
 			}
+		case res := <-pendingDone:
+			attachMic(res)
 		case event := <-hook.Events():
 			if event.Typing {
 				if rec != nil {
@@ -1148,9 +1188,9 @@ func dictate(app *shell, hook *holdkey.Hook) {
 					held = true
 					pressedAt = time.Now()
 					// Arm the microphone and the chime stream now, in parallel with
-					// the key press, so nothing spoken during the tap is lost and
-					// the chime is instant once the tap is confirmed on key-up.
-					if rec == nil && armed == nil {
+					// the key press: nothing spoken during the tap is lost, and the
+					// chime can sound the instant the tap is confirmed on key-up.
+					if rec == nil && armed == nil && pendingArm == nil {
 						app.mu.Lock()
 						mic, muted := app.cfg.Microphone, app.cfg.SoundMuted
 						app.mu.Unlock()
@@ -1169,6 +1209,11 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				}
 				continue
 			}
+			if pendingArm != nil {
+				// A second tap while the microphone is still opening cancels the start.
+				cancelRecording()
+				continue
+			}
 			if rec == nil {
 				cfg, _, _ := app.runtimePipeline()
 				a := armed
@@ -1176,16 +1221,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				if a == nil {
 					a = armCapture(cfg.Microphone) // safety net: arming was skipped
 				}
-				// The microphone is already open (or opening since key-down).
-				// Wait for it before showing the capsule and playing the chime.
-				res := <-a.done
-				if res.err != nil {
-					logLine("mic start error: %v", res.err)
-					audio.StopSound()
-					continue
-				}
-				cap := res.capture
-				rec = cap
+				// Remember the window being typed into now, not after the mic is ready.
 				target = injector.Foreground()
 				sceneHint = injector.DetectWindowScene(target)
 				// On onboarding interactive Slack/Gmail steps, override sceneHint to match the playground card.
@@ -1196,17 +1232,19 @@ func dictate(app *shell, hook *holdkey.Hook) {
 						sceneHint = "email"
 					}
 				}
-				smoothBands = [ui.PillBarCount]float32{}
-				silentSince = time.Time{}
-				showFinishHint = false
-				app.pill.SetListening(nil, false)
-				app.show()
-				if app.win != nil {
-					app.win.Invalidate()
-				}
+				// Capsule and chime fire together at the click, whether or not the
+				// microphone has finished opening. The chime is queued first because
+				// audio output has a little more latency than a window repaint.
+				cueAt = time.Now()
 				audio.PlayStart(cfg.SoundMuted)
-				logLine("start timing: mic open %v after key-down, capsule+chime %v after key-down", res.ready.Sub(pressedAt), time.Since(pressedAt))
-				go app.remoteASR.Warmup()
+				showCapsule()
+				select {
+				case res := <-a.done:
+					attachMic(res)
+				default:
+					// Microphone still opening: attach it from the main loop when ready.
+					pendingArm, pendingDone = a, a.done
+				}
 				continue
 			}
 			finishRecording()

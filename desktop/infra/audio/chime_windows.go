@@ -12,6 +12,12 @@ import (
 
 const chimeSampleRate = 44100
 
+// playbackIdleCloseSec is how long the playback stream stays open after the last
+// sound. Opening a WASAPI stream can take a second or more on some devices, so
+// keeping it open between dictations makes the start chime instant. Raise it to
+// stay open longer; the stream renders silence, so CPU use is negligible.
+const playbackIdleCloseSec = 300
+
 type toneNote struct {
 	freq    float64
 	startMs int
@@ -267,8 +273,8 @@ func (p *synthPlayer) renderCallback(output, _ []byte, frameCount uint32) {
 		p.idleFrames = 0
 	} else {
 		p.idleFrames += n
-		// Auto-stop playback device after ~80ms of silence so idle CPU stays 0%
-		if p.idleFrames >= chimeSampleRate*80/1000 {
+		// Close the playback device only after a long idle period (see playbackIdleCloseSec).
+		if p.idleFrames >= chimeSampleRate*playbackIdleCloseSec {
 			p.scheduleStopAsync(p.gen)
 		}
 	}
