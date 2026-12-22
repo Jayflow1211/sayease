@@ -47,6 +47,24 @@ On these two passages, **Typeless is the better dictation result**. It still mad
 
 ### Reading material
 
+The method has three steps. First, give the agent real inputs: keyword and difficulty data from an API such as DataForSEO, the product and website, the actual customer, Google Search Console, and conversion metrics. Second, run a loop of research, writing, audit, and improvement. Content is not limited to blog posts. Third, stay consistent for at least three months, and preferably six, because SEO does not go viral. A new site also needs backlinks, starting with directories such as Product Hunt. He recommends doing solid SEO before chasing citations in ChatGPT.
+
+### SayEase output
+
+The method has three steps. First, give the agent real inputs, keywords, and difficulties that are from an API such as Dataport SEO: the product and website, the actual customer, the Google Search Console, and the conversion metrics. Second, run a loop of research, writing, audit, and improvement. Content is not limited to blog posts. Third, stay consistent for at least three months, and preferably six, because SEO does not go viral. A new site also needs backlinks, starting with directories such as Product Hunt. He recommends doing solid SEO before chasing SetaIshus in Charged PD.
+
+### Typeless output
+
+The method has three steps:
+
+1. Give the agent real inputs: keywords and difficulty data from an API such as DataForSEO, the product and website, the actual customer, Google Search Console, and conversion metrics.
+2. Run a loop of research, writing, audit, and improvement. Content is not limited to blog posts.
+3. Stay consistent for at least 3 months, and preferably 6, because SEO does not go viral. A new site also needs backlinks, starting with directories such as Product Hunt.
+
+He recommends doing solid SEO before chasing citations in ChatGPT.
+
+### Reading material
+
 > Kourosh, a product manager who builds apps on the side, says he grows products with SEO rather than TikTok, slideshows, or influencers. He says his two apps are around 16k MRR, and the dictation app Voicey is around $12,000 a month in the video title and description. Those figures are his claims in the interview. They were not independently checked here.
 
 ### SayEase output
