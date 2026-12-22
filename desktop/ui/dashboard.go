@@ -489,7 +489,7 @@ func (d *Dashboard) renderAbout(c *goui.Context, p Palette) {
 			goui.Row(c).AlignItems(goui.Center).Justify(goui.SpaceBetween).Children(func() {
 				goui.Column(c).Gap(6).Children(func() {
 					BrandLogo(c, 24, 19)
-					goui.Text(c, T("Version v0.1.0 (Beta)", "版本 v0.1.0 (Beta)")).FontSize(12.5).TextColor(p.Muted)
+					goui.Text(c, versionLabel()).FontSize(12.5).TextColor(p.Muted)
 				})
 				if SecondaryButton(c, T("Setup Guide", "新手引导")).Clicked() && d.cb.OnOpenOnboarding != nil {
 					go d.cb.OnOpenOnboarding()

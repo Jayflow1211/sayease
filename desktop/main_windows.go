@@ -100,6 +100,7 @@ func main() {
 	history, _ := core.LoadHistory(historyPath)
 	ui.SetTheme(cfg.Theme)
 	ui.SetLocale(cfg.UILocale)
+	ui.SetAppVersion(appVersion)
 
 	models, err := core.ParseModels(configs.ModelsJSON)
 	if err != nil {

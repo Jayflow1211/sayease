@@ -197,12 +197,14 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 	}
 
 	// Verify About tab renders cleanly
+	SetAppVersion("0.1.1")
 	if err := tester.Click("About"); err != nil {
 		t.Fatalf("click About tab: %v", err)
 	}
-	if !tester.HasText("SayEase") {
+	if !tester.HasText("SayEase") || !tester.HasText("Version v0.1.1 (Beta)") {
 		t.Fatalf("expected About view content, got %v", tester.Texts())
 	}
+	SetAppVersion("dev")
 
 	// Return to Settings, scroll down to Theme section, switch theme & locale live
 	if err := tester.Click("Settings"); err != nil {
