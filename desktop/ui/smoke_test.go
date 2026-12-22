@@ -269,11 +269,102 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 	if tester.HasText("Skip for now") {
 		t.Fatalf("sign-in must be required, got %v", tester.Texts())
 	}
-	if !tester.HasText("Welcome to SayEase") || !tester.HasText("SayEase") || !tester.HasText("Terms") || !tester.HasText("Privacy Policy") {
-		t.Fatalf("sign-in must show logo, welcome, Terms, and Privacy Policy, got %v", tester.Texts())
+	if !tester.HasText("Welcome to SayEase") || !tester.HasText("Continue with email") {
+		t.Fatalf("sign-in must show logo, welcome, Google, and email, got %v", tester.Texts())
+	}
+	if !tester.HasText("By continuing you agree to the") || !tester.HasText("Terms") || !tester.HasText("Privacy Policy") {
+		t.Fatalf("welcome sign-in must show Terms and Privacy Policy, got %v", tester.Texts())
+	}
+	if tester.HasText("Change text in any app with your voice.") {
+		t.Fatalf("sign-in should not show the slogan, got %v", tester.Texts())
 	}
 	if tester.HasText("Dark") || tester.HasText("Account") {
 		t.Fatalf("sign-in still shows setup chrome, got %v", tester.Texts())
+	}
+	if err := tester.Click("Continue with email"); err != nil {
+		t.Fatalf("click email sign-in: %v", err)
+	}
+	if !tester.HasText("Send code") {
+		t.Fatalf("email sign-in must ask for an email, got %v", tester.Texts())
+	}
+	if tester.HasText("By continuing you agree to the") || tester.HasText("Terms") || tester.HasText("Privacy Policy") {
+		t.Fatalf("email sign-in should not show the terms line, got %v", tester.Texts())
+	}
+	startCh := make(chan string, 2)
+	ob.cb.OnEmailStart = func(email string) { startCh <- email }
+	ob.emailDraft = "user@example.com"
+	tester.Frame()
+	if err := tester.Click("Send code"); err != nil {
+		t.Fatalf("click Send code: %v", err)
+	}
+	select {
+	case email := <-startCh:
+		if email != "user@example.com" {
+			t.Fatalf("expected send for user@example.com, got %q", email)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("expected OnEmailStart after Send code")
+	}
+	tester.Frame()
+	if !tester.HasText("Sending…") || !tester.HasText("Sending a sign-in code…") {
+		t.Fatalf("send code must show a loading state, got %v", tester.Texts())
+	}
+	if err := tester.Click("Sending…"); err != nil {
+		t.Fatalf("click loading send button: %v", err)
+	}
+	if err := tester.Click("Back"); err != nil {
+		t.Fatalf("click Back while sending: %v", err)
+	}
+	select {
+	case email := <-startCh:
+		t.Fatalf("loading dialog sent another code for %q", email)
+	default:
+	}
+	if !tester.HasText("Enter your email to receive a sign-in code.") {
+		t.Fatalf("loading dialog left the email step, got %v", tester.Texts())
+	}
+	ob.SetEmailBusy(false)
+	ob.emailDraft = "user@example.com"
+	ob.ShowEmailCode()
+	tester.Frame()
+	if !tester.HasText("A 6-digit code was sent to") || !tester.HasText("user@example.com") || !tester.HasText("Sign in") {
+		t.Fatalf("email code screen missing verification layout, got %v", tester.Texts())
+	}
+	if tester.HasText("By continuing you agree to the") || tester.HasText("Terms") || tester.HasText("Privacy Policy") {
+		t.Fatalf("email code screen should not show the terms line, got %v", tester.Texts())
+	}
+	ob.codeDraft = "610254"
+	ob.codeExpiresAt = time.Now().Add(-time.Second)
+	tester.Frame()
+	if !tester.HasText("The code has expired. Resend a new code.") {
+		t.Fatalf("expired code screen missing warning, got %v", tester.Texts())
+	}
+	if tester.HasText("610254") || ob.codeDraft != "" {
+		t.Fatalf("expired code must be cleared from the box, draft=%q texts=%v", ob.codeDraft, tester.Texts())
+	}
+	if err := tester.Click("Resend code"); err != nil {
+		t.Fatalf("click Resend code: %v", err)
+	}
+	select {
+	case <-startCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("expected OnEmailStart after Resend code")
+	}
+	tester.Frame()
+	if tester.HasText("The code has expired. Resend a new code.") {
+		t.Fatalf("resend must hide the expired warning, got %v", tester.Texts())
+	}
+	if !tester.HasText("Sending a sign-in code…") {
+		t.Fatalf("resend must show the loading state, got %v", tester.Texts())
+	}
+	ob.SetEmailBusy(false)
+	ob.ShowSignIn()
+	tester.Frame()
+	if err := tester.Click("Continue with email"); err != nil {
+		t.Fatalf("reopen email sign-in: %v", err)
+	}
+	if err := tester.Click("Back"); err != nil {
+		t.Fatalf("back from email sign-in: %v", err)
 	}
 	if err := tester.Click("Continue with Google"); err != nil {
 		t.Fatalf("click Google sign-in: %v", err)

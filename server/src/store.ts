@@ -46,6 +46,14 @@ export type Session = {
   expiresAt: number
 }
 
+export type EmailCode = {
+  email: string
+  codeHash: string
+  expiresAt: number
+  attempts: number
+  createdAt: number
+}
+
 export interface Store {
   getInstall(id: string): Promise<Install | null>
   createInstall(id: string, now: number): Promise<Install>
@@ -58,8 +66,14 @@ export interface Store {
   addWaitlist(entry: WaitlistEntry): Promise<void>
   getUser(id: string): Promise<User | null>
   getUserByGoogleSub(googleSub: string): Promise<User | null>
+  getUserByEmail(email: string): Promise<User | null>
   createUser(user: User): Promise<User>
   updateUserProfile(id: string, email: string, name: string): Promise<void>
+  setUserGoogleSub(id: string, googleSub: string): Promise<void>
+  putEmailCode(email: string, codeHash: string, expiresAt: number, createdAt: number): Promise<void>
+  getEmailCode(email: string): Promise<EmailCode | null>
+  bumpEmailCodeAttempt(email: string): Promise<void>
+  deleteEmailCode(email: string): Promise<void>
   saveUserEntitlement(user: User): Promise<void>
   addUserUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
   setUserPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
@@ -98,7 +112,7 @@ type Row = {
 
 type UserRow = {
   id: string
-  google_sub: string
+  google_sub: string | null
   email: string
   name: string
   created_at: number
@@ -203,6 +217,11 @@ export class D1Store implements Store {
     return row ? toUser(row) : null
   }
 
+  async getUserByEmail(email: string): Promise<User | null> {
+    const row = await this.db.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>()
+    return row ? toUser(row) : null
+  }
+
   async createUser(user: User): Promise<User> {
     await this.db
       .prepare(
@@ -213,7 +232,7 @@ export class D1Store implements Store {
       )
       .bind(
         user.id,
-        user.googleSub,
+        user.googleSub || null,
         user.email,
         user.name,
         user.createdAt,
@@ -233,6 +252,37 @@ export class D1Store implements Store {
 
   async updateUserProfile(id: string, email: string, name: string): Promise<void> {
     await this.db.prepare("UPDATE users SET email = ?, name = ? WHERE id = ?").bind(email, name, id).run()
+  }
+
+  async setUserGoogleSub(id: string, googleSub: string): Promise<void> {
+    await this.db.prepare("UPDATE users SET google_sub = ? WHERE id = ?").bind(googleSub, id).run()
+  }
+
+  async putEmailCode(email: string, codeHash: string, expiresAt: number, createdAt: number): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO email_codes (email, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)
+         ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, created_at = excluded.created_at`,
+      )
+      .bind(email, codeHash, expiresAt, createdAt)
+      .run()
+  }
+
+  async getEmailCode(email: string): Promise<EmailCode | null> {
+    const row = await this.db
+      .prepare("SELECT email, code_hash, expires_at, attempts, created_at FROM email_codes WHERE email = ?")
+      .bind(email)
+      .first<{ email: string; code_hash: string; expires_at: number; attempts: number; created_at: number }>()
+    if (!row) return null
+    return { email: row.email, codeHash: row.code_hash, expiresAt: row.expires_at, attempts: row.attempts, createdAt: row.created_at }
+  }
+
+  async bumpEmailCodeAttempt(email: string): Promise<void> {
+    await this.db.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?").bind(email).run()
+  }
+
+  async deleteEmailCode(email: string): Promise<void> {
+    await this.db.prepare("DELETE FROM email_codes WHERE email = ?").bind(email).run()
   }
 
   async saveUserEntitlement(user: User): Promise<void> {
@@ -359,7 +409,7 @@ function toInstall(row: Row): Install {
 function toUser(row: UserRow): User {
   return {
     id: row.id,
-    googleSub: row.google_sub,
+    googleSub: row.google_sub ?? "",
     email: row.email,
     name: row.name,
     createdAt: row.created_at,

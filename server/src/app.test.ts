@@ -569,6 +569,144 @@ test("reinstall with the same Google account restores plan and usage", async () 
   assert.equal(store.users.size, 1)
 })
 
+test("email sign-in creates a session and restores the same account", async () => {
+  const store = new MemoryStore()
+  let sent = ""
+  const deps = {
+    store,
+    config: {
+      ...config,
+      opsEmail: {
+        send: async (message: { to: string; from: string; subject: string; text: string }) => {
+          sent = message.text
+          return { messageId: "msg_test" }
+        },
+      },
+    },
+    fetch: (async () => {
+      throw new Error("unexpected fetch")
+    }) as typeof fetch,
+    now: () => NOW,
+  }
+  const call = (path: string, body: object) =>
+    handle(new Request(`https://api.example${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }), deps)
+
+  const started = await call("/v1/auth/email/start", { email: "Maker@Example.com", install_id: ID })
+  assert.equal(started.status, 200)
+  const code = sent.match(/\b(\d{6})\b/)?.[1]
+  assert.ok(code)
+
+  const again = await call("/v1/auth/email/start", { email: "maker@example.com", install_id: OTHER })
+  assert.equal(again.status, 429)
+
+  const verified = await call("/v1/auth/email/verify", { email: "maker@example.com", code, install_id: ID })
+  assert.equal(verified.status, 200)
+  const body = await verified.json()
+  assert.equal(body.email, "maker@example.com")
+  assert.equal(typeof body.token, "string")
+  assert.equal(store.users.size, 1)
+
+  const status = await handle(new Request("https://api.example/v1/status", {
+    headers: {
+      "X-Install-Id": ID,
+      "X-SayEase-Platform": "windows",
+      Authorization: `Bearer ${body.token}`,
+    },
+  }), deps)
+  assert.equal(status.status, 200)
+  assert.equal((await status.json()).email, "maker@example.com")
+})
+
+test("a second account on the same install does not inherit the previous plan", async () => {
+  const store = new MemoryStore()
+  let sent = ""
+  const deps = {
+    store,
+    config: {
+      ...config,
+      googleOAuth: { clientId: "client", clientSecret: "secret" },
+      opsEmail: {
+        send: async (message: { to: string; from: string; subject: string; text: string }) => {
+          sent = message.text
+          return { messageId: "msg_test" }
+        },
+      },
+    },
+    fetch: (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "google-access" })
+      if (url.includes("openidconnect.googleapis.com/v1/userinfo")) {
+        return Response.json({ email: "maker@gmail.com", name: "Maker", sub: "google-sub-1" })
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    }) as typeof fetch,
+    now: () => NOW,
+  }
+  const google = await handle(new Request("https://api.example/v1/auth/google/exchange", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code: "code",
+      code_verifier: "verifier",
+      redirect_uri: "http://127.0.0.1:43210/auth/google/callback",
+      install_id: ID,
+    }),
+  }), deps)
+  assert.equal(google.status, 200)
+  const googleUser = [...store.users.values()][0]
+  await store.saveUserEntitlement({
+    ...googleUser,
+    usedSeconds: 120,
+    plan: "pro",
+    proUntil: NOW + 86_400_000,
+    subscriptionId: "sub_google",
+    paddlePriceId: "pri_monthly",
+  })
+  await store.syncInstallEntitlement(ID, {
+    ...googleUser,
+    usedSeconds: 120,
+    plan: "pro",
+    proUntil: NOW + 86_400_000,
+    subscriptionId: "sub_google",
+    paddlePriceId: "pri_monthly",
+  })
+
+  const started = await handle(new Request("https://api.example/v1/auth/email/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "other@example.com", install_id: ID }),
+  }), deps)
+  assert.equal(started.status, 200)
+  const code = sent.match(/\b(\d{6})\b/)?.[1]
+  assert.ok(code)
+  const verified = await handle(new Request("https://api.example/v1/auth/email/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "other@example.com", code, install_id: ID }),
+  }), deps)
+  assert.equal(verified.status, 200)
+  const body = await verified.json()
+  const status = await handle(new Request("https://api.example/v1/status", {
+    headers: {
+      "X-Install-Id": ID,
+      "X-SayEase-Platform": "windows",
+      Authorization: `Bearer ${body.token}`,
+    },
+  }), deps)
+  assert.equal(status.status, 200)
+  const payload = await status.json()
+  assert.equal(payload.plan, "free")
+  assert.equal(payload.email, "other@example.com")
+  const emailUser = [...store.users.values()].find((user) => user.email === "other@example.com")
+  assert.equal(emailUser?.plan, "free")
+  assert.equal(emailUser?.subscriptionId, null)
+  assert.equal((await store.getUser(googleUser.id))?.plan, "pro")
+})
+
 test("signed-in desktop transcription bills the Google account", async () => {
   const { store, call, exchange } = googleSetup()
   const signedIn = await (await exchange(ID)).json()

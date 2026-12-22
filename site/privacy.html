@@ -131,13 +131,13 @@ footer {
       <h2>2. Where your data goes</h2>
       <ul>
         <li><strong>Recordings.</strong> A cloud transcription is sent once over HTTPS to the SayEase server, which forwards it to Groq’s speech-to-text API and returns the text. Groq’s handling of that request is covered by the <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener">Groq Privacy Policy</a>. The SayEase server does not save your audio or transcript, does not write them to logs, and does not use them to train AI models. If the cloud service is unavailable, SayEase may transcribe that attempt on your device. That on-device attempt is not uploaded.</li>
-        <li><strong>Usage counts.</strong> The SayEase server stores your Google account ID, email address, install ID, how many seconds you have recorded, and your plan. It also stores a daily count per network, keyed by a one-way hash of your IP address. The raw IP address is not stored.</li>
+        <li><strong>Usage counts.</strong> The SayEase server stores your account ID, email address, install ID, how many seconds you have recorded, and your plan. It also stores a daily count per network, keyed by a one-way hash of your IP address. The raw IP address is not stored.</li>
         <li><strong>Payments.</strong> Paid plans (Monthly, Yearly, and Lifetime) are processed by <strong>Paddle.com</strong>, our Merchant of Record. SayEase does not collect or store your card number. We store only the subscription or license status needed to tell whether Pro is active, linked to your Google account, install ID, or checkout email.</li>
         <li><strong>Web pages.</strong> SayEase does not read, collect, or send the contents of the pages you visit. It checks which text box is focused so it can insert the transcript.</li>
       </ul>
 
       <h2>3. Google account data</h2>
-      <p>The Windows app requires a Google account. SayEase requests only these scopes: <code>openid</code>, <code>email</code>, and <code>profile</code>.</p>
+      <p>The Windows app requires sign-in with Google or email. Google sign-in requests only these scopes: <code>openid</code>, <code>email</code>, and <code>profile</code>. Email sign-in sends a one-time code to the address you enter.</p>
       <ul>
         <li><strong>Data collected from Google.</strong> SayEase reads the email address, name, and Google account ID for the account you choose. SayEase does not request access to Gmail, Google Drive, Google Photos, or any other Google product.</li>
         <li><strong>How that data is used.</strong> SayEase uses the Google account ID as the unique user, and uses the email address to show who is signed in and to help with support. The SayEase server uses the Google access token only to read that profile during sign-in. The server does not save the Google access token or a profile photo. The server stores the Google account ID, email address, and name, and links them to the install. A session token stays on your device until you sign out or delete SayEase’s local data.</li>
@@ -152,7 +152,7 @@ footer {
         <li>It does not sell your data or share it with advertisers.</li>
         <li>It does not include advertising, and it does not use your data for advertising, profiling, creditworthiness, or lending.</li>
         <li>It does not use Google user data or Google APIs to generate images, video, or intimate content.</li>
-        <li>It does not use your data for any purpose other than turning speech into text, formatting that text for the app you are using, running your plan, verifying paid access, and identifying the signed-in Google account.</li>
+        <li>It does not use your data for any purpose other than turning speech into text, formatting that text for the app you are using, running your plan, verifying paid access, and identifying the signed-in account.</li>
       </ul>
 
       <h2>5. Your control</h2>

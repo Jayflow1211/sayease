@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	goui "github.com/egoist/mygo/ui"
 )
@@ -30,13 +32,15 @@ var DefaultAuthOptions = []AuthOption{
 }
 
 type OnboardingCallbacks struct {
-	OnStepChanged func(step int)
-	OnSignIn      func(providerID string)
-	OnSelectMic   func(name string)
-	OnToggleTheme func(theme string)
-	OnFinish      func()
-	OnChoosePlan  func(plan string)
-	OnOpenURL     func(url string)
+	OnStepChanged  func(step int)
+	OnSignIn       func(providerID string)
+	OnEmailStart   func(email string)
+	OnEmailVerify  func(email, code string)
+	OnSelectMic    func(name string)
+	OnToggleTheme  func(theme string)
+	OnFinish       func()
+	OnChoosePlan   func(plan string)
+	OnOpenURL      func(url string)
 }
 
 type Onboarding struct {
@@ -55,6 +59,11 @@ type Onboarding struct {
 	gmailText      string
 	checkoutStatus string
 	checkoutErr    bool
+	emailMode      string
+	emailDraft     string
+	codeDraft      string
+	codeExpiresAt  time.Time
+	emailBusy      bool
 	cb             OnboardingCallbacks
 }
 
@@ -107,7 +116,43 @@ func (o *Onboarding) AdvanceToPrivacy() {
 }
 
 func (o *Onboarding) ShowSignIn() {
+	o.mu.Lock()
+	o.emailMode = ""
+	o.codeDraft = ""
+	o.emailBusy = false
+	o.mu.Unlock()
 	o.goStep(StepSignIn)
+}
+
+func (o *Onboarding) ShowEmailCode() {
+	o.mu.Lock()
+	o.emailMode = "code"
+	o.codeDraft = ""
+	o.codeExpiresAt = time.Now().Add(90 * time.Second)
+	o.emailBusy = false
+	o.mu.Unlock()
+}
+
+func (o *Onboarding) SetEmailBusy(busy bool) {
+	o.mu.Lock()
+	o.emailBusy = busy
+	o.mu.Unlock()
+}
+
+func (o *Onboarding) beginEmailAction() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.emailBusy {
+		return false
+	}
+	o.emailBusy = true
+	return true
+}
+
+func (o *Onboarding) EmailCodeMode() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.step == StepSignIn && o.emailMode == "code"
 }
 
 func (o *Onboarding) Update(accountEmail string, status string, isErr bool, mics []string, activeMic string) {
@@ -143,6 +188,9 @@ func (o *Onboarding) View(c *goui.Context) {
 	accountEmail := o.accountEmail
 	statusText := o.statusText
 	statusErr := o.statusErr
+	emailMode := o.emailMode
+	emailBusy := o.emailBusy
+	codeExpiresAt := o.codeExpiresAt
 	micLevel := o.micLevel
 	mics := append([]string(nil), o.mics...)
 	activeMic := o.activeMic
@@ -156,7 +204,11 @@ func (o *Onboarding) View(c *goui.Context) {
 	c.Root().Background(p.Surface)
 	goui.Column(c).Fill().Children(func() {
 		if step == StepSignIn {
-			o.renderSignIn(c, p, accountEmail, statusText, statusErr)
+			if emailMode == "code" && accountEmail == "" {
+				o.renderEmailCode(c, p, statusText, statusErr, codeExpiresAt, emailBusy)
+				return
+			}
+			o.renderSignIn(c, p, accountEmail, statusText, statusErr, emailMode, emailBusy)
 			return
 		}
 		o.renderTopBar(c, p, step)
@@ -236,57 +288,161 @@ func breadcrumb(c *goui.Context, p Palette, label string, active bool) {
 	}
 }
 
-func (o *Onboarding) renderSignIn(c *goui.Context, p Palette, email, status string, isErr bool) {
+func (o *Onboarding) renderSignIn(c *goui.Context, p Palette, email, status string, isErr bool, emailMode string, emailBusy bool) {
 	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(32).Children(func() {
-		goui.Box(c).Width(380).Padding(28, 26).Radius(18).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
-			goui.Column(c).Center().Gap(14).Children(func() {
+		goui.Box(c).Width(420).Padding(28, 28).Radius(18).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
+			goui.Column(c).FillWidth().AlignItems(goui.Center).Gap(14).Children(func() {
 				BrandLogo(c, 32, 24)
 				goui.Text(c, "Welcome to SayEase").FontSize(26).Bold().TextColor(p.Ink)
 
 				if email != "" {
 					goui.Text(c, "Signed in as "+email).FontSize(13).TextColor(p.Muted)
-					if signInButton(c, p, "Continue").Clicked() {
+					if signInPrimaryButton(c, p, "Continue").Clicked() {
 						o.goStep(StepPrivacy)
 					}
-					if LinkButton(c, "Use another account").Clicked() && o.cb.OnSignIn != nil {
+					if LinkButton(c, "Use another account").Clicked() {
+						o.ShowSignIn()
+					}
+				} else if emailMode == "email" {
+					o.renderEmailSignIn(c, p, emailBusy)
+				} else {
+					if signInPrimaryButton(c, p, "Continue with Google").Clicked() && o.cb.OnSignIn != nil {
 						go o.cb.OnSignIn("google")
 					}
-				} else {
-					for _, opt := range DefaultAuthOptions {
-						opt := opt
-						if !opt.Enabled {
-							continue
-						}
-						if signInButton(c, p, opt.Label).Clicked() && o.cb.OnSignIn != nil {
-							go o.cb.OnSignIn(opt.ID)
-						}
+					if signInSecondaryButton(c, p, "Continue with email").Clicked() {
+						o.mu.Lock()
+						o.emailMode = "email"
+						o.mu.Unlock()
 					}
 				}
-				if status != "" {
+				if emailMode == "email" && emailBusy {
+					goui.Row(c).Center().Gap(8).Children(func() {
+						goui.Spinner(c).Label("Sending")
+						goui.Text(c, "Sending a sign-in code…").FontSize(12).TextColor(p.Muted)
+					})
+				} else if status != "" {
 					col := p.Muted
 					if isErr {
 						col = p.DangerText
 					}
 					goui.Text(c, status).FontSize(12).TextColor(col)
 				}
-				goui.Row(c).Center().Gap(4).Children(func() {
-					goui.Text(c, "By continuing you agree to the").FontSize(11).TextColor(p.Muted)
-					if LinkButton(c, "Terms").Clicked() && o.cb.OnOpenURL != nil {
-						go o.cb.OnOpenURL("https://sayease.work/terms")
-					}
-					goui.Text(c, "and").FontSize(11).TextColor(p.Muted)
-					if LinkButton(c, "Privacy Policy").Clicked() && o.cb.OnOpenURL != nil {
-						go o.cb.OnOpenURL("https://sayease.work/privacy")
-					}
-				})
+				if email == "" && emailMode == "" {
+					goui.Row(c).Center().Gap(4).Children(func() {
+						goui.Text(c, "By continuing you agree to the").FontSize(11).TextColor(p.Muted)
+						if LinkButton(c, "Terms").Clicked() && o.cb.OnOpenURL != nil {
+							go o.cb.OnOpenURL("https://sayease.work/terms")
+						}
+						goui.Text(c, "and").FontSize(11).TextColor(p.Muted)
+						if LinkButton(c, "Privacy Policy").Clicked() && o.cb.OnOpenURL != nil {
+							go o.cb.OnOpenURL("https://sayease.work/privacy")
+						}
+					})
+				}
 			})
 		})
 	})
 }
 
-func signInButton(c *goui.Context, p Palette, label string) goui.Element {
-	return goui.ButtonBase(c).Padding(11, 22).Radius(999).Background(p.Teal).Children(func() {
-		goui.Text(c, label).FontSize(14).Bold().TextColor(p.OnTeal)
+func (o *Onboarding) renderEmailSignIn(c *goui.Context, p Palette, busy bool) {
+	goui.Text(c, "Enter your email to receive a sign-in code.").FontSize(13).TextColor(p.Muted)
+	input := goui.TextInput(c, &o.emailDraft).FillWidth().Background(p.Bg).TextColor(p.Ink).Border(1, p.Border).Placeholder("you@example.com").Disabled(busy)
+	sendLabel := "Send code"
+	if busy {
+		sendLabel = "Sending…"
+	}
+	send := signInPrimaryButton(c, p, sendLabel).Disabled(busy).Clicked()
+	if !busy && (send || input.Submitted()) && o.cb.OnEmailStart != nil && o.beginEmailAction() {
+		email := strings.TrimSpace(o.emailDraft)
+		go o.cb.OnEmailStart(email)
+	}
+	if LinkButton(c, "Back").Disabled(busy).Clicked() && !busy {
+		o.ShowSignIn()
+	}
+}
+
+func (o *Onboarding) renderEmailCode(c *goui.Context, p Palette, status string, isErr bool, codeExpiresAt time.Time, busy bool) {
+	email := strings.TrimSpace(o.emailDraft)
+	remain := int(time.Until(codeExpiresAt).Seconds())
+	if remain < 0 {
+		remain = 0
+	}
+	if remain == 0 {
+		o.mu.Lock()
+		o.codeDraft = ""
+		o.mu.Unlock()
+	}
+	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(32).Children(func() {
+		goui.Box(c).Width(420).Padding(28, 28).Radius(18).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
+			goui.Column(c).FillWidth().Gap(14).Children(func() {
+				if LinkButton(c, "← Back").Disabled(busy).Clicked() && !busy {
+					o.mu.Lock()
+					o.emailMode = "email"
+					o.codeDraft = ""
+					o.mu.Unlock()
+				}
+				goui.Text(c, "A 6-digit code was sent to").FontSize(24).Bold().TextColor(p.Ink)
+				goui.Text(c, email).FontSize(20).Bold().TextColor(p.Ink)
+				goui.Box(c).FillWidth().Padding(12, 14).Radius(12).Background(p.TealSoft).Children(func() {
+					goui.Text(c, "Check your inbox and spam folder for the SayEase code.").FontSize(12.5).TextColor(p.Muted)
+				})
+				input := goui.TextInput(c, &o.codeDraft).FillWidth().Background(p.Bg).TextColor(p.Ink).Border(1, p.Border).Placeholder("6-digit code").Disabled(busy)
+				if remain > 0 {
+					goui.Text(c, fmt.Sprintf("Enter the code within %d seconds.", remain)).FontSize(12.5).TextColor(p.Muted)
+				} else {
+					if !busy {
+						goui.Text(c, "The code has expired. Resend a new code.").FontSize(12.5).TextColor(p.DangerText)
+					}
+					if signInSecondaryButton(c, p, "Resend code").Disabled(busy).Clicked() && !busy && o.cb.OnEmailStart != nil && o.beginEmailAction() {
+						o.mu.Lock()
+						o.codeDraft = ""
+						o.mu.Unlock()
+						go o.cb.OnEmailStart(email)
+					}
+				}
+				if busy {
+					goui.Row(c).Gap(8).Children(func() {
+						goui.Spinner(c).Label("Loading")
+						label := "Sending a sign-in code…"
+						if status == "Verifying your code…" {
+							label = status
+						}
+						goui.Text(c, label).FontSize(12).TextColor(p.Muted)
+					})
+				} else if status != "" {
+					col := p.Muted
+					if isErr {
+						col = p.DangerText
+					}
+					goui.Text(c, status).FontSize(12).TextColor(col)
+				}
+				verifyLabel := "Sign in"
+				if busy && status == "Verifying your code…" {
+					verifyLabel = "Signing in…"
+				}
+				verify := signInPrimaryButton(c, p, verifyLabel).Disabled(busy).Clicked()
+				if !busy && (verify || input.Submitted()) && o.cb.OnEmailVerify != nil && remain > 0 && o.beginEmailAction() {
+					code := strings.TrimSpace(o.codeDraft)
+					go o.cb.OnEmailVerify(email, code)
+				}
+			})
+		})
+	})
+}
+
+func signInPrimaryButton(c *goui.Context, p Palette, label string) goui.Element {
+	return goui.ButtonBase(c).FillWidth().Padding(12, 18).Radius(999).Background(p.Teal).Children(func() {
+		goui.Row(c).FillWidth().Center().Children(func() {
+			goui.Text(c, label).FontSize(14).Bold().TextColor(p.OnTeal)
+		})
+	})
+}
+
+func signInSecondaryButton(c *goui.Context, p Palette, label string) goui.Element {
+	return goui.ButtonBase(c).FillWidth().Padding(12, 18).Radius(999).Background(p.Surface).Border(1, p.Border).Children(func() {
+		goui.Row(c).FillWidth().Center().Children(func() {
+			goui.Text(c, label).FontSize(14).TextColor(p.Ink)
+		})
 	})
 }
 

@@ -1,5 +1,5 @@
 import type { Install } from "./plan.js"
-import type { CheckoutEvent, ProFields, Session, Store, User, WaitlistEntry } from "./store.js"
+import type { CheckoutEvent, EmailCode, ProFields, Session, Store, User, WaitlistEntry } from "./store.js"
 
 export class MemoryStore implements Store {
   readonly installs = new Map<string, Install>()
@@ -9,6 +9,7 @@ export class MemoryStore implements Store {
   readonly users = new Map<string, User>()
   readonly installUsers = new Map<string, string>()
   readonly sessions = new Map<string, Session>()
+  readonly emailCodes = new Map<string, EmailCode>()
 
   async getInstall(id: string): Promise<Install | null> {
     const install = this.installs.get(id)
@@ -85,7 +86,13 @@ export class MemoryStore implements Store {
   }
 
   async getUserByGoogleSub(googleSub: string): Promise<User | null> {
+    if (!googleSub) return null
     for (const user of this.users.values()) if (user.googleSub === googleSub) return { ...user }
+    return null
+  }
+
+  async getUserByEmail(email: string): Promise<User | null> {
+    for (const user of this.users.values()) if (user.email === email) return { ...user }
     return null
   }
 
@@ -99,6 +106,30 @@ export class MemoryStore implements Store {
     if (!user) return
     user.email = email
     user.name = name
+  }
+
+  async setUserGoogleSub(id: string, googleSub: string): Promise<void> {
+    const user = this.users.get(id)
+    if (!user) return
+    user.googleSub = googleSub
+  }
+
+  async putEmailCode(email: string, codeHash: string, expiresAt: number, createdAt: number): Promise<void> {
+    this.emailCodes.set(email, { email, codeHash, expiresAt, attempts: 0, createdAt })
+  }
+
+  async getEmailCode(email: string): Promise<EmailCode | null> {
+    const code = this.emailCodes.get(email)
+    return code ? { ...code } : null
+  }
+
+  async bumpEmailCodeAttempt(email: string): Promise<void> {
+    const code = this.emailCodes.get(email)
+    if (code) code.attempts += 1
+  }
+
+  async deleteEmailCode(email: string): Promise<void> {
+    this.emailCodes.delete(email)
   }
 
   async saveUserEntitlement(user: User): Promise<void> {

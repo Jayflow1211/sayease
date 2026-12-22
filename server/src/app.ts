@@ -1,8 +1,11 @@
 import {
   bearerToken,
   entitlementInstall,
+  hashEmailCode,
   hashToken,
   isDesktopPlatform,
+  newEmailCode,
+  registerEmailAccount,
   registerGoogleAccount,
   syncInstallProToUser,
 } from "./account.js"
@@ -96,6 +99,8 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/waitlist") return await waitlistRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/auth/google/exchange") return await googleExchangeRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/auth/email/start") return await emailStartRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/auth/email/verify") return await emailVerifyRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/auth/sign-out") return await signOutRoute(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/profiles") return profilesRoute(request, deps)
@@ -166,6 +171,73 @@ async function googleExchangeRoute(request: Request, deps: Deps): Promise<Respon
   if (!install) return json({ error: "bad_install_id" }, 400)
   const registered = await registerGoogleAccount(deps.store, { email, name, sub }, install, deps.now())
   return json({ email, name, sub, token: registered.token })
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL_CODE_TTL_MS = 90 * 1000
+const EMAIL_CODE_RESEND_MS = 90 * 1000
+const EMAIL_CODE_MAX_ATTEMPTS = 5
+
+function readEmail(value: unknown): string {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : ""
+  if (!email || email.length > 320 || !EMAIL_RE.test(email)) return ""
+  return email
+}
+
+async function emailStartRoute(request: Request, deps: Deps): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { email?: unknown; install_id?: unknown }
+  const email = readEmail(body.email)
+  const installRaw = typeof body.install_id === "string" ? body.install_id.trim() : ""
+  if (!email) return json({ error: "bad_email" }, 400)
+  if (!INSTALL_ID.test(installRaw)) return json({ error: "bad_install_id" }, 400)
+  if (!deps.config.opsEmail) return json({ error: "email_auth_unconfigured" }, 503)
+
+  const existing = await deps.store.getEmailCode(email)
+  if (existing && existing.expiresAt > deps.now() && deps.now() - existing.createdAt < EMAIL_CODE_RESEND_MS) {
+    return json({ error: "email_code_wait" }, 429)
+  }
+
+  const code = newEmailCode()
+  await deps.store.putEmailCode(email, await hashEmailCode(email, code, deps.config.ipSalt), deps.now() + EMAIL_CODE_TTL_MS, deps.now())
+  try {
+    await deps.config.opsEmail.send({
+      to: email,
+      from: "alerts@sayease.work",
+      subject: "Your SayEase sign-in code",
+      text: `Your SayEase sign-in code is ${code}.\nIt expires in 90 seconds.\nIf you did not ask for this, you can ignore this email.`,
+    })
+  } catch (error) {
+    await deps.store.deleteEmailCode(email)
+    const message = error instanceof Error ? error.message : String(error)
+    const code = typeof error === "object" && error && "code" in error ? String((error as { code?: unknown }).code ?? "") : ""
+    console.error("Email sign-in send failed", code, message)
+    return json({ error: "email_send_failed" }, 502)
+  }
+  return json({ ok: true })
+}
+
+async function emailVerifyRoute(request: Request, deps: Deps): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { email?: unknown; code?: unknown; install_id?: unknown }
+  const email = readEmail(body.email)
+  const code = typeof body.code === "string" ? body.code.trim() : ""
+  const installRaw = typeof body.install_id === "string" ? body.install_id.trim() : ""
+  if (!email || !/^\d{6}$/.test(code)) return json({ error: "bad_email_code" }, 400)
+  if (!INSTALL_ID.test(installRaw)) return json({ error: "bad_install_id" }, 400)
+
+  const stored = await deps.store.getEmailCode(email)
+  if (!stored || stored.expiresAt <= deps.now()) return json({ error: "email_code_expired" }, 401)
+  if (stored.attempts >= EMAIL_CODE_MAX_ATTEMPTS) return json({ error: "email_code_locked" }, 429)
+  const expected = await hashEmailCode(email, code, deps.config.ipSalt)
+  if (expected !== stored.codeHash) {
+    await deps.store.bumpEmailCodeAttempt(email)
+    return json({ error: "email_code_invalid" }, 401)
+  }
+
+  const install = await installById(installRaw, deps)
+  if (!install) return json({ error: "bad_install_id" }, 400)
+  await deps.store.deleteEmailCode(email)
+  const registered = await registerEmailAccount(deps.store, email, install, deps.now())
+  return json({ email, name: registered.user.name, sub: registered.user.googleSub || registered.user.id, token: registered.token })
 }
 
 async function signOutRoute(request: Request, deps: Deps): Promise<Response> {

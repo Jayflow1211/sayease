@@ -188,6 +188,8 @@ func main() {
 	app.onboarding = ui.NewOnboarding(ui.OnboardingCallbacks{
 		OnStepChanged: app.onOnboardingStep,
 		OnSignIn:      app.signIn,
+		OnEmailStart:  app.startEmailSignIn,
+		OnEmailVerify: app.verifyEmailSignIn,
 		OnSelectMic: func(name string) {
 			app.selectMic(name)
 			app.restartMicPreview()
@@ -331,6 +333,90 @@ func (s *shell) loadInitialModel() error {
 }
 
 const defaultGoogleClientID = "317632331992-4v1ud29pn7f65b0vlf5nvvbhf2ar0l28.apps.googleusercontent.com"
+
+func (s *shell) startEmailSignIn(email string) {
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	installID := s.cfg.InstallID
+	s.mu.Unlock()
+	if s.onboarding != nil {
+		s.onboarding.SetEmailBusy(true)
+	}
+	s.setStatus("Sending a sign-in code…", false)
+	s.syncSettings()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	client := &auth.Email{APIBase: apiBase, InstallID: installID}
+	if err := client.Start(ctx, email); err != nil {
+		logLine("email sign-in start error: %v", err)
+		if s.onboarding != nil {
+			s.onboarding.SetEmailBusy(false)
+		}
+		s.setStatus(err.Error(), true)
+		s.syncSettings()
+		return
+	}
+	if s.onboarding != nil {
+		s.onboarding.ShowEmailCode()
+	}
+	s.setStatus("", false)
+	s.syncSettings()
+	go s.tickEmailCodeCountdown()
+}
+
+func (s *shell) tickEmailCodeCountdown() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		if s.onboarding == nil || !s.onboarding.EmailCodeMode() {
+			return
+		}
+		if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+			s.onboardWin.Invalidate()
+		}
+	}
+}
+
+func (s *shell) verifyEmailSignIn(email, code string) {
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	installID := s.cfg.InstallID
+	s.mu.Unlock()
+	if s.onboarding != nil {
+		s.onboarding.SetEmailBusy(true)
+	}
+	s.setStatus("Verifying your code…", false)
+	s.syncSettings()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	client := &auth.Email{APIBase: apiBase, InstallID: installID}
+	identity, err := client.Verify(ctx, email, code)
+	if err != nil {
+		logLine("email sign-in verify error: %v", err)
+		if s.onboarding != nil {
+			s.onboarding.SetEmailBusy(false)
+		}
+		s.setStatus(err.Error(), true)
+		s.syncSettings()
+		return
+	}
+	if s.onboarding != nil {
+		s.onboarding.SetEmailBusy(false)
+	}
+	s.mu.Lock()
+	s.cfg.AccountEmail = identity.Email
+	s.cfg.AccountSubject = identity.Subject
+	s.cfg.AccountToken = identity.Token
+	s.cfg.AuthProvider = identity.Provider
+	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.mu.Unlock()
+	if s.remoteASR != nil {
+		s.remoteASR.SetAccountToken(identity.Token)
+	}
+	s.setStatus("Signed in as "+identity.Email, false)
+	mygo.RunOnMain(func() { s.resumeAfterSignIn() })
+	go s.refreshUsage()
+}
 
 func (s *shell) signIn(providerID string) {
 	if providerID != "google" {
@@ -656,10 +742,18 @@ func (s *shell) openMain(tab string) {
 		if done && s.onboarding != nil {
 			s.onboarding.ShowSignIn()
 		}
+		s.hideDashboard()
 		s.openOnboarding()
+		s.bringOnboardingFront()
 		return
 	}
 	s.openDashboard(tab)
+}
+
+func (s *shell) hideDashboard() {
+	if s.dashWin != nil && !s.dashWin.IsDestroyed() {
+		s.dashWin.Hide()
+	}
 }
 
 func (s *shell) openDashboard(tab string) {
@@ -735,6 +829,10 @@ func (s *shell) signOutLocal() {
 	s.cfg.AccountToken = ""
 	s.cfg.AuthProvider = ""
 	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
+	s.plan = "free"
+	s.billingPlan = ""
+	s.proUntil = ""
+	s.usagePct = 0
 	s.mu.Unlock()
 	if s.remoteASR != nil {
 		s.remoteASR.SetAccountToken("")
@@ -756,12 +854,16 @@ func (s *shell) signOutLocal() {
 
 func (s *shell) signOut() {
 	s.signOutLocal()
-	s.setStatus("Signed out. Sign in with Google to dictate.", false)
-	if s.onboarding != nil {
-		s.onboarding.ShowSignIn()
-	}
-	s.openOnboarding()
-	s.syncSettings()
+	s.setStatus("", false)
+	mygo.RunOnMain(func() {
+		if s.onboarding != nil {
+			s.onboarding.ShowSignIn()
+		}
+		s.hideDashboard()
+		s.openOnboarding()
+		s.bringOnboardingFront()
+		s.syncSettings()
+	})
 }
 
 func (s *shell) refreshUsage() string {
@@ -771,6 +873,12 @@ func (s *shell) refreshUsage() string {
 	token := s.cfg.AccountToken
 	s.mu.Unlock()
 	if apiBase == "" || installID == "" || token == "" {
+		s.mu.Lock()
+		s.plan = "free"
+		s.billingPlan = ""
+		s.proUntil = ""
+		s.usagePct = 0
+		s.mu.Unlock()
 		return ""
 	}
 	client := &http.Client{Timeout: 8 * time.Second}
@@ -1362,8 +1470,10 @@ func dictate(app *shell, hook *holdkey.Hook) {
 							if app.onboarding != nil {
 								app.onboarding.ShowSignIn()
 							}
+							app.hideDashboard()
 							app.openOnboarding()
-							app.setStatus("Sign in with Google to dictate.", true)
+							app.bringOnboardingFront()
+							app.setStatus("Sign in to dictate.", true)
 							app.syncSettings()
 						})
 						continue

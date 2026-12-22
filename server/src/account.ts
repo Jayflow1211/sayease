@@ -52,6 +52,7 @@ export async function registerGoogleAccount(
   now: number,
 ): Promise<{ user: User; token: string }> {
   let user = await store.getUserByGoogleSub(profile.sub)
+  if (!user) user = await store.getUserByEmail(profile.email)
   if (!user) {
     user = await store.createUser({
       id: crypto.randomUUID(),
@@ -59,21 +60,46 @@ export async function registerGoogleAccount(
       email: profile.email,
       name: profile.name,
       createdAt: now,
-      usedSeconds: install.usedSeconds,
-      plan: install.plan,
-      proUntil: install.proUntil,
-      subscriptionId: install.subscriptionId,
-      paddlePriceId: install.paddlePriceId,
-      paddleTransactionId: install.paddleTransactionId,
-      paddleCustomerId: install.paddleCustomerId,
+      ...(await newAccountEntitlement(store, install)),
     })
   } else {
+    if (!user.googleSub) await store.setUserGoogleSub(user.id, profile.sub)
     await store.updateUserProfile(user.id, profile.email, profile.name)
-    user = mergeEntitlement(user, install, now)
-    await store.saveUserEntitlement(user)
-    user = { ...user, email: profile.email, name: profile.name }
+    user = await mergeOwnedInstall(store, user, install, now)
+    user = { ...user, email: profile.email, name: profile.name, googleSub: user.googleSub || profile.sub }
   }
 
+  return finishAccountSession(store, user, install, now)
+}
+
+export async function registerEmailAccount(
+  store: Store,
+  email: string,
+  install: Install,
+  now: number,
+): Promise<{ user: User; token: string }> {
+  let user = await store.getUserByEmail(email)
+  if (!user) {
+    user = await store.createUser({
+      id: crypto.randomUUID(),
+      googleSub: "",
+      email,
+      name: "",
+      createdAt: now,
+      ...(await newAccountEntitlement(store, install)),
+    })
+  } else {
+    user = await mergeOwnedInstall(store, user, install, now)
+  }
+  return finishAccountSession(store, user, install, now)
+}
+
+async function finishAccountSession(
+  store: Store,
+  user: User,
+  install: Install,
+  now: number,
+): Promise<{ user: User; token: string }> {
   await store.linkInstall(install.id, user.id)
   await store.syncInstallEntitlement(install.id, user)
 
@@ -87,6 +113,17 @@ export async function registerGoogleAccount(
   }
   await store.createSession(session)
   return { user, token }
+}
+
+export function newEmailCode(): string {
+  const bytes = new Uint8Array(4)
+  crypto.getRandomValues(bytes)
+  const value = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0
+  return String(value % 1_000_000).padStart(6, "0")
+}
+
+export async function hashEmailCode(email: string, code: string, salt: string): Promise<string> {
+  return hashToken(`${salt}:${email}:${code}`)
 }
 
 export async function syncInstallProToUser(
@@ -105,6 +142,38 @@ export async function syncInstallProToUser(
     return
   }
   await store.setUserPro(userId, proUntil, fields)
+}
+
+async function newAccountEntitlement(store: Store, install: Install) {
+  const linked = await store.getInstallUserId(install.id)
+  if (linked) {
+    return {
+      usedSeconds: 0,
+      plan: "free" as const,
+      proUntil: null,
+      subscriptionId: null,
+      paddlePriceId: null,
+      paddleTransactionId: null,
+      paddleCustomerId: null,
+    }
+  }
+  return {
+    usedSeconds: install.usedSeconds,
+    plan: install.plan,
+    proUntil: install.proUntil,
+    subscriptionId: install.subscriptionId,
+    paddlePriceId: install.paddlePriceId,
+    paddleTransactionId: install.paddleTransactionId,
+    paddleCustomerId: install.paddleCustomerId,
+  }
+}
+
+async function mergeOwnedInstall(store: Store, user: User, install: Install, now: number): Promise<User> {
+  const linked = await store.getInstallUserId(install.id)
+  if (linked && linked !== user.id) return user
+  const next = mergeEntitlement(user, install, now)
+  await store.saveUserEntitlement(next)
+  return next
 }
 
 function mergeEntitlement(user: User, install: Install, now: number): User {
