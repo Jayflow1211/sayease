@@ -5,7 +5,7 @@
 !define APP_NAME "SayEase"
 ; package-windows.ps1 passes /DAPP_VERSION=<version>.
 !ifndef APP_VERSION
-  !define APP_VERSION "0.1.0"
+  !define APP_VERSION "0.1.1"
 !endif
 !define PUBLISHER "SayEase"
 !define WEBSITE "https://sayease.pages.dev"
