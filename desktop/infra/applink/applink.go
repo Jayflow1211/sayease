@@ -19,6 +19,11 @@ func IsOnboarding(raw string) bool {
 	return u == OnboardingURL || strings.HasPrefix(u, OnboardingURL+"?") || strings.HasPrefix(u, OnboardingURL+"/")
 }
 
+func WantsAccountSwitch(raw string) bool {
+	u := strings.ToLower(strings.TrimSpace(raw))
+	return strings.Contains(u, "switch_account=1")
+}
+
 func Arg(args []string) string {
 	for _, arg := range args {
 		if IsOnboarding(arg) {

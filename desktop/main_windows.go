@@ -119,6 +119,7 @@ func main() {
 	}
 
 	remoteClient := remote.New(cfg.APIBase, cfg.InstallID)
+	remoteClient.SetAccountToken(cfg.AccountToken)
 	go audio.Warmup()
 	go remoteClient.Warmup()
 	if cfg.ActiveProfile != "" {
@@ -196,6 +197,7 @@ func main() {
 		OnChoosePlan: func(plan string) {
 			go app.chooseOnboardingPlan(plan)
 		},
+		OnOpenURL: app.openURL,
 	})
 	app.copyDialog.OnCopy = func(text string) error { return injector.Copy(text) }
 	app.copyDialog.OnChanged = func() {
@@ -281,7 +283,10 @@ func main() {
 		if err := applink.RegisterCurrentExecutable(); err != nil {
 			logLine("protocol registration: %v", err)
 		}
-		if !cfg.OnboardingDone {
+		if !cfg.OnboardingDone || cfg.AccountToken == "" {
+			if cfg.OnboardingDone && app.onboarding != nil {
+				app.onboarding.ShowSignIn()
+			}
 			app.openOnboarding()
 		}
 		if launchURL != "" {
@@ -337,12 +342,30 @@ func (s *shell) signIn(providerID string) {
 	}
 	s.mu.Lock()
 	apiBase := s.cfg.APIBase
+	installID := s.cfg.InstallID
 	s.mu.Unlock()
 	provider := &auth.Google{
 		ClientID:         clientID,
 		ExchangeEndpoint: apiBase + "/v1/auth/google/exchange",
+		InstallID:        installID,
 		OpenBrowser: func(rawURL string) error {
 			return exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+		},
+		AfterAuth: func(identity auth.Identity) error {
+			s.mu.Lock()
+			s.cfg.AccountEmail = identity.Email
+			s.cfg.AccountSubject = identity.Subject
+			s.cfg.AccountToken = identity.Token
+			s.cfg.AuthProvider = identity.Provider
+			err := core.SaveUserConfig(s.cfgPath, s.cfg)
+			s.mu.Unlock()
+			if err != nil {
+				return err
+			}
+			if s.remoteASR != nil {
+				s.remoteASR.SetAccountToken(identity.Token)
+			}
+			return nil
 		},
 	}
 	s.setStatus("Opening Google sign-in in your browser…", false)
@@ -354,19 +377,79 @@ func (s *shell) signIn(providerID string) {
 	if err != nil {
 		logLine("google sign-in error: %v", err)
 		s.setStatus(err.Error(), true)
+		mygo.RunOnMain(func() {
+			s.openOnboarding()
+			s.bringOnboardingFront()
+			s.syncSettings()
+		})
+		return
+	}
+	s.setStatus("Signed in as "+identity.Email, false)
+	mygo.RunOnMain(func() { s.prepareAfterSignIn() })
+	go s.refreshUsage()
+}
+
+func (s *shell) prepareAfterSignIn() {
+	s.mu.Lock()
+	done := s.cfg.OnboardingDone
+	signedIn := s.cfg.AccountToken != "" && s.cfg.AccountEmail != ""
+	s.mu.Unlock()
+	if !signedIn {
+		if s.onboarding != nil {
+			s.onboarding.ShowSignIn()
+		}
 		s.syncSettings()
 		return
 	}
-	s.mu.Lock()
-	s.cfg.AccountEmail = identity.Email
-	s.cfg.AuthProvider = identity.Provider
-	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
-	s.mu.Unlock()
-	s.setStatus("Signed in as "+identity.Email, false)
-	if s.onboarding != nil && s.onboarding.Step() == ui.StepSignIn {
+	if !done && s.onboarding != nil && s.onboarding.Step() == ui.StepSignIn {
 		s.onboarding.AdvanceToPrivacy()
 	}
 	s.syncSettings()
+}
+
+func (s *shell) resumeAfterSignIn() {
+	s.prepareAfterSignIn()
+	s.mu.Lock()
+	done := s.cfg.OnboardingDone
+	signedIn := s.cfg.AccountToken != "" && s.cfg.AccountEmail != ""
+	s.mu.Unlock()
+	if !signedIn {
+		s.openOnboarding()
+		s.bringOnboardingFront()
+		return
+	}
+	if done {
+		if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
+			s.onboardWin.Hide()
+		}
+		s.openDashboard("settings")
+		if s.dashWin != nil && !s.dashWin.IsDestroyed() {
+			s.dashWin.Restore()
+			s.dashWin.Show()
+			s.dashWin.SetAlwaysOnTop(true)
+			s.dashWin.SetAlwaysOnTop(false)
+			s.dashWin.Focus()
+		}
+		s.syncTrayMenu()
+		s.syncSettings()
+		return
+	}
+	s.openOnboarding()
+	s.bringOnboardingFront()
+	s.syncSettings()
+}
+
+func (s *shell) bringOnboardingFront() {
+	if s.onboardWin == nil || s.onboardWin.IsDestroyed() {
+		return
+	}
+	s.onboardWin.Restore()
+	s.onboardWin.Show()
+	s.onboardWin.SetAlwaysOnTop(true)
+	s.onboardWin.SetAlwaysOnTop(false)
+	s.onboardWin.Focus()
+	s.onboardWin.Invalidate()
+	s.syncTrayMenu()
 }
 
 func (s *shell) toggleTheme(theme string) {
@@ -415,22 +498,29 @@ func (s *shell) handleProtocol(raw string) {
 	if !applink.IsOnboarding(raw) || s.onboarding == nil {
 		return
 	}
+	if applink.WantsAccountSwitch(raw) {
+		s.signOutLocal()
+		s.onboarding.ShowSignIn()
+		s.openOnboarding()
+		s.bringOnboardingFront()
+		go s.signIn("google")
+		return
+	}
 	s.mu.Lock()
 	done := s.cfg.OnboardingDone
+	signedIn := s.cfg.AccountToken != "" && s.cfg.AccountEmail != ""
 	s.mu.Unlock()
+	go s.refreshUsage()
 	step := s.onboarding.Step()
+	if signedIn && step != ui.StepDone {
+		s.resumeAfterSignIn()
+		return
+	}
 	if step == ui.StepDone || (step == ui.StepSignIn && !done) {
 		s.onboarding.ShowWelcome()
 	}
-	go s.refreshUsage()
 	if s.onboardWin != nil && !s.onboardWin.IsDestroyed() {
-		s.onboardWin.Restore()
-		s.onboardWin.Show()
-		s.onboardWin.SetAlwaysOnTop(true)
-		s.onboardWin.SetAlwaysOnTop(false)
-		s.onboardWin.Focus()
-		s.onboardWin.Invalidate()
-		s.syncTrayMenu()
+		s.bringOnboardingFront()
 		return
 	}
 	if !done {
@@ -441,7 +531,6 @@ func (s *shell) handleProtocol(raw string) {
 func (s *shell) createCheckout(plan string) (string, error) {
 	s.mu.Lock()
 	apiBase := s.cfg.APIBase
-	installID := s.cfg.InstallID
 	s.mu.Unlock()
 	body, err := json.Marshal(map[string]string{"plan": plan})
 	if err != nil {
@@ -452,7 +541,7 @@ func (s *shell) createCheckout(plan string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Install-Id", installID)
+	s.applyAuthHeaders(req)
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -561,8 +650,12 @@ func (s *shell) openMain(tab string) {
 	go s.refreshUsage()
 	s.mu.Lock()
 	done := s.cfg.OnboardingDone
+	signedIn := s.cfg.AccountToken != "" && s.cfg.AccountEmail != ""
 	s.mu.Unlock()
-	if !done {
+	if !done || !signedIn {
+		if done && s.onboarding != nil {
+			s.onboarding.ShowSignIn()
+		}
 		s.openOnboarding()
 		return
 	}
@@ -615,13 +708,59 @@ func (s *shell) openURL(rawURL string) {
 	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
 }
 
-func (s *shell) signOut() {
+func (s *shell) signedIn() bool {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg.AccountToken != "" && s.cfg.AccountEmail != ""
+}
+
+func (s *shell) applyAuthHeaders(req *http.Request) {
+	s.mu.Lock()
+	installID := s.cfg.InstallID
+	token := s.cfg.AccountToken
+	s.mu.Unlock()
+	req.Header.Set("X-Install-Id", installID)
+	req.Header.Set("X-SayEase-Platform", "windows")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+}
+
+func (s *shell) signOutLocal() {
+	s.mu.Lock()
+	apiBase := s.cfg.APIBase
+	token := s.cfg.AccountToken
 	s.cfg.AccountEmail = ""
+	s.cfg.AccountSubject = ""
+	s.cfg.AccountToken = ""
 	s.cfg.AuthProvider = ""
 	_ = core.SaveUserConfig(s.cfgPath, s.cfg)
 	s.mu.Unlock()
-	s.setStatus("Signed out.", false)
+	if s.remoteASR != nil {
+		s.remoteASR.SetAccountToken("")
+	}
+	if apiBase != "" && token != "" {
+		go func() {
+			req, err := http.NewRequest(http.MethodPost, apiBase+"/v1/auth/sign-out", nil)
+			if err != nil {
+				return
+			}
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+		}()
+	}
+}
+
+func (s *shell) signOut() {
+	s.signOutLocal()
+	s.setStatus("Signed out. Sign in with Google to dictate.", false)
+	if s.onboarding != nil {
+		s.onboarding.ShowSignIn()
+	}
+	s.openOnboarding()
 	s.syncSettings()
 }
 
@@ -629,8 +768,9 @@ func (s *shell) refreshUsage() string {
 	s.mu.Lock()
 	apiBase := s.cfg.APIBase
 	installID := s.cfg.InstallID
+	token := s.cfg.AccountToken
 	s.mu.Unlock()
-	if apiBase == "" || installID == "" {
+	if apiBase == "" || installID == "" || token == "" {
 		return ""
 	}
 	client := &http.Client{Timeout: 8 * time.Second}
@@ -638,7 +778,7 @@ func (s *shell) refreshUsage() string {
 	if err != nil {
 		return ""
 	}
-	req.Header.Set("X-Install-Id", installID)
+	s.applyAuthHeaders(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return ""
@@ -742,7 +882,11 @@ func (s *shell) syncSettings() {
 		s.dashboard.Update(cfg.UILocale, languages.Languages, cfg.Language, mics, cfg.Microphone, cfg.Vocabulary, cfg.AccountEmail, plan, usagePct, autostart.IsEnabled(), cfg.SoundMuted, billingPlan, proUntil)
 	}
 	if s.onboarding != nil {
-		s.onboarding.Update(cfg.AccountEmail, statusMsg, statusErr, mics, cfg.Microphone)
+		email := cfg.AccountEmail
+		if cfg.AccountToken == "" {
+			email = ""
+		}
+		s.onboarding.Update(email, statusMsg, statusErr, mics, cfg.Microphone)
 	}
 	if s.dashWin != nil && !s.dashWin.IsDestroyed() {
 		s.dashWin.Invalidate()
@@ -1212,6 +1356,18 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				if !held {
 					held = true
 					pressedAt = time.Now()
+					if !app.signedIn() {
+						pressedAt = time.Time{}
+						mygo.RunOnMain(func() {
+							if app.onboarding != nil {
+								app.onboarding.ShowSignIn()
+							}
+							app.openOnboarding()
+							app.setStatus("Sign in with Google to dictate.", true)
+							app.syncSettings()
+						})
+						continue
+					}
 					// Arm the microphone and the chime stream now, in parallel with
 					// the key press: nothing spoken during the tap is lost, and the
 					// chime can sound the instant the tap is confirmed on key-up.
@@ -1240,6 +1396,14 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				continue
 			}
 			if rec == nil {
+				if !app.signedIn() {
+					if armed != nil {
+						armed.discard()
+						armed = nil
+						audio.StopSound()
+					}
+					continue
+				}
 				cfg, _, _ := app.runtimePipeline()
 				a := armed
 				armed = nil

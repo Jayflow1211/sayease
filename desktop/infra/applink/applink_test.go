@@ -14,6 +14,9 @@ func TestIsOnboarding(t *testing.T) {
 	if IsOnboarding("sayease://other") || IsOnboarding("https://sayease.pages.dev") {
 		t.Fatal("unexpected match")
 	}
+	if !WantsAccountSwitch("sayease://onboarding?switch_account=1") {
+		t.Fatal("expected account switch url")
+	}
 	if Arg([]string{"SayEase.exe", "sayease://onboarding"}) != "sayease://onboarding" {
 		t.Fatal("arg not found")
 	}

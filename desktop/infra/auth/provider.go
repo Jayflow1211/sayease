@@ -8,6 +8,7 @@ type Identity struct {
 	Email    string
 	Name     string
 	Subject  string
+	Token    string
 }
 
 // Provider is the extensible contract for sign-in methods (Google, Email, Apple, SSO).

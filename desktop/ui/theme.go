@@ -72,7 +72,7 @@ var (
 	Mint   = goui.RGB(0x5E, 0xEA, 0xD4)
 
 	themeMu   sync.RWMutex
-	themeName = "light"
+	themeName = "dark"
 )
 
 func SetTheme(name string) {

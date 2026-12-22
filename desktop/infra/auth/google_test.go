@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -25,5 +26,25 @@ func TestGoogleBuildAuthURLUsesOfficialEndpointAndPKCE(t *testing.T) {
 	}
 	if q.Get("scope") != "openid email profile" {
 		t.Fatalf("scope = %q", q.Get("scope"))
+	}
+}
+
+func TestGoogleSuccessPageOpensTheDesktopApp(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeResultPage(rec, resultPage{ok: true, email: "user@gmail.com", message: "Signed in as user@gmail.com"})
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Signed in as user@gmail.com",
+		"Open SayEase",
+		"sayease://onboarding",
+		"Use another account",
+		"window.location.href",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("success page missing %q\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "account_token") || strings.Contains(body, "Bearer ") {
+		t.Fatal("success page must not include a session token")
 	}
 }

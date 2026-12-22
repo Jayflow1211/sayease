@@ -23,6 +23,29 @@ export type WaitlistEntry = {
   createdAt: number
 }
 
+export type User = {
+  id: string
+  googleSub: string
+  email: string
+  name: string
+  createdAt: number
+  usedSeconds: number
+  plan: "free" | "pro"
+  proUntil: number | null
+  subscriptionId: string | null
+  paddlePriceId: string | null
+  paddleTransactionId: string | null
+  paddleCustomerId: string | null
+}
+
+export type Session = {
+  tokenHash: string
+  userId: string
+  installId: string
+  createdAt: number
+  expiresAt: number
+}
+
 export interface Store {
   getInstall(id: string): Promise<Install | null>
   createInstall(id: string, now: number): Promise<Install>
@@ -33,6 +56,19 @@ export interface Store {
   setPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
   recordCheckout(event: CheckoutEvent): Promise<void>
   addWaitlist(entry: WaitlistEntry): Promise<void>
+  getUser(id: string): Promise<User | null>
+  getUserByGoogleSub(googleSub: string): Promise<User | null>
+  createUser(user: User): Promise<User>
+  updateUserProfile(id: string, email: string, name: string): Promise<void>
+  saveUserEntitlement(user: User): Promise<void>
+  addUserUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void>
+  setUserPro(id: string, proUntil: number | null, fields: ProFields): Promise<void>
+  getInstallUserId(installId: string): Promise<string | null>
+  linkInstall(installId: string, userId: string): Promise<void>
+  syncInstallEntitlement(installId: string, user: User): Promise<void>
+  createSession(session: Session): Promise<void>
+  getSession(tokenHash: string, now: number): Promise<Session | null>
+  deleteSession(tokenHash: string): Promise<void>
 }
 
 type D1Result<T> = { results: T[] }
@@ -57,6 +93,22 @@ type Row = {
   paddle_transaction_id: string | null
   paddle_customer_id: string | null
   email: string | null
+  user_id?: string | null
+}
+
+type UserRow = {
+  id: string
+  google_sub: string
+  email: string
+  name: string
+  created_at: number
+  used_seconds: number
+  plan: string
+  pro_until: number | null
+  subscription_id: string | null
+  paddle_price_id: string | null
+  paddle_transaction_id: string | null
+  paddle_customer_id: string | null
 }
 
 export class D1Store implements Store {
@@ -140,6 +192,154 @@ export class D1Store implements Store {
       .bind(entry.email, entry.os, entry.installId, entry.createdAt)
       .run()
   }
+
+  async getUser(id: string): Promise<User | null> {
+    const row = await this.db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<UserRow>()
+    return row ? toUser(row) : null
+  }
+
+  async getUserByGoogleSub(googleSub: string): Promise<User | null> {
+    const row = await this.db.prepare("SELECT * FROM users WHERE google_sub = ?").bind(googleSub).first<UserRow>()
+    return row ? toUser(row) : null
+  }
+
+  async createUser(user: User): Promise<User> {
+    await this.db
+      .prepare(
+        `INSERT INTO users (
+          id, google_sub, email, name, created_at, used_seconds, plan, pro_until,
+          subscription_id, paddle_price_id, paddle_transaction_id, paddle_customer_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        user.id,
+        user.googleSub,
+        user.email,
+        user.name,
+        user.createdAt,
+        user.usedSeconds,
+        user.plan,
+        user.proUntil,
+        user.subscriptionId,
+        user.paddlePriceId,
+        user.paddleTransactionId,
+        user.paddleCustomerId,
+      )
+      .run()
+    const created = await this.getUser(user.id)
+    if (!created) throw new Error("Could not create user")
+    return created
+  }
+
+  async updateUserProfile(id: string, email: string, name: string): Promise<void> {
+    await this.db.prepare("UPDATE users SET email = ?, name = ? WHERE id = ?").bind(email, name, id).run()
+  }
+
+  async saveUserEntitlement(user: User): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE users SET used_seconds = ?, plan = ?, pro_until = ?,
+          subscription_id = ?, paddle_price_id = ?, paddle_transaction_id = ?, paddle_customer_id = ?
+        WHERE id = ?`,
+      )
+      .bind(
+        user.usedSeconds,
+        user.plan,
+        user.proUntil,
+        user.subscriptionId,
+        user.paddlePriceId,
+        user.paddleTransactionId,
+        user.paddleCustomerId,
+        user.id,
+      )
+      .run()
+  }
+
+  async addUserUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void> {
+    const upsert = "INSERT INTO daily_usage (key, day, seconds) VALUES (?, ?, ?) ON CONFLICT (key, day) DO UPDATE SET seconds = seconds + excluded.seconds"
+    const statements = [this.db.prepare(upsert).bind(`user:${id}`, day, seconds)]
+    if (countFree) statements.push(this.db.prepare("UPDATE users SET used_seconds = used_seconds + ? WHERE id = ?").bind(seconds, id))
+    if (ipKey) statements.push(this.db.prepare(upsert).bind(ipKey, day, seconds))
+    await this.db.batch(statements)
+  }
+
+  async setUserPro(id: string, proUntil: number | null, fields: ProFields): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE users SET plan = 'pro', pro_until = ?,
+          subscription_id = COALESCE(?, subscription_id),
+          paddle_price_id = COALESCE(?, paddle_price_id),
+          paddle_transaction_id = COALESCE(?, paddle_transaction_id),
+          paddle_customer_id = COALESCE(?, paddle_customer_id)
+        WHERE id = ?`,
+      )
+      .bind(
+        proUntil,
+        fields.subscriptionId ?? null,
+        fields.paddlePriceId ?? null,
+        fields.paddleTransactionId ?? null,
+        fields.paddleCustomerId ?? null,
+        id,
+      )
+      .run()
+  }
+
+  async getInstallUserId(installId: string): Promise<string | null> {
+    const row = await this.db.prepare("SELECT user_id FROM installs WHERE id = ?").bind(installId).first<{ user_id: string | null }>()
+    return row?.user_id ?? null
+  }
+
+  async linkInstall(installId: string, userId: string): Promise<void> {
+    await this.db.prepare("UPDATE installs SET user_id = ? WHERE id = ?").bind(userId, installId).run()
+  }
+
+  async syncInstallEntitlement(installId: string, user: User): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE installs SET used_seconds = ?, plan = ?, pro_until = ?,
+          subscription_id = ?, paddle_price_id = ?, paddle_transaction_id = ?,
+          paddle_customer_id = ?, email = ?
+        WHERE id = ?`,
+      )
+      .bind(
+        user.usedSeconds,
+        user.plan,
+        user.proUntil,
+        user.subscriptionId,
+        user.paddlePriceId,
+        user.paddleTransactionId,
+        user.paddleCustomerId,
+        user.email,
+        installId,
+      )
+      .run()
+  }
+
+  async createSession(session: Session): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO sessions (token_hash, user_id, install_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(session.tokenHash, session.userId, session.installId, session.createdAt, session.expiresAt)
+      .run()
+  }
+
+  async getSession(tokenHash: string, now: number): Promise<Session | null> {
+    const row = await this.db
+      .prepare("SELECT token_hash, user_id, install_id, created_at, expires_at FROM sessions WHERE token_hash = ?")
+      .bind(tokenHash)
+      .first<{ token_hash: string; user_id: string; install_id: string; created_at: number; expires_at: number }>()
+    if (!row || row.expires_at <= now) return null
+    return {
+      tokenHash: row.token_hash,
+      userId: row.user_id,
+      installId: row.install_id,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    }
+  }
+
+  async deleteSession(tokenHash: string): Promise<void> {
+    await this.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run()
+  }
 }
 
 function toInstall(row: Row): Install {
@@ -153,5 +353,22 @@ function toInstall(row: Row): Install {
     paddleTransactionId: row.paddle_transaction_id ?? null,
     paddleCustomerId: row.paddle_customer_id ?? null,
     email: row.email ?? null,
+  }
+}
+
+function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    googleSub: row.google_sub,
+    email: row.email,
+    name: row.name,
+    createdAt: row.created_at,
+    usedSeconds: row.used_seconds,
+    plan: row.plan === "pro" ? "pro" : "free",
+    proUntil: row.pro_until,
+    subscriptionId: row.subscription_id,
+    paddlePriceId: row.paddle_price_id ?? null,
+    paddleTransactionId: row.paddle_transaction_id ?? null,
+    paddleCustomerId: row.paddle_customer_id ?? null,
   }
 }

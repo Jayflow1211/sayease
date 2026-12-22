@@ -127,3 +127,45 @@
 ## 8. Next sprint
 
 - [ ] **Cancel at the end of the billing period.** SayEase does not offer refunds. A subscriber who is unsatisfied cancels. Paddle Billing `POST /subscriptions/{subscription_id}/cancel` accepts `effective_from: "next_billing_period"`, which keeps the subscription `active` and sets `scheduled_change.action` to `cancel`. Paddle sends `subscription.canceled` when the period ends. The Worker ignores `subscription.updated` and revokes Pro only on `subscription.canceled`, so this already keeps Pro until that event. Next sprint: the user-facing cancel must call `effective_from: "next_billing_period"` and the app must show `Pro until <date>`. Do not add a refund action.
+
+---
+
+## 9. Subscription, quota, and account gates
+
+Source for the first item: [Paddle seller handbook](https://www.paddle.com/seller-guides/seller-handbook), reviewed 2026-12-22.
+
+- [x] **Review the subscription implementation against the Paddle seller handbook**
+  - Reviewed 2026-12-22 against the live Terms, Cancellation, Privacy, and pricing pages, plus `server/src/app.ts`, `server/src/paddle.ts`, `site/checkout.html`, and the desktop checkout launch.
+  - **What already matches the handbook**
+    - Checkout runs on `https://sayease.work/checkout` through Paddle.js. SayEase does not collect or store card numbers.
+    - Terms name Paddle.com as Merchant of Record.
+    - Pricing shows Monthly `$8.49`, Yearly `$82`, and Lifetime `$260`, and says Monthly and Yearly renew until canceled.
+    - HTTPS is on for the site and checkout.
+    - A completed payment grants Pro from the signed Paddle webhook. The success page tells the buyer to return to SayEase.
+    - Production webhooks check the Paddle signature and the published Paddle IP list.
+  - **Required handbook gaps — fix before public charging**
+    - Terms must use the handbook sentence: “Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles returns.” The live Terms currently say only “Paddle provides customer service for orders.”
+    - The website must list buyer support email **and** a phone number. Only `support@sayease.work` is listed.
+    - Terms must include the company name, or the sole proprietor’s legal name. The live Terms use the brand name SayEase only.
+    - The buyer must accept the Terms and the refund/cancellation policy before paying. SayEase checkout does not show that acceptance. Confirm whether the Paddle checkout itself requires it; if it does not, add it.
+    - Cancel is email-only. There is no in-app cancel and no Paddle Customer Portal link. Section 8 still owns the period-end cancel button.
+    - After payment, Paddle sends the receipt. SayEase does not send its own fulfillment email with Terms, cancellation policy, support, and a Paddle.net link.
+  - **Recommended handbook items, not hard requirements**
+    - The handbook recommends at least a 30-day money-back guarantee. SayEase currently says it does not offer refunds. That is a policy decision, and Paddle must be told if the refund policy changes.
+    - The handbook recommends a complaint policy with a turnaround time.
+  - **Implementation gaps that affect paid access**
+    - Pro is stored on `install_id`. A reinstall can lose the paid plan until the account work in the third item below is done.
+    - The webhook does not store Paddle `event_id` or `occurred_at`, so a retried or out-of-order event can be applied twice or in the wrong order.
+    - `subscription.updated` is ignored. A cancel scheduled for the end of the period still keeps Pro until `subscription.canceled`, which is the intended period-end behavior. The app still needs to show `Pro until <date>` after that schedule exists.
+    - Card statement descriptor was not checked in this review. Confirm it shows SayEase under Checkout → Checkout Settings → Transactions.
+  - Done for this review when the required gaps above are either fixed or explicitly accepted as launch blockers. The review itself is complete.
+
+- [ ] **Change the free usage metric from 30 minutes to 2,000 words**
+  - Refer to Typeless’s free allowance. Free and paid limits, pricing copy, Terms, Privacy, and `/v1/status` must all use words, not minutes.
+  - Done when a free install is blocked after 2,000 dictated words, and the app and website show the same 2,000-word limit.
+
+- [ ] **Require Gmail sign-in for free and paid use, and decide what checkout details the user should see**
+  - Every user, free or paid, signs in with Google. Gmail is the supported identity for now. The backend stores that Google account as the unique user, for support, behavior tracking, and reinstall with existing data.
+  - Desktop first-run now requires Google sign-in, with no skip. The server stores `google_sub`, email, and a session, and links them to `install_id`. A signed-out Windows app cannot dictate. Signing in again with the same Google account restores plan and usage. Chrome still uses `install_id` until the extension has Google sign-in.
+  - Discuss before building: whether the user needs to see checkout notification details, and which payment details must stay hidden from the user.
+  - Done when a signed-out install cannot dictate, a reinstall with the same Gmail restores plan and usage, Chrome uses the same Google account, and the checkout-notification decision is written down. Apply `server/migrate-users.sql` on D1 before deploying the Worker, and ship the new desktop build with that Worker.

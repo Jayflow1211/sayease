@@ -490,3 +490,97 @@ test("waitlist validates email and stores desktop app signups", async () => {
     createdAt: NOW,
   })
 })
+
+function googleSetup() {
+  const store = new MemoryStore()
+  const fakeFetch = (async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "google-access" })
+    if (url.includes("openidconnect.googleapis.com/v1/userinfo")) {
+      return Response.json({ email: "Maker@Gmail.com", name: "Maker", sub: "google-sub-1" })
+    }
+    if (url.includes("groq.com")) return Response.json({ text: " Hello there. ", duration: 4.2 })
+    throw new Error(`unexpected fetch ${url}`)
+  }) as typeof fetch
+  const deps = {
+    store,
+    config: { ...config, googleOAuth: { clientId: "client", clientSecret: "secret" } },
+    fetch: fakeFetch,
+    now: () => NOW,
+  }
+  const call = (path: string, init: RequestInit & { id?: string; token?: string; platform?: string } = {}) => {
+    const headers = new Headers(init.headers)
+    if (init.id !== undefined) headers.set("X-Install-Id", init.id)
+    if (init.token) headers.set("Authorization", `Bearer ${init.token}`)
+    if (init.platform) headers.set("X-SayEase-Platform", init.platform)
+    headers.set("CF-Connecting-IP", "203.0.113.5")
+    return handle(new Request(`https://api.example${path}`, { ...init, headers }), deps)
+  }
+  const exchange = (installId: string) =>
+    call("/v1/auth/google/exchange", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: "code",
+        code_verifier: "verifier",
+        redirect_uri: "http://127.0.0.1:43210/auth/google/callback",
+        install_id: installId,
+      }),
+    })
+  return { store, call, exchange }
+}
+
+test("google exchange registers the account and desktop calls require that session", async () => {
+  const { store, call, exchange } = googleSetup()
+  const signedIn = await exchange(ID)
+  assert.equal(signedIn.status, 200)
+  const body = await signedIn.json()
+  assert.equal(body.email, "maker@gmail.com")
+  assert.equal(body.sub, "google-sub-1")
+  assert.equal(typeof body.token, "string")
+  assert.equal(store.users.size, 1)
+  assert.equal(await store.getInstallUserId(ID), [...store.users.keys()][0])
+
+  const unsigned = await call("/v1/status", { id: ID, platform: "windows" })
+  assert.equal(unsigned.status, 401)
+  assert.equal((await unsigned.json()).error, "sign_in_required")
+
+  const chrome = await call("/v1/status", { id: OTHER })
+  assert.equal(chrome.status, 200)
+
+  const desktop = await call("/v1/status", { id: ID, platform: "windows", token: body.token })
+  assert.equal(desktop.status, 200)
+  assert.equal((await desktop.json()).email, "maker@gmail.com")
+})
+
+test("reinstall with the same Google account restores plan and usage", async () => {
+  const { store, call, exchange } = googleSetup()
+  const first = await (await exchange(ID)).json()
+  const user = [...store.users.values()][0]
+  await store.saveUserEntitlement({ ...user, usedSeconds: 120, plan: "pro", proUntil: NOW + 86_400_000 })
+  await store.syncInstallEntitlement(ID, { ...user, usedSeconds: 120, plan: "pro", proUntil: NOW + 86_400_000 })
+
+  const restored = await (await exchange(OTHER)).json()
+  const status = await call("/v1/status", { id: OTHER, platform: "windows", token: restored.token })
+  assert.equal(status.status, 200)
+  const body = await status.json()
+  assert.equal(body.plan, "pro")
+  assert.equal(body.usedSeconds, 120)
+  assert.equal(store.users.size, 1)
+})
+
+test("signed-in desktop transcription bills the Google account", async () => {
+  const { store, call, exchange } = googleSetup()
+  const signedIn = await (await exchange(ID)).json()
+  const response = await call("/v1/transcribe", {
+    method: "POST",
+    id: ID,
+    platform: "windows",
+    token: signedIn.token,
+    body: new Uint8Array(2000),
+    headers: { "Content-Type": "audio/webm" },
+  })
+  assert.equal(response.status, 200)
+  const user = [...store.users.values()][0]
+  assert.equal(user.usedSeconds, 5)
+})

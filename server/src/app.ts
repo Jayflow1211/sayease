@@ -1,3 +1,11 @@
+import {
+  bearerToken,
+  entitlementInstall,
+  hashToken,
+  isDesktopPlatform,
+  registerGoogleAccount,
+  syncInstallProToUser,
+} from "./account.js"
 import { sendAlert, sendOpsEmail, type OpsEmail } from "./alert.js"
 import { dictateAudio, formatText } from "./ai/pipeline.js"
 import { listProfileIds, resolveProfile } from "./ai/profiles.js"
@@ -15,7 +23,7 @@ import {
   type Install,
   type Limits,
 } from "./plan.js"
-import type { Store } from "./store.js"
+import type { Store, User } from "./store.js"
 
 const MAX_AUDIO_BYTES = 4_500_000
 const MAX_REWRITE_CHARS = 2_500
@@ -88,6 +96,7 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
     if (request.method === "POST" && url.pathname === "/v1/checkout") return await checkout(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/waitlist") return await waitlistRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/auth/google/exchange") return await googleExchangeRoute(request, deps)
+    if (request.method === "POST" && url.pathname === "/v1/auth/sign-out") return await signOutRoute(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/status") return await status(request, deps)
     if (request.method === "GET" && url.pathname === "/v1/profiles") return profilesRoute(request, deps)
     if (request.method === "POST" && url.pathname === "/v1/transcribe") return await transcribeRoute(request, deps)
@@ -112,13 +121,16 @@ async function googleExchangeRoute(request: Request, deps: Deps): Promise<Respon
     code?: unknown
     code_verifier?: unknown
     redirect_uri?: unknown
+    install_id?: unknown
   }
   const code = typeof body.code === "string" ? body.code.trim() : ""
   const verifier = typeof body.code_verifier === "string" ? body.code_verifier.trim() : ""
   const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri.trim() : ""
+  const installRaw = typeof body.install_id === "string" ? body.install_id.trim() : ""
   if (!code || !verifier || !/^http:\/\/127\.0\.0\.1:\d{2,5}\/auth\/google\/callback$/.test(redirectUri)) {
     return json({ error: "bad_oauth_params" }, 400)
   }
+  if (installRaw && !INSTALL_ID.test(installRaw)) return json({ error: "bad_install_id" }, 400)
 
   const form = new URLSearchParams({
     client_id: oauth.clientId,
@@ -145,12 +157,22 @@ async function googleExchangeRoute(request: Request, deps: Deps): Promise<Respon
   if (!userRes.ok) return json({ error: "userinfo_failed" }, 502)
   const profile = (await userRes.json().catch(() => ({}))) as { email?: unknown; name?: unknown; sub?: unknown }
   const email = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : ""
-  if (!email) return json({ error: "userinfo_failed" }, 502)
-  return json({
-    email,
-    name: typeof profile.name === "string" ? profile.name.trim() : "",
-    sub: typeof profile.sub === "string" ? profile.sub : "",
-  })
+  const sub = typeof profile.sub === "string" ? profile.sub.trim() : ""
+  const name = typeof profile.name === "string" ? profile.name.trim() : ""
+  if (!email || !sub) return json({ error: "userinfo_failed" }, 502)
+  if (!installRaw) return json({ email, name, sub })
+
+  const install = await installById(installRaw, deps)
+  if (!install) return json({ error: "bad_install_id" }, 400)
+  const registered = await registerGoogleAccount(deps.store, { email, name, sub }, install, deps.now())
+  return json({ email, name, sub, token: registered.token })
+}
+
+async function signOutRoute(request: Request, deps: Deps): Promise<Response> {
+  const token = bearerToken(request)
+  if (!token) return json({ error: "sign_in_required" }, 401)
+  await deps.store.deleteSession(await hashToken(token))
+  return json({ ok: true })
 }
 
 async function waitlistRoute(request: Request, deps: Deps): Promise<Response> {
@@ -168,9 +190,9 @@ async function waitlistRoute(request: Request, deps: Deps): Promise<Response> {
 }
 
 async function status(request: Request, deps: Deps): Promise<Response> {
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
-  const described = await describe(install, deps)
+  const caller = await loadCaller(request, deps)
+  if (!caller.ok) return caller.response
+  const described = await describe(caller.install, deps)
   if (!deps.config.paddle) return json(described)
   return json({ ...described, pricingUrl: "pricing.html" })
 }
@@ -178,8 +200,9 @@ async function status(request: Request, deps: Deps): Promise<Response> {
 async function checkout(request: Request, deps: Deps): Promise<Response> {
   const paddle = deps.config.paddle
   if (!paddle) return json({ error: "checkout_unconfigured" }, 503)
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
+  const caller = await loadCaller(request, deps)
+  if (!caller.ok) return caller.response
+  const install = caller.install
   const body = (await request.json().catch(() => ({}))) as { plan?: unknown }
   const plan = body.plan === "monthly" || body.plan === "yearly" || body.plan === "lifetime" ? body.plan : ""
   if (!plan) return json({ error: "bad_plan" }, 400)
@@ -247,8 +270,9 @@ function profilesRoute(request: Request, deps: Deps): Response {
 }
 
 async function transcribeRoute(request: Request, deps: Deps): Promise<Response> {
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
+  const caller = await loadCaller(request, deps)
+  if (!caller.ok) return caller.response
+  const install = caller.install
   const audio = await request.arrayBuffer()
   if (audio.byteLength === 0) return json({ error: "empty_audio" }, 400)
   if (audio.byteLength > MAX_AUDIO_BYTES) return json({ error: "audio_too_large" }, 413)
@@ -256,7 +280,7 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   const now = deps.now()
   const day = utcDay(now)
   const ipKey = `ip:${await hash(request.headers.get("CF-Connecting-IP") ?? "unknown", deps.config.ipSalt)}`
-  const [installToday, ipToday] = await Promise.all([deps.store.dailySeconds(`install:${install.id}`, day), deps.store.dailySeconds(ipKey, day)])
+  const [installToday, ipToday] = await Promise.all([deps.store.dailySeconds(caller.usageKey, day), deps.store.dailySeconds(ipKey, day)])
   const verdict = gate(install, deps.config.limits, { installToday, ipToday }, now)
   if (!verdict.ok) return json({ error: verdict.error, status: await describe(install, deps) }, verdict.status)
 
@@ -280,14 +304,15 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   }
 
   const seconds = billedSeconds(result.duration)
-  await deps.store.addUsage(install.id, seconds, day, !verdict.pro, verdict.pro ? null : ipKey)
-  const updated = (await deps.store.getInstall(install.id)) ?? install
+  await recordUsage(deps, caller, seconds, day, !verdict.pro, verdict.pro ? null : ipKey)
+  const updated = await reloadCaller(deps, caller)
   return json({ text: result.text, seconds, meta: result.meta, status: await describe(updated, deps) })
 }
 
 async function formatRoute(request: Request, deps: Deps): Promise<Response> {
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
+  const caller = await loadCaller(request, deps)
+  if (!caller.ok) return caller.response
+  const install = caller.install
   const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown; language?: unknown }
   const text = typeof body.text === "string" ? body.text.trim() : ""
   if (!text) return json({ error: "empty_text" }, 400)
@@ -301,7 +326,7 @@ async function formatRoute(request: Request, deps: Deps): Promise<Response> {
   const day = utcDay(now)
   const pro = isPro(install, now)
   const ipHash = await hash(request.headers.get("CF-Connecting-IP") ?? "unknown", deps.config.ipSalt)
-  const installKey = `rewrite:install:${install.id}`
+  const installKey = caller.user ? `rewrite:user:${caller.user.id}` : `rewrite:install:${install.id}`
   const ipKey = `rewrite:ip:${ipHash}`
   const [installToday, ipToday] = await Promise.all([
     deps.store.dailySeconds(installKey, day),
@@ -339,8 +364,9 @@ async function formatRoute(request: Request, deps: Deps): Promise<Response> {
 }
 
 async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
-  const install = await loadInstall(request, deps)
-  if (!install) return json({ error: "bad_install_id" }, 400)
+  const caller = await loadCaller(request, deps)
+  if (!caller.ok) return caller.response
+  const install = caller.install
   const body = (await request.json().catch(() => ({}))) as { text?: unknown; mode?: unknown; style?: unknown; vocabulary?: unknown }
   const mode = body.mode
   if (!isRewriteMode(mode)) return json({ error: "bad_mode" }, 400)
@@ -357,7 +383,7 @@ async function rewriteRoute(request: Request, deps: Deps): Promise<Response> {
   const day = utcDay(now)
   const pro = isPro(install, now)
   const ipHash = await hash(request.headers.get("CF-Connecting-IP") ?? "unknown", deps.config.ipSalt)
-  const installKey = `rewrite:install:${install.id}`
+  const installKey = caller.user ? `rewrite:user:${caller.user.id}` : `rewrite:install:${install.id}`
   const ipKey = `rewrite:ip:${ipHash}`
   const [installToday, ipToday] = await Promise.all([
     deps.store.dailySeconds(installKey, day),
@@ -451,13 +477,15 @@ async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
     const install = await installById(decision.installId, deps)
     if (!install) return json({ ignored: "no_install" })
     const email = decision.email ?? (await customerEmailFromPaddle(decision.customerId, deps))
-    await deps.store.setPro(install.id, decision.proUntil, {
+    const fields = {
       subscriptionId: decision.lookupId,
       paddlePriceId: decision.priceId,
       paddleTransactionId: decision.transactionId ?? undefined,
       paddleCustomerId: decision.customerId ?? undefined,
       email: email ?? undefined,
-    })
+    }
+    await deps.store.setPro(install.id, decision.proUntil, fields)
+    await syncInstallProToUser(deps.store, install.id, decision.proUntil, fields, false)
     return json({ ok: true })
   }
 
@@ -466,6 +494,7 @@ async function paddleWebhook(request: Request, deps: Deps): Promise<Response> {
     (await findByLookup(decision.lookupIds, deps))
   if (!install) return json({ ignored: "no_install" })
   await deps.store.setPro(install.id, deps.now(), {})
+  await syncInstallProToUser(deps.store, install.id, deps.now(), {}, true)
   return json({ ok: true })
 }
 
@@ -494,10 +523,60 @@ async function findByLookup(ids: string[], deps: Deps): Promise<Install | null> 
   return null
 }
 
+type Caller =
+  | { ok: true; install: Install; user: User | null; usageKey: string }
+  | { ok: false; response: Response }
+
 async function loadInstall(request: Request, deps: Deps): Promise<Install | null> {
   const id = request.headers.get("X-Install-Id") ?? ""
   if (!INSTALL_ID.test(id)) return null
   return (await deps.store.getInstall(id)) ?? (await deps.store.createInstall(id, deps.now()))
+}
+
+async function loadCaller(request: Request, deps: Deps): Promise<Caller> {
+  const token = bearerToken(request)
+  if (token) {
+    const session = await deps.store.getSession(await hashToken(token), deps.now())
+    if (!session) return { ok: false, response: json({ error: "sign_in_required" }, 401) }
+    const user = await deps.store.getUser(session.userId)
+    if (!user) return { ok: false, response: json({ error: "sign_in_required" }, 401) }
+    const installId = request.headers.get("X-Install-Id") ?? ""
+    if (!INSTALL_ID.test(installId) || installId !== session.installId) {
+      return { ok: false, response: json({ error: "bad_install_id" }, 400) }
+    }
+    const install = (await deps.store.getInstall(installId)) ?? (await deps.store.createInstall(installId, deps.now()))
+    return { ok: true, install: entitlementInstall(install, user), user, usageKey: `user:${user.id}` }
+  }
+  if (isDesktopPlatform(request)) return { ok: false, response: json({ error: "sign_in_required" }, 401) }
+  const install = await loadInstall(request, deps)
+  if (!install) return { ok: false, response: json({ error: "bad_install_id" }, 400) }
+  return { ok: true, install, user: null, usageKey: `install:${install.id}` }
+}
+
+async function recordUsage(
+  deps: Deps,
+  caller: Extract<Caller, { ok: true }>,
+  seconds: number,
+  day: string,
+  countFree: boolean,
+  ipKey: string | null,
+): Promise<void> {
+  if (caller.user) {
+    await deps.store.addUserUsage(caller.user.id, seconds, day, countFree, ipKey)
+    const user = await deps.store.getUser(caller.user.id)
+    if (user) await deps.store.syncInstallEntitlement(caller.install.id, user)
+    return
+  }
+  await deps.store.addUsage(caller.install.id, seconds, day, countFree, ipKey)
+}
+
+async function reloadCaller(deps: Deps, caller: Extract<Caller, { ok: true }>): Promise<Install> {
+  if (caller.user) {
+    const user = (await deps.store.getUser(caller.user.id)) ?? caller.user
+    const install = (await deps.store.getInstall(caller.install.id)) ?? caller.install
+    return entitlementInstall(install, user)
+  }
+  return (await deps.store.getInstall(caller.install.id)) ?? caller.install
 }
 
 async function describe(install: Install, deps: Deps) {
@@ -557,7 +636,7 @@ function decodeVocabHeader(header: string | null): string[] {
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "Content-Type, X-Install-Id, X-SayEase-Vocab, X-SayEase-Language, X-SayEase-Scene, X-SayEase-Platform, X-SayEase-Profile, X-SayEase-Eval-Key",
+    "Content-Type, Authorization, X-Install-Id, X-SayEase-Vocab, X-SayEase-Language, X-SayEase-Scene, X-SayEase-Platform, X-SayEase-Profile, X-SayEase-Eval-Key",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 }
 

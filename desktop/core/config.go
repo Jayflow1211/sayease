@@ -21,6 +21,8 @@ const (
 type UserConfig struct {
 	InstallID      string        `json:"install_id,omitempty"`
 	AccountEmail   string        `json:"account_email,omitempty"`
+	AccountSubject string        `json:"account_subject,omitempty"`
+	AccountToken   string        `json:"account_token,omitempty"`
 	AuthProvider   string        `json:"auth_provider,omitempty"`
 	Theme          string        `json:"theme,omitempty"`          // "light" | "dark"
 	ActiveProfile  string        `json:"active_profile,omitempty"` // hidden from consumer UI: "cloud_full" | "hybrid_fast" | "local_only"
@@ -43,7 +45,7 @@ type UserConfig struct {
 func DefaultUserConfig() UserConfig {
 	return UserConfig{
 		InstallID:     newUUID(),
-		Theme:         "light",
+		Theme:         "dark",
 		RoutingPolicy: RouteCloudFirst,
 		APIBase:       "https://sayease-api.sayease-jxs.workers.dev",
 		ActiveModel:   "parakeet-tdt-0.6b-v3-int8",
@@ -77,8 +79,8 @@ func LoadUserConfig(path string) (UserConfig, error) {
 	if cfg.InstallID == "" {
 		cfg.InstallID = newUUID()
 	}
-	if cfg.Theme != "dark" {
-		cfg.Theme = "light"
+	if cfg.Theme != "light" {
+		cfg.Theme = "dark"
 	}
 	if cfg.RoutingPolicy == "" {
 		cfg.RoutingPolicy = RouteCloudFirst

@@ -21,6 +21,7 @@ import (
 type Client struct {
 	BaseURL       string
 	InstallID     string
+	AccountToken  string
 	RemoteProfile string // Optional dev/eval profile override when EvalAPIKey is set
 	EvalAPIKey    string
 	HTTP          *http.Client
@@ -75,8 +76,7 @@ func (c *Client) Warmup() {
 	if err != nil {
 		return
 	}
-	req.Header.Set("X-Install-Id", c.InstallID)
-	req.Header.Set("X-SayEase-Platform", "windows")
+	c.attachCommonHeaders(req.Header, "")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return
@@ -91,9 +91,19 @@ func (c *Client) markUsed() {
 	c.warmMu.Unlock()
 }
 
+func (c *Client) SetAccountToken(token string) {
+	if c == nil {
+		return
+	}
+	c.AccountToken = strings.TrimSpace(token)
+}
+
 func (c *Client) attachCommonHeaders(h http.Header, sceneHint string) {
 	h.Set("X-Install-Id", c.InstallID)
 	h.Set("X-SayEase-Platform", "windows")
+	if c.AccountToken != "" {
+		h.Set("Authorization", "Bearer "+c.AccountToken)
+	}
 	if sceneHint != "" && sceneHint != "default" {
 		h.Set("X-SayEase-Scene", sceneHint)
 	}

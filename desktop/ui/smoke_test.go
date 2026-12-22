@@ -266,6 +266,15 @@ func TestSmokeOnboardingWizardAllSteps(t *testing.T) {
 	if ob.Step() != StepSignIn || !tester.HasText("Continue with Google") {
 		t.Fatalf("expected StepSignIn with Google CTA, step=%d texts=%v", ob.Step(), tester.Texts())
 	}
+	if tester.HasText("Skip for now") {
+		t.Fatalf("sign-in must be required, got %v", tester.Texts())
+	}
+	if !tester.HasText("Welcome to SayEase") || !tester.HasText("SayEase") || !tester.HasText("Terms") || !tester.HasText("Privacy Policy") {
+		t.Fatalf("sign-in must show logo, welcome, Terms, and Privacy Policy, got %v", tester.Texts())
+	}
+	if tester.HasText("Dark") || tester.HasText("Account") {
+		t.Fatalf("sign-in still shows setup chrome, got %v", tester.Texts())
+	}
 	if err := tester.Click("Continue with Google"); err != nil {
 		t.Fatalf("click Google sign-in: %v", err)
 	}

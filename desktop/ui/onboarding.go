@@ -36,6 +36,7 @@ type OnboardingCallbacks struct {
 	OnToggleTheme func(theme string)
 	OnFinish      func()
 	OnChoosePlan  func(plan string)
+	OnOpenURL     func(url string)
 }
 
 type Onboarding struct {
@@ -105,6 +106,10 @@ func (o *Onboarding) AdvanceToPrivacy() {
 	o.goStep(StepPrivacy)
 }
 
+func (o *Onboarding) ShowSignIn() {
+	o.goStep(StepSignIn)
+}
+
 func (o *Onboarding) Update(accountEmail string, status string, isErr bool, mics []string, activeMic string) {
 	o.mu.Lock()
 	o.accountEmail = accountEmail
@@ -150,11 +155,11 @@ func (o *Onboarding) View(c *goui.Context) {
 
 	c.Root().Background(p.Surface)
 	goui.Column(c).Fill().Children(func() {
-		o.renderTopBar(c, p, step)
 		if step == StepSignIn {
 			o.renderSignIn(c, p, accountEmail, statusText, statusErr)
 			return
 		}
+		o.renderTopBar(c, p, step)
 		if step == StepWelcome {
 			o.renderWelcome(c, p)
 			return
@@ -209,7 +214,6 @@ func (o *Onboarding) renderTopBar(c *goui.Context, p Palette, step int) {
 
 	goui.Column(c).Background(p.Surface).Children(func() {
 		goui.Row(c).Padding(10, 20).AlignItems(goui.Center).Children(func() {
-			BrandLogo(c, 20, 15.5)
 			goui.Row(c).Grow(1).Center().Gap(14).Children(func() {
 				breadcrumb(c, p, "Account", stage == 0)
 				goui.Text(c, "›").FontSize(13).TextColor(p.SlateLight)
@@ -217,15 +221,6 @@ func (o *Onboarding) renderTopBar(c *goui.Context, p Palette, step int) {
 				goui.Text(c, "›").FontSize(13).TextColor(p.SlateLight)
 				breadcrumb(c, p, "Try it out", stage == 2)
 			})
-			toggleLabel := "Dark"
-			nextTheme := "dark"
-			if p.Dark {
-				toggleLabel = "Light"
-				nextTheme = "light"
-			}
-			if SecondaryButton(c, toggleLabel).Clicked() && o.cb.OnToggleTheme != nil {
-				go o.cb.OnToggleTheme(nextTheme)
-			}
 		})
 		goui.Box(c).Height(3).Background(p.Border).Children(func() {
 			goui.Box(c).WidthPercent(progress).Height(3).Background(p.Teal)
@@ -243,28 +238,28 @@ func breadcrumb(c *goui.Context, p Palette, label string, active bool) {
 
 func (o *Onboarding) renderSignIn(c *goui.Context, p Palette, email, status string, isErr bool) {
 	goui.Box(c).Grow(1).Fill().Background(p.Canvas).Center().Padding(32).Children(func() {
-		goui.Box(c).Width(410).Padding(30).Radius(20).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
-			goui.Column(c).Center().Gap(16).Children(func() {
-				BrandLogo(c, 28, 22)
-				goui.Text(c, "Welcome to SayEase").FontSize(24).Bold().TextColor(p.Ink)
-				goui.Text(c, "Sign in with Google to sync your personal dictionary and preferences across devices.").FontSize(13).TextColor(p.Muted)
+		goui.Box(c).Width(380).Padding(28, 26).Radius(18).Background(p.Surface).Border(1, p.CanvasEdge).Children(func() {
+			goui.Column(c).Center().Gap(14).Children(func() {
+				BrandLogo(c, 32, 24)
+				goui.Text(c, "Welcome to SayEase").FontSize(26).Bold().TextColor(p.Ink)
 
 				if email != "" {
-					goui.Box(c).Padding(10, 14).Radius(10).Background(p.TealSoft).Children(func() {
-						goui.Text(c, "Signed in as "+email).FontSize(13).Bold().TextColor(p.TealDark)
-					})
-					if BrandButton(c, "Continue").Clicked() {
+					goui.Text(c, "Signed in as "+email).FontSize(13).TextColor(p.Muted)
+					if signInButton(c, p, "Continue").Clicked() {
 						o.goStep(StepPrivacy)
+					}
+					if LinkButton(c, "Use another account").Clicked() && o.cb.OnSignIn != nil {
+						go o.cb.OnSignIn("google")
 					}
 				} else {
 					for _, opt := range DefaultAuthOptions {
 						opt := opt
-						if BrandButton(c, opt.Label).Clicked() && o.cb.OnSignIn != nil {
+						if !opt.Enabled {
+							continue
+						}
+						if signInButton(c, p, opt.Label).Clicked() && o.cb.OnSignIn != nil {
 							go o.cb.OnSignIn(opt.ID)
 						}
-					}
-					if LinkButton(c, "Skip for now").Clicked() {
-						o.goStep(StepPrivacy)
 					}
 				}
 				if status != "" {
@@ -274,8 +269,24 @@ func (o *Onboarding) renderSignIn(c *goui.Context, p Palette, email, status stri
 					}
 					goui.Text(c, status).FontSize(12).TextColor(col)
 				}
+				goui.Row(c).Center().Gap(4).Children(func() {
+					goui.Text(c, "By continuing you agree to the").FontSize(11).TextColor(p.Muted)
+					if LinkButton(c, "Terms").Clicked() && o.cb.OnOpenURL != nil {
+						go o.cb.OnOpenURL("https://sayease.work/terms")
+					}
+					goui.Text(c, "and").FontSize(11).TextColor(p.Muted)
+					if LinkButton(c, "Privacy Policy").Clicked() && o.cb.OnOpenURL != nil {
+						go o.cb.OnOpenURL("https://sayease.work/privacy")
+					}
+				})
 			})
 		})
+	})
+}
+
+func signInButton(c *goui.Context, p Palette, label string) goui.Element {
+	return goui.ButtonBase(c).Padding(11, 22).Radius(999).Background(p.Teal).Children(func() {
+		goui.Text(c, label).FontSize(14).Bold().TextColor(p.OnTeal)
 	})
 }
 

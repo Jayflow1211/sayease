@@ -1,11 +1,14 @@
 import type { Install } from "./plan.js"
-import type { CheckoutEvent, ProFields, Store, WaitlistEntry } from "./store.js"
+import type { CheckoutEvent, ProFields, Session, Store, User, WaitlistEntry } from "./store.js"
 
 export class MemoryStore implements Store {
   readonly installs = new Map<string, Install>()
   readonly daily = new Map<string, number>()
   readonly checkouts: CheckoutEvent[] = []
   readonly waitlist = new Map<string, WaitlistEntry>()
+  readonly users = new Map<string, User>()
+  readonly installUsers = new Map<string, string>()
+  readonly sessions = new Map<string, Session>()
 
   async getInstall(id: string): Promise<Install | null> {
     const install = this.installs.get(id)
@@ -74,5 +77,93 @@ export class MemoryStore implements Store {
       installId: entry.installId ?? existing?.installId ?? null,
       createdAt: existing?.createdAt ?? entry.createdAt,
     })
+  }
+
+  async getUser(id: string): Promise<User | null> {
+    const user = this.users.get(id)
+    return user ? { ...user } : null
+  }
+
+  async getUserByGoogleSub(googleSub: string): Promise<User | null> {
+    for (const user of this.users.values()) if (user.googleSub === googleSub) return { ...user }
+    return null
+  }
+
+  async createUser(user: User): Promise<User> {
+    this.users.set(user.id, { ...user })
+    return { ...user }
+  }
+
+  async updateUserProfile(id: string, email: string, name: string): Promise<void> {
+    const user = this.users.get(id)
+    if (!user) return
+    user.email = email
+    user.name = name
+  }
+
+  async saveUserEntitlement(user: User): Promise<void> {
+    const current = this.users.get(user.id)
+    if (!current) return
+    current.usedSeconds = user.usedSeconds
+    current.plan = user.plan
+    current.proUntil = user.proUntil
+    current.subscriptionId = user.subscriptionId
+    current.paddlePriceId = user.paddlePriceId
+    current.paddleTransactionId = user.paddleTransactionId
+    current.paddleCustomerId = user.paddleCustomerId
+  }
+
+  async addUserUsage(id: string, seconds: number, day: string, countFree: boolean, ipKey: string | null): Promise<void> {
+    const bump = (key: string) => this.daily.set(`${key}|${day}`, (this.daily.get(`${key}|${day}`) ?? 0) + seconds)
+    bump(`user:${id}`)
+    if (ipKey) bump(ipKey)
+    const user = this.users.get(id)
+    if (user && countFree) user.usedSeconds += seconds
+  }
+
+  async setUserPro(id: string, proUntil: number | null, fields: ProFields): Promise<void> {
+    const user = this.users.get(id)
+    if (!user) return
+    user.plan = "pro"
+    user.proUntil = proUntil
+    user.subscriptionId = fields.subscriptionId ?? user.subscriptionId
+    user.paddlePriceId = fields.paddlePriceId ?? user.paddlePriceId
+    user.paddleTransactionId = fields.paddleTransactionId ?? user.paddleTransactionId
+    user.paddleCustomerId = fields.paddleCustomerId ?? user.paddleCustomerId
+  }
+
+  async getInstallUserId(installId: string): Promise<string | null> {
+    return this.installUsers.get(installId) ?? null
+  }
+
+  async linkInstall(installId: string, userId: string): Promise<void> {
+    this.installUsers.set(installId, userId)
+  }
+
+  async syncInstallEntitlement(installId: string, user: User): Promise<void> {
+    const install = this.installs.get(installId)
+    if (!install) return
+    install.usedSeconds = user.usedSeconds
+    install.plan = user.plan
+    install.proUntil = user.proUntil
+    install.subscriptionId = user.subscriptionId
+    install.paddlePriceId = user.paddlePriceId
+    install.paddleTransactionId = user.paddleTransactionId
+    install.paddleCustomerId = user.paddleCustomerId
+    install.email = user.email
+  }
+
+  async createSession(session: Session): Promise<void> {
+    this.sessions.set(session.tokenHash, { ...session })
+  }
+
+  async getSession(tokenHash: string, now: number): Promise<Session | null> {
+    const session = this.sessions.get(tokenHash)
+    if (!session || session.expiresAt <= now) return null
+    return { ...session }
+  }
+
+  async deleteSession(tokenHash: string): Promise<void> {
+    this.sessions.delete(tokenHash)
   }
 }

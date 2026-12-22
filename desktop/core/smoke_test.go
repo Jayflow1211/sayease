@@ -119,6 +119,13 @@ func TestSmokeConfigRoundTripAndEmbeddedCatalogs(t *testing.T) {
 		got.Language != want.Language || !got.OnboardingDone || got.LastNudgeAM != want.LastNudgeAM || got.LastNudgePM != want.LastNudgePM {
 		t.Fatalf("config roundtrip mismatch:\n got=%+v\nwant=%+v", got, want)
 	}
+	fresh, err := core.LoadUserConfig(filepath.Join(dir, "missing.json"))
+	if err != nil {
+		t.Fatalf("LoadUserConfig missing file: %v", err)
+	}
+	if fresh.Theme != "dark" {
+		t.Fatalf("default theme = %q, want dark", fresh.Theme)
+	}
 
 	langs, err := core.ParseLanguages(configs.LanguagesJSON)
 	if err != nil {
