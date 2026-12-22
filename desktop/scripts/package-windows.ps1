@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$Version = "0.1.1"
+$Version = "0.1.2"
 $DesktopDir = Split-Path -Parent $PSScriptRoot
 Push-Location $DesktopDir
 try {
