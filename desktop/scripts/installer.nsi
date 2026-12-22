@@ -1,7 +1,12 @@
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 !define APP_NAME "SayEase"
-!define APP_VERSION "0.1.0"
+; package-windows.ps1 passes /DAPP_VERSION=<version>.
+!ifndef APP_VERSION
+  !define APP_VERSION "0.1.0"
+!endif
 !define PUBLISHER "SayEase"
 !define WEBSITE "https://sayease.pages.dev"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
@@ -33,6 +38,14 @@ SetCompressor /SOLID lzma
 Section "Install"
   SetOutPath "$INSTDIR"
 
+  ; In-app updates pass /relaunch after asking SayEase to quit; give it a moment first.
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/relaunch" $R1
+  ${IfNot} ${Errors}
+    Sleep 1500
+  ${EndIf}
+
   ; Stop any running instance cleanly before overwriting files
   nsExec::Exec 'taskkill /F /IM SayEase.exe'
 
@@ -62,6 +75,15 @@ Section "Install"
   WriteRegStr HKCU "Software\Classes\sayease" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\sayease\shell\open\command" "" '"$INSTDIR\SayEase.exe" "%1"'
 SectionEnd
+
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/relaunch" $R1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\SayEase.exe"'
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /F /IM SayEase.exe'

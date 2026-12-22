@@ -30,7 +30,8 @@ try {
   New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
   # Build GUI binary (no console window)
-  go build -ldflags "-H=windowsgui -s -w" -o (Join-Path $OutDir "SayEase.exe") .
+  go build -ldflags "-H=windowsgui -s -w -X main.appVersion=$Version" -o (Join-Path $OutDir "SayEase.exe") .
+  if ($LASTEXITCODE -ne 0) { throw "go build failed ($LASTEXITCODE)" }
 
   # Copy sherpa-onnx & onnxruntime DLLs
   $BinDir = Join-Path $DesktopDir "bin"
@@ -53,11 +54,25 @@ try {
   ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
   if ($makensis) {
-    & $makensis (Join-Path $PSScriptRoot "installer.nsi")
+    & $makensis "/DAPP_VERSION=$Version" (Join-Path $PSScriptRoot "installer.nsi")
     if ($LASTEXITCODE -ne 0) { throw "NSIS build failed ($LASTEXITCODE)" }
     $exeMb = [Math]::Round((Get-Item $SetupPath).Length / 1MB, 2)
     $sha = (Get-FileHash -Algorithm SHA256 $SetupPath).Hash.ToLower()
     Write-Host "Packaged Installer: $SetupPath ($exeMb MB) sha256=$sha"
+
+    # Publish the installer plus the update manifest the app polls (site/downloads/latest.json).
+    $SiteDownloads = Join-Path (Split-Path -Parent $DesktopDir) "site\downloads"
+    New-Item -ItemType Directory -Force -Path $SiteDownloads | Out-Null
+    $SetupName = Split-Path -Leaf $SetupPath
+    Copy-Item $SetupPath (Join-Path $SiteDownloads $SetupName) -Force
+    $manifest = [ordered]@{
+      version = $Version
+      url     = $SetupName
+      sha256  = $sha
+      size    = (Get-Item $SetupPath).Length
+    } | ConvertTo-Json
+    [System.IO.File]::WriteAllText((Join-Path $SiteDownloads "latest.json"), $manifest, (New-Object System.Text.UTF8Encoding $false))
+    Write-Host "Update manifest: $(Join-Path $SiteDownloads 'latest.json') (version $Version)"
   }
 } finally {
   Pop-Location

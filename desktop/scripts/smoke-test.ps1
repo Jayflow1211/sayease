@@ -16,10 +16,11 @@ try {
     "./infra/auth/...",
     "./infra/holdkey/...",
     "./infra/injector/...",
-    "./infra/asr/sherpa/..."
+    "./infra/asr/sherpa/...",
+    "./infra/updater/..."
   )
 
-  go test -v -count=1 @packages
+  go test -p 1 -v -count=1 @packages
   if ($LASTEXITCODE -ne 0) {
     throw "Smoke tests FAILED (exit code $LASTEXITCODE)"
   }

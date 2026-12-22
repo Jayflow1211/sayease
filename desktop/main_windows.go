@@ -44,6 +44,8 @@ type shell struct {
 	copyDialog   ui.CopyDialog
 	copyWin      *mygo.Window
 	copyCloseGen int
+	updateDialog ui.UpdateDialog
+	updateWin    *mygo.Window
 	dashboard    *ui.Dashboard
 	dashWin      *mygo.Window
 	onboarding   *ui.Onboarding
@@ -69,6 +71,9 @@ type shell struct {
 	proUntil    string
 	usagePct    int
 	micPreview  *audio.Capture
+
+	update          *pendingUpdate
+	updateDismissed string
 }
 
 func main() {
@@ -199,6 +204,8 @@ func main() {
 		app.armCopyDialogClose()
 	}
 	app.copyDialog.OnClose = app.hideCopyDialog
+	app.updateDialog.OnRestart = app.installUpdate
+	app.updateDialog.OnClose = app.dismissUpdate
 	app.syncSettings()
 
 	mygo.App.WhenReady(func() {
@@ -250,6 +257,21 @@ func main() {
 			Hidden:        true,
 			Content:       goui.View(app.copyDialog.View),
 		})
+		app.updateWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:         "SayEase Update",
+			Width:         ui.UpdateDialogWidth,
+			Height:        ui.UpdateDialogHeight,
+			X:             display.WorkArea.X + (display.WorkArea.Width-ui.UpdateDialogWidth)/2,
+			Y:             display.WorkArea.Y + display.WorkArea.Height - ui.UpdateDialogHeight - 16,
+			Frameless:     true,
+			Transparent:   true,
+			DisableShadow: true,
+			AlwaysOnTop:   true,
+			SkipTaskbar:   true,
+			DisableResize: true,
+			Hidden:        true,
+			Content:       goui.View(app.updateDialog.View),
+		})
 		app.tray, _ = mygo.NewTray(mygo.TrayOptions{
 			Icon:    trayIcon(),
 			ToolTip: "SayEase",
@@ -267,6 +289,7 @@ func main() {
 			go app.refreshUsage()
 		}
 		audio.PlayReady(cfg.SoundMuted)
+		app.startUpdater(dataDir)
 	})
 	mygo.App.OnWindowAllClosed(func() {})
 	go dictate(app, hook)
@@ -827,14 +850,15 @@ func buildTrayMenu(app *shell) *mygo.Menu {
 			})
 		}
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Open SayEase", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("settings") }},
-		{Label: "Account", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("account") }},
-		{Label: "Welcome / Setup…", Click: func(*mygo.MenuItem, *mygo.Window) { app.openOnboarding() }},
-		{Label: "Microphone", Submenu: micItems},
+	items := append(app.updateMenuItems(),
+		&mygo.MenuItem{Label: "Open SayEase", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("settings") }},
+		&mygo.MenuItem{Label: "Account", Click: func(*mygo.MenuItem, *mygo.Window) { app.openMain("account") }},
+		&mygo.MenuItem{Label: "Welcome / Setup…", Click: func(*mygo.MenuItem, *mygo.Window) { app.openOnboarding() }},
+		&mygo.MenuItem{Label: "Microphone", Submenu: micItems},
 		mygo.Separator(),
-		{Role: mygo.RoleQuit},
-	})
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
+	return mygo.NewMenu(items)
 }
 
 // armedCapture is a microphone stream opened on key-down, before the tap is
@@ -1376,6 +1400,7 @@ func (s *shell) hideNudge() {
 func (s *shell) show() {
 	if s.win != nil {
 		s.alive = true
+		s.yieldUpdateDialog()
 		s.win.ShowInactive()
 	}
 }

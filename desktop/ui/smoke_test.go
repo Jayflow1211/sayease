@@ -382,3 +382,40 @@ func TestCopyDialogShowsTranscriptAndCopiedState(t *testing.T) {
 	SetLocale("en")
 	SetTheme("light")
 }
+
+func TestUpdateDialogRestartsOnce(t *testing.T) {
+	SetLocale("zh-CN")
+	restarts := 0
+	closed := false
+	dialog := UpdateDialog{
+		OnRestart: func() { restarts++ },
+		OnClose:   func() { closed = true },
+	}
+	dialog.SetVersion("0.2.0")
+	tester := goui.NewTester(dialog.View, UpdateDialogWidth, UpdateDialogHeight)
+	for _, text := range []string{"有可用更新", "v0.2.0", "立即重启以体验最新功能和改进。", "重启"} {
+		if !tester.HasText(text) {
+			t.Fatalf("update dialog missing %q, got %v", text, tester.Texts())
+		}
+	}
+	if err := tester.Click("重启"); err != nil {
+		t.Fatalf("click restart: %v", err)
+	}
+	tester.Frame()
+	if restarts != 1 || !tester.HasText("正在重启…") {
+		t.Fatalf("expected restarting state, restarts=%d texts=%v", restarts, tester.Texts())
+	}
+	_ = tester.Click("正在重启…")
+	if restarts != 1 {
+		t.Fatalf("restart fired twice")
+	}
+	dialog.RestartFailed()
+	tester.Frame()
+	if err := tester.Click("×"); err != nil {
+		t.Fatalf("click close: %v", err)
+	}
+	if !closed {
+		t.Fatal("expected close callback")
+	}
+	SetLocale("en")
+}
