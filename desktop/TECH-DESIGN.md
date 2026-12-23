@@ -340,4 +340,4 @@ sayease/desktop/
 1. **Phase 1 (Days 1–3)**: Toolchain setup, `desktop/` scaffold, `configs/` (`models.json` + `languages.json`), `ModelManager`, `sherpa-onnx` driver, and `cmd/asr-bench` benchmark on real audio.
 2. **Phase 2 (Days 4–7)**: Windows end-to-end MVP — MyGo tray + white-bg green waveform pill + `Right Alt` global hook + `miniaudio` capture + transactional `Ctrl+V` paste.
 3. **Phase 3 (Days 8–10)**: Settings UI (Model/Language switcher, Personal Dictionary, Hotkey), 2-tier onboarding, Windows installer (`.exe`).
-4. **Phase 4 (Days 11–15)**: macOS Apple Silicon adapters (`holdkey_darwin.go`, `paste_darwin.go`, `NSPanel` overlay, Accessibility/Mic onboarding) + GitHub Actions signed builds.
+4. **Phase 4 (Days 11–15)**: macOS Apple Silicon adapters (`holdkey_darwin.go`, `paste_darwin.go`, `NSPanel` overlay, Accessibility/Mic onboarding) + GitHub Actions signed builds. The Windows-to-cloud-Mac procedure is in [MAC-CLOUD-AGENT-PLAYBOOK.md](../MAC-CLOUD-AGENT-PLAYBOOK.md).

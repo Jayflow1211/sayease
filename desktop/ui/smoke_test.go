@@ -147,14 +147,12 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 	SetLocale("en")
 
 	themeCh := make(chan string, 2)
-	signOutCh := make(chan struct{}, 2)
 	upgradeCh := make(chan struct{}, 2)
 	dash := NewDashboard(DashboardCallbacks{
 		OnToggleTheme: func(theme string) {
 			SetTheme(theme)
 			themeCh <- theme
 		},
-		OnSignOut: func() { signOutCh <- struct{}{} },
 		OnUpgrade: func() { upgradeCh <- struct{}{} },
 	})
 	langs := []core.Language{
@@ -179,6 +177,9 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 	if !tester.HasText("user@gmail.com") {
 		t.Fatalf("expected signed-in email on Account tab, got %v", tester.Texts())
 	}
+	if tester.HasText("Sign out") || tester.HasText("退出登录") {
+		t.Fatalf("Account tab should not show Sign out, got %v", tester.Texts())
+	}
 	if err := tester.Click("Upgrade"); err != nil {
 		t.Fatalf("click Upgrade: %v", err)
 	}
@@ -186,14 +187,6 @@ func TestSmokeDashboardCoreFlows(t *testing.T) {
 	case <-upgradeCh:
 	case <-time.After(500 * time.Millisecond):
 		t.Fatalf("expected OnUpgrade callback to fire")
-	}
-	if err := tester.Click("Sign out"); err != nil {
-		t.Fatalf("click Sign out: %v", err)
-	}
-	select {
-	case <-signOutCh:
-	case <-time.After(500 * time.Millisecond):
-		t.Fatalf("expected OnSignOut callback to fire")
 	}
 
 	// Verify About tab renders cleanly

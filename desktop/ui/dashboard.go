@@ -288,9 +288,6 @@ func (d *Dashboard) renderAccount(c *goui.Context, p Palette, email, plan, billi
 		goui.Row(c).AlignItems(goui.Center).Justify(goui.SpaceBetween).Children(func() {
 			if email != "" {
 				goui.Text(c, email).FontSize(14).Bold().TextColor(p.Ink)
-				if SecondaryButton(c, T("Sign out", "退出登录")).Clicked() && d.cb.OnSignOut != nil {
-					go d.cb.OnSignOut()
-				}
 			} else {
 				goui.Text(c, T("Not signed in", "未登录")).FontSize(13.5).TextColor(p.Muted)
 				if BrandButton(c, T("Continue with Google", "使用 Google 登录")).Clicked() && d.cb.OnSignIn != nil {

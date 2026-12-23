@@ -55,6 +55,7 @@
   - Replace the default generic window/exe icon with the branded SayEase teal waveform icon.
 
 ### macOS (`arm64` Apple Silicon — Phase 4)
+- Build and test path from a Windows PC: [MAC-CLOUD-AGENT-PLAYBOOK.md](MAC-CLOUD-AGENT-PLAYBOOK.md)
 - [ ] **Apple Developer Program ($99/year)**
   - Obtain `Developer ID Application` certificate for direct `.dmg` distribution (recall: Mac App Store Sandbox prohibits global `Right Option` hooks & auto-paste, so direct `.dmg` + Notarization is the industry standard).
 - [ ] **macOS Native Adapters**
