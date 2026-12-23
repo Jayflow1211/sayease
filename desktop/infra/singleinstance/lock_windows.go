@@ -6,9 +6,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Lock is the platform handle kept for the life of the process.
+type Lock uintptr
+
 // Acquire creates a named per-user Windows mutex. Returns (handle, true) if this
 // process is the sole running instance, or (0, false) if another instance exists.
-func Acquire(name string) (windows.Handle, bool) {
+func Acquire(name string) (Lock, bool) {
 	ptr, err := windows.UTF16PtrFromString("Local\\" + name)
 	if err != nil {
 		return 0, true
@@ -23,11 +26,11 @@ func Acquire(name string) (windows.Handle, bool) {
 	if err != nil {
 		return 0, true
 	}
-	return h, true
+	return Lock(h), true
 }
 
-func Release(h windows.Handle) {
+func Release(h Lock) {
 	if h != 0 {
-		_ = windows.CloseHandle(h)
+		_ = windows.CloseHandle(windows.Handle(h))
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -98,9 +99,16 @@ func (c *Client) SetAccountToken(token string) {
 	c.AccountToken = strings.TrimSpace(token)
 }
 
+func platformHeader() string {
+	if runtime.GOOS == "darwin" {
+		return "macos"
+	}
+	return "windows"
+}
+
 func (c *Client) attachCommonHeaders(h http.Header, sceneHint string) {
 	h.Set("X-Install-Id", c.InstallID)
-	h.Set("X-SayEase-Platform", "windows")
+	h.Set("X-SayEase-Platform", platformHeader())
 	if c.AccountToken != "" {
 		h.Set("Authorization", "Bearer "+c.AccountToken)
 	}

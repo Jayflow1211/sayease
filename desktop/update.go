@@ -1,11 +1,8 @@
-//go:build windows
-
 package main
 
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -20,10 +17,9 @@ import (
 var appVersion = "dev"
 
 const (
-	defaultUpdateManifestURL = "https://sayease.work/downloads/latest.json"
-	updateFirstCheckDelay    = 20 * time.Second
-	updateCheckInterval      = 6 * time.Hour
-	updateRetryOfferDelay    = 30 * time.Second
+	updateFirstCheckDelay = 20 * time.Second
+	updateCheckInterval   = 6 * time.Hour
+	updateRetryOfferDelay = 30 * time.Second
 )
 
 type pendingUpdate struct {
@@ -33,6 +29,9 @@ type pendingUpdate struct {
 
 func (s *shell) startUpdater(dataDir string) {
 	if appVersion == "dev" || os.Getenv("SAYEASE_DISABLE_UPDATES") == "1" {
+		return
+	}
+	if defaultUpdateManifestURL == "" {
 		return
 	}
 	manifestURL := os.Getenv("SAYEASE_UPDATE_URL")
@@ -140,7 +139,7 @@ func (s *shell) installUpdate() {
 	if up == nil {
 		return
 	}
-	if err := exec.Command(up.path, "/S", "/relaunch").Start(); err != nil {
+	if err := launchUpdateInstaller(up.path); err != nil {
 		logLine("update install %s: %v", up.version, err)
 		s.updateDialog.RestartFailed()
 		if s.updateWin != nil && !s.updateWin.IsDestroyed() {

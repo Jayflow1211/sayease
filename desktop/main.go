@@ -1,5 +1,3 @@
-//go:build windows
-
 package main
 
 import (
@@ -13,7 +11,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
@@ -435,7 +432,7 @@ func (s *shell) signIn(providerID string) {
 		ExchangeEndpoint: apiBase + "/v1/auth/google/exchange",
 		InstallID:        installID,
 		OpenBrowser: func(rawURL string) error {
-			return exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+			return openBrowserURL(rawURL)
 		},
 		AfterAuth: func(identity auth.Identity) error {
 			s.mu.Lock()
@@ -799,7 +796,7 @@ func (s *shell) toggleSound(muted bool) {
 }
 
 func (s *shell) openURL(rawURL string) {
-	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+	_ = openBrowserURL(rawURL)
 }
 
 func (s *shell) signedIn() bool {
@@ -814,7 +811,7 @@ func (s *shell) applyAuthHeaders(req *http.Request) {
 	token := s.cfg.AccountToken
 	s.mu.Unlock()
 	req.Header.Set("X-Install-Id", installID)
-	req.Header.Set("X-SayEase-Platform", "windows")
+	req.Header.Set("X-SayEase-Platform", appPlatformName)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

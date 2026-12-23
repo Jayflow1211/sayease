@@ -1,6 +1,11 @@
 sayease.log
+*.log
 bin/
+lib/
 release/
 models/
 *.exe
 *.dll
+*.app/
+*.dmg
+
