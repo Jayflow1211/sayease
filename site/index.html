@@ -3,10 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Voice typing for Windows — SayEase</title>
+  <title>Easy Voice Typing for Seniors &amp; Desktop | SayEase</title>
   <link rel="canonical" href="https://sayease.work/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="SayEase is voice typing for Windows. Press Right Alt, speak, and insert the text in the app you are using. This page is public.">
+  <meta name="description" content="Easy desktop voice typing for seniors and anyone who finds typing hard. Press one key, speak, and write emails, Word documents, and messages without typing.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SayEase">
+  <meta property="og:title" content="Easy Voice Typing for Seniors &amp; Desktop | SayEase">
+  <meta property="og:description" content="Press one key, speak, and press it again. SayEase writes your words into email, Word, and messages on your desktop.">
+  <meta property="og:url" content="https://sayease.work/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Easy Voice Typing for Seniors &amp; Desktop | SayEase">
+  <meta name="twitter:description" content="Press one key, speak, and press it again. SayEase writes your words into email, Word, and messages on your desktop.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -116,6 +124,23 @@ footer {
   max-width: 680px;
   margin: 14px auto 0;
   color: var(--muted);
+  font-size: 17px;
+}
+.hero p {
+  font-size: 18px;
+}
+.hero-note {
+  margin: 14px auto 0;
+  max-width: 720px;
+  color: var(--muted);
+  font-size: 16px;
+}
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+  justify-content: center;
+  list-style: none;
   font-size: 17px;
 }
 .hero-actions {
@@ -239,6 +264,45 @@ footer {
   .demo-shell { padding: 14px; }
 }
   </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://sayease.work/#organization",
+        "name": "SayEase",
+        "url": "https://sayease.work/",
+        "logo": "https://sayease.work/favicon.svg",
+        "email": "support@sayease.work"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://sayease.work/#website",
+        "name": "SayEase",
+        "url": "https://sayease.work/",
+        "publisher": { "@id": "https://sayease.work/#organization" }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://sayease.work/#app",
+        "name": "SayEase",
+        "url": "https://sayease.work/",
+        "downloadUrl": "https://sayease.work/app",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Desktop",
+        "softwareVersion": "0.1.2",
+        "publisher": { "@id": "https://sayease.work/#organization" },
+        "description": "Desktop voice typing app. Press Right Alt once to start, speak, and press Right Alt again to insert the text into email, Word, messages, and other apps. Made for people who find typing difficult or tiring, including older adults.",
+        "offers": [
+          { "@type": "Offer", "name": "Pro Monthly", "price": "8.49", "priceCurrency": "USD" },
+          { "@type": "Offer", "name": "Pro Annual", "price": "82", "priceCurrency": "USD" },
+          { "@type": "Offer", "name": "Lifetime", "price": "260", "priceCurrency": "USD" }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
@@ -262,15 +326,16 @@ footer {
 
   <section class="hero">
     <div class="container">
-      <div class="pill">Voice typing for Windows</div>
-      <h1>Voice typing for Windows</h1>
-      <p><strong>SayEase</strong> turns speech into text in the application you are already using. The Windows download is available now. Mac, Android, and iOS are not available to download yet. This page is public. You can read it without an account. The Windows app asks you to sign in with Google or email before dictation.</p>
-      <p>Start a recording — press <strong>Right Alt</strong> on Windows — talk naturally, and finish to insert clean text at your cursor. Audio is used to return text and is not kept.</p>
+      <div class="pill">Desktop voice typing</div>
+      <h1>Voice typing for your desktop, made simple</h1>
+      <p><strong>SayEase</strong> lets you write by speaking on your computer. If typing is difficult, slow, or tiring, you can speak your emails, Word documents, and messages instead.</p>
+      <p>Press <strong>Right Alt</strong> once to start, speak naturally, and press <strong>Right Alt</strong> again. Your words appear as text where you were typing. Press <strong>Escape</strong> to cancel. You do not need to hold the key down.</p>
       <p>SayEase does not use Google user data, and does not use Google APIs, to generate images, video, or intimate content. Google or email sign-in identifies your account so your plan can be restored after a reinstall. Read the <a href="/privacy">Privacy Policy</a>.</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download for Windows</a>
-        <a class="btn btn-outline" href="/app">Mac, Android &amp; iOS</a>
+        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download SayEase</a>
+        <a class="btn btn-outline" href="/app">Download &amp; platforms</a>
       </div>
+      <p class="hero-note">Sign in with Google or email before dictation. This desktop beta is not signed yet—if your computer shows an unknown publisher prompt, choose <strong>More info</strong>, then <strong>Run anyway</strong>. <a href="/app">See the download steps</a>. A family member or caregiver can help with setup.</p>
     </div>
   </section>
 
@@ -290,19 +355,19 @@ footer {
   <section id="features" class="section">
     <div class="container">
       <h2 class="section-title">How SayEase works</h2>
-      <p class="section-sub">SayEase types into the app you are already using.</p>
+      <p class="section-sub">One key to start, one key to finish. SayEase types into the app you are already using.</p>
       <div class="grid-3">
         <div class="card">
-          <h3>Instant voice trigger</h3>
-          <p>Press Right Alt on Windows to start, and finish or cancel anytime. SayEase does not record in the background.</p>
+          <h3>One key to start and stop</h3>
+          <p>Press Right Alt once to start speaking, and press it again to insert the text. Press Escape to cancel. You do not need to hold keys down or press two keys together. SayEase does not record in the background.</p>
         </div>
         <div class="card">
           <h3>Types into the app you are using</h3>
-          <p>Slack, VS Code, Cursor, Notion, Word, email, and messaging apps on Windows. Clean text goes in right at your cursor.</p>
+          <p>Email, <a href="/dictate-in-word">Word</a>, messaging apps, Slack, and notes on your computer. Your words appear right where you were typing.</p>
         </div>
         <div class="card">
           <h3>Personal dictionary</h3>
-          <p>Save names and product terms on your device so SayEase spells them the way you do.</p>
+          <p>Save the names you use often, such as family members, friends, and places, so SayEase spells them the way you do. The dictionary stays on your device.</p>
         </div>
         <div class="card">
           <h3>Account sign-in</h3>
@@ -313,8 +378,8 @@ footer {
           <p>A recording is sent to return text, then discarded. SayEase does not store the audio and does not use it to train models.</p>
         </div>
         <div class="card">
-          <h3>Windows download available now</h3>
-          <p>Lightweight native Windows app (~10 MB) available now. macOS, Android, and iOS apps are not available to download yet — <a href="/app">get notified</a>.</p>
+          <h3>Desktop download available now</h3>
+          <p>The desktop app is available now. See <a href="/voice-typing-for-seniors">voice typing for seniors and easier typing</a>, or <a href="/app">visit the download page</a> for platform updates.</p>
         </div>
       </div>
     </div>
@@ -323,7 +388,7 @@ footer {
   <section id="pricing" class="section">
     <div class="container">
       <h2 class="section-title">Simple, Transparent Pricing</h2>
-      <p class="section-sub">No sign-up required. Download SayEase and choose a plan inside it.</p>
+      <p class="section-sub">Download SayEase and choose a plan inside it. You can cancel a monthly or yearly plan at any time. See <a href="/refunds">cancellation</a>.</p>
       <div class="grid-3" id="pricing-grid">
         <div class="card price-card" data-plan="monthly" tabindex="0">
           <div>
@@ -373,6 +438,18 @@ footer {
     </div>
   </section>
 
+  <section id="guides" class="section">
+    <div class="container">
+      <h2 class="section-title">Guides and comparisons</h2>
+      <ul class="guide-links">
+        <li><a href="/voice-typing-for-seniors">Voice typing for seniors and easier typing</a></li>
+        <li><a href="/voice-typing-windows">Voice typing on Windows</a></li>
+        <li><a href="/dictate-in-word">Dictate in Microsoft Word</a></li>
+        <li><a href="/wispr-flow-alternative">Wispr Flow alternative</a></li>
+      </ul>
+    </div>
+  </section>
+
   <footer>
     <div class="container footer-inner">
       <div>© 2026 SayEase. All rights reserved. Support: <a href="mailto:support@sayease.work">support@sayease.work</a></div>
@@ -380,6 +457,7 @@ footer {
         <a href="#pricing">Pricing</a>
         <a href="/terms">Terms of Service</a>
         <a href="/privacy">Privacy Policy</a>
+        <a href="/voice-typing-for-seniors">Voice typing for seniors</a>
         <a href="/dictate-in-word">Dictate in Word</a>
         <a href="/voice-typing-windows">Voice typing on Windows</a>
         <a href="/wispr-flow-alternative">Wispr Flow alternative</a>
