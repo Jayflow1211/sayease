@@ -44,6 +44,9 @@ type shell struct {
 	copyDialog   ui.CopyDialog
 	copyWin      *mygo.Window
 	copyCloseGen int
+	cancelDialog ui.CancelDialog
+	cancelWin    *mygo.Window
+	cancelUndo   chan struct{}
 	updateDialog ui.UpdateDialog
 	updateWin    *mygo.Window
 	dashboard    *ui.Dashboard
@@ -149,6 +152,7 @@ func main() {
 		mgr:         mgr,
 		localASR:    sherpa.New(),
 		remoteASR:   remoteClient,
+		cancelUndo:  make(chan struct{}, 1),
 	}
 	if stopLink, linkErr := applink.Serve(dataDir, func(raw string) {
 		mygo.RunOnMain(func() { app.handleProtocol(raw) })
@@ -209,6 +213,7 @@ func main() {
 		app.armCopyDialogClose()
 	}
 	app.copyDialog.OnClose = app.hideCopyDialog
+	app.cancelDialog.OnUndo = app.requestCancelUndo
 	app.updateDialog.OnRestart = app.installUpdate
 	app.updateDialog.OnClose = app.dismissUpdate
 	app.syncSettings()
@@ -261,6 +266,21 @@ func main() {
 			DisableResize: true,
 			Hidden:        true,
 			Content:       goui.View(app.copyDialog.View),
+		})
+		app.cancelWin = mygo.NewWindow(mygo.WindowOptions{
+			Title:         "SayEase",
+			Width:         ui.CancelDialogWidth,
+			Height:        ui.CancelDialogHeight,
+			X:             display.WorkArea.X + (display.WorkArea.Width-ui.CancelDialogWidth)/2,
+			Y:             display.WorkArea.Y + display.WorkArea.Height - ui.CancelDialogHeight - 16,
+			Frameless:     true,
+			Transparent:   true,
+			DisableShadow: true,
+			AlwaysOnTop:   true,
+			SkipTaskbar:   true,
+			DisableResize: true,
+			Hidden:        true,
+			Content:       goui.View(app.cancelDialog.View),
 		})
 		app.updateWin = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "SayEase Update",
@@ -1166,6 +1186,36 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	var pendingDone <-chan armedResult
 	var cueAt time.Time
 
+	type canceledUtterance struct {
+		samples   []float32
+		devName   string
+		target    uintptr
+		sceneHint string
+	}
+	type processOutcome struct {
+		gen     int
+		cfg     core.UserConfig
+		text    string
+		raw     string
+		err     error
+		startP  float32
+		peak    float32
+		inferMs int64
+		samples int
+		trimmed int
+		devName string
+	}
+	var canceled *canceledUtterance
+	var cancelUntil time.Time
+	var processing bool
+	var jobGen int
+	var jobCancel context.CancelFunc
+	var jobProgDone chan struct{}
+	var jobProgStopped chan struct{}
+	var jobSamples []float32
+	var jobDev string
+	processDone := make(chan processOutcome, 4)
+
 	cancelRecording := func() {
 		audio.StopSound()
 		if armed != nil {
@@ -1214,41 +1264,83 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		go app.remoteASR.Warmup()
 	}
 
-	finishRecording := func() {
-		if rec == nil {
-			return
+	stopProgress := func() {
+		if jobProgDone != nil {
+			close(jobProgDone)
+			jobProgDone = nil
 		}
-		devName := rec.DeviceName()
-		samples, err := rec.Stop()
-		rec = nil
-		smoothBands = [ui.PillBarCount]float32{}
-		silentSince = time.Time{}
-		showFinishHint = false
-		if err != nil {
-			audio.StopSound()
-			app.hide()
-			logLine("mic stop error: %v", err)
-			return
+		if jobProgStopped != nil {
+			<-jobProgStopped
+			jobProgStopped = nil
 		}
-		cfg, router, fillers := app.runtimePipeline()
-		animatePillFinish := func(startP float32) {
-			const finishSteps = 9
-			for i := 1; i <= finishSteps; i++ {
-				frac := float32(i) / float32(finishSteps)
-				eased := 1 - (1-frac)*(1-frac)
-				p := startP + (1.0-startP)*eased
-				if i < finishSteps-2 {
-					app.pill.SetProcessing(p)
-				} else {
-					app.pill.SetDone(p)
-				}
-				if app.win != nil {
-					app.win.Invalidate()
-				}
-				time.Sleep(16 * time.Millisecond)
+	}
+
+	animatePillFinish := func(startP float32) {
+		const finishSteps = 9
+		for i := 1; i <= finishSteps; i++ {
+			frac := float32(i) / float32(finishSteps)
+			eased := 1 - (1-frac)*(1-frac)
+			p := startP + (1.0-startP)*eased
+			if i < finishSteps-2 {
+				app.pill.SetProcessing(p)
+			} else {
+				app.pill.SetDone(p)
 			}
-			app.hide()
+			if app.win != nil {
+				app.win.Invalidate()
+			}
+			time.Sleep(16 * time.Millisecond)
 		}
+		app.hide()
+	}
+
+	deliverTranscript := func(text string, pasteTarget uintptr) {
+		app.recordHistory(text)
+		go app.refreshUsage()
+		// If user is on the interactive Slack/Gmail onboarding step, insert directly so focus is never missed.
+		if step, visible := app.onboardingVisibleStep(); visible && (step == ui.StepSlack || step == ui.StepGmail) {
+			if step == ui.StepSlack {
+				app.onboarding.SetSlackText(text)
+			} else {
+				app.onboarding.SetGmailText(text)
+			}
+			app.onboardWin.Invalidate()
+			return
+		}
+		if !injector.CaretScreenPos().OK {
+			logLine("no input field; showing copy dialog")
+			app.showCopyDialog(text)
+			return
+		}
+		if injector.Focus(pasteTarget) {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if err := injector.Paste(text); err != nil {
+			logLine("paste: %v", err)
+		} else {
+			logLine("pasted: %s", text)
+		}
+	}
+
+	discardCanceled := func() {
+		canceled = nil
+		cancelUntil = time.Time{}
+		app.hideCancelDialog()
+	}
+
+	offerCancelUndo := func(job *canceledUtterance) {
+		if job == nil || len(job.samples) == 0 {
+			return
+		}
+		canceled = job
+		cancelUntil = time.Now().Add(5 * time.Second)
+		app.showCancelDialog()
+		logLine("dictation canceled; undo available for 5s samples=%d", len(job.samples))
+	}
+
+	startProcessing := func(samples []float32, devName string, pasteTarget uintptr, scene string) {
+		discardCanceled()
+		cfg, router, fillers := app.runtimePipeline()
 		if !audio.HasSpeech(samples) {
 			logLine("skipped: no speech detected device=%q samples=%d", devName, len(samples))
 			audio.FinishProgressSound(cfg.SoundMuted)
@@ -1257,6 +1349,10 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		}
 
 		trimmed := audio.TrimSilence(samples)
+		target = pasteTarget
+		sceneHint = scene
+		jobSamples = append([]float32(nil), samples...)
+		jobDev = devName
 
 		// Full-capsule progress fill (60fps) + real-time progress-coupled audio synth.
 		estSec := 0.9 + float64(len(trimmed))/16000.0*0.14
@@ -1270,6 +1366,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		var progMu sync.Mutex
 		var curProg float32 = 0.06
 		app.pill.SetProcessing(curProg)
+		app.show()
 		if app.win != nil {
 			app.win.Invalidate()
 		}
@@ -1277,6 +1374,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 
 		progDone := make(chan struct{})
 		progStopped := make(chan struct{})
+		jobProgDone = progDone
+		jobProgStopped = progStopped
 		go func() {
 			defer close(progStopped)
 			started := time.Now()
@@ -1311,66 +1410,116 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				peak = s
 			}
 		}
-		result, err := router.Transcribe(context.Background(), core.TranscribeRequest{
-			PCM16k:    trimmed,
-			Language:  cfg.Language,
-			Hotwords:  cfg.Vocabulary,
-			SceneHint: sceneHint,
-		})
-		close(progDone)
-		<-progStopped
-		logLine("policy=%s scene=%s device=%q raw_samples=%d trimmed_samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", cfg.RoutingPolicy, sceneHint, devName, len(samples), len(trimmed), peak, result.InferMs, err, result.Text, target)
+
+		processing = true
+		jobGen++
+		gen := jobGen
+		ctx, cancel := context.WithCancel(context.Background())
+		jobCancel = cancel
+		go func() {
+			result, err := router.Transcribe(ctx, core.TranscribeRequest{
+				PCM16k:    trimmed,
+				Language:  cfg.Language,
+				Hotwords:  cfg.Vocabulary,
+				SceneHint: scene,
+			})
+			if ctx.Err() != nil {
+				err = ctx.Err()
+			}
+			progMu.Lock()
+			startP := curProg
+			progMu.Unlock()
+			text := result.Text
+			if err == nil && text != "" {
+				if cfg.RoutingPolicy == core.RouteLocalOnly {
+					text = core.CleanTranscript(result.Text, fillers, cfg.Vocabulary)
+				} else {
+					text = core.ApplyVocabulary(text, cfg.Vocabulary)
+				}
+			}
+			processDone <- processOutcome{
+				gen:     gen,
+				cfg:     cfg,
+				text:    text,
+				raw:     result.Text,
+				err:     err,
+				startP:  startP,
+				peak:    peak,
+				inferMs: result.InferMs,
+				samples: len(samples),
+				trimmed: len(trimmed),
+				devName: devName,
+			}
+		}()
+	}
+
+	finishRecording := func() {
+		if rec == nil {
+			return
+		}
+		devName := rec.DeviceName()
+		samples, err := rec.Stop()
+		rec = nil
+		smoothBands = [ui.PillBarCount]float32{}
+		silentSince = time.Time{}
+		showFinishHint = false
 		if err != nil {
 			audio.StopSound()
 			app.hide()
+			logLine("mic stop error: %v", err)
 			return
 		}
-		text := result.Text
-		if text != "" {
-			if cfg.RoutingPolicy == core.RouteLocalOnly {
-				text = core.CleanTranscript(result.Text, fillers, cfg.Vocabulary)
-			} else {
-				text = core.ApplyVocabulary(text, cfg.Vocabulary)
-			}
-		}
+		startProcessing(samples, devName, target, sceneHint)
+	}
 
-		// Seamlessly resolve the progress synth into the completion chord (0ms lag)
-		// and sweep the pill to 100% concurrently so text pastes immediately.
-		progMu.Lock()
-		startP := curProg
-		progMu.Unlock()
-		audio.FinishProgressSound(cfg.SoundMuted)
-		if text == "" {
-			animatePillFinish(startP)
-			return
-		}
-		go animatePillFinish(startP)
-
-		app.recordHistory(text)
-		go app.refreshUsage()
-		// If user is on the interactive Slack/Gmail onboarding step, insert directly so focus is never missed.
-		if step, visible := app.onboardingVisibleStep(); visible && (step == ui.StepSlack || step == ui.StepGmail) {
-			if step == ui.StepSlack {
-				app.onboarding.SetSlackText(text)
-			} else {
-				app.onboarding.SetGmailText(text)
+	cancelActiveDictation := func() {
+		audio.StopSound()
+		if processing {
+			if jobCancel != nil {
+				jobCancel()
+				jobCancel = nil
 			}
-			app.onboardWin.Invalidate()
+			stopProgress()
+			processing = false
+			jobGen++
+			app.hide()
+			offerCancelUndo(&canceledUtterance{
+				samples:   append([]float32(nil), jobSamples...),
+				devName:   jobDev,
+				target:    target,
+				sceneHint: sceneHint,
+			})
 			return
 		}
-		if !injector.CaretScreenPos().OK {
-			logLine("no input field; showing copy dialog")
-			app.showCopyDialog(text)
+		if armed != nil {
+			armed.discard()
+			armed = nil
+		}
+		if pendingArm != nil {
+			pendingArm.discard()
+			pendingArm, pendingDone = nil, nil
+			app.hide()
+		}
+		if rec == nil {
 			return
 		}
-		if injector.Focus(target) {
-			time.Sleep(50 * time.Millisecond)
+		devName := rec.DeviceName()
+		samples, err := rec.Stop()
+		rec = nil
+		smoothBands = [ui.PillBarCount]float32{}
+		silentSince = time.Time{}
+		showFinishHint = false
+		app.hide()
+		if err != nil {
+			logLine("mic stop error: %v", err)
+			return
 		}
-		if err := injector.Paste(text); err != nil {
-			logLine("paste: %v", err)
-		} else {
-			logLine("pasted: %s", text)
-		}
+		offerCancelUndo(&canceledUtterance{
+			samples:   samples,
+			devName:   devName,
+			target:    target,
+			sceneHint: sceneHint,
+		})
 	}
 
 	ticker := time.NewTicker(33 * time.Millisecond)
@@ -1417,6 +1566,9 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			} else if rec == nil && nudge.OnTick(time.Now()) == core.NudgeDismiss {
 				app.hideNudge()
 			}
+			if canceled != nil && !cancelUntil.IsZero() && time.Now().After(cancelUntil) {
+				discardCanceled()
+			}
 			app.mu.Lock()
 			preview := app.micPreview
 			app.mu.Unlock()
@@ -1426,9 +1578,40 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			}
 		case res := <-pendingDone:
 			attachMic(res)
+		case outcome := <-processDone:
+			if outcome.gen != jobGen || !processing {
+				continue
+			}
+			stopProgress()
+			processing = false
+			jobCancel = nil
+			logLine("policy=%s scene=%s device=%q raw_samples=%d trimmed_samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", outcome.cfg.RoutingPolicy, sceneHint, outcome.devName, outcome.samples, outcome.trimmed, outcome.peak, outcome.inferMs, outcome.err, outcome.raw, target)
+			if outcome.err != nil {
+				audio.StopSound()
+				app.hide()
+				continue
+			}
+			audio.FinishProgressSound(outcome.cfg.SoundMuted)
+			if outcome.text == "" {
+				animatePillFinish(outcome.startP)
+				continue
+			}
+			go animatePillFinish(outcome.startP)
+			deliverTranscript(outcome.text, target)
+		case <-app.cancelUndo:
+			if canceled == nil || cancelUntil.IsZero() || time.Now().After(cancelUntil) {
+				discardCanceled()
+				continue
+			}
+			job := canceled
+			canceled = nil
+			cancelUntil = time.Time{}
+			app.hideCancelDialog()
+			logLine("undo cancel; resume transcription samples=%d", len(job.samples))
+			startProcessing(job.samples, job.devName, job.target, job.sceneHint)
 		case event := <-hook.Events():
 			if event.Typing {
-				if rec != nil {
+				if rec != nil || processing {
 					continue
 				}
 				if _, visible := app.onboardingVisibleStep(); visible {
@@ -1444,16 +1627,31 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				continue
 			}
 			if step, visible := app.onboardingVisibleStep(); visible && step == ui.StepKeyTest && !event.Escape {
+				if processing {
+					continue
+				}
 				app.onboarding.SetKeyPressed(event.Down)
 				app.onboardWin.Invalidate()
 				continue
 			}
 			if event.Escape {
+				// The hook reports both Esc down and up. Handle only key-down so the
+				// matching key-up cannot immediately dismiss the cancel toast.
+				if !event.Down {
+					continue
+				}
 				if nudge.Showing() {
 					nudge.Dismiss()
 					app.hideNudge()
 				}
-				cancelRecording()
+				if canceled != nil {
+					discardCanceled()
+					continue
+				}
+				cancelActiveDictation()
+				continue
+			}
+			if processing {
 				continue
 			}
 			if nudge.Showing() {
@@ -1506,6 +1704,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				continue
 			}
 			if rec == nil {
+				discardCanceled()
 				if !app.signedIn() {
 					if armed != nil {
 						armed.discard()
@@ -1662,6 +1861,35 @@ func (s *shell) hideCopyDialog() {
 	s.mu.Unlock()
 	if s.copyWin != nil && !s.copyWin.IsDestroyed() {
 		s.copyWin.Hide()
+	}
+}
+
+func (s *shell) requestCancelUndo() {
+	if s.cancelUndo == nil {
+		return
+	}
+	select {
+	case s.cancelUndo <- struct{}{}:
+	default:
+	}
+}
+
+func (s *shell) showCancelDialog() {
+	if s.cancelWin == nil || s.cancelWin.IsDestroyed() {
+		return
+	}
+	display := mygo.Screen.PrimaryDisplay()
+	x := display.WorkArea.X + (display.WorkArea.Width-ui.CancelDialogWidth)/2
+	y := display.WorkArea.Y + display.WorkArea.Height - ui.CancelDialogHeight - 16
+	s.cancelWin.SetBounds(mygo.Rectangle{X: x, Y: y, Width: ui.CancelDialogWidth, Height: ui.CancelDialogHeight})
+	s.cancelWin.Show()
+	s.cancelWin.Focus()
+	s.cancelWin.Invalidate()
+}
+
+func (s *shell) hideCancelDialog() {
+	if s.cancelWin != nil && !s.cancelWin.IsDestroyed() {
+		s.cancelWin.Hide()
 	}
 }
 

@@ -514,3 +514,33 @@ func TestUpdateDialogRestartsOnce(t *testing.T) {
 	}
 	SetLocale("en")
 }
+
+func TestCancelDialogShowsUndoAndFiresOnce(t *testing.T) {
+	SetTheme("dark")
+	SetLocale("zh-CN")
+	undos := 0
+	dialog := CancelDialog{
+		OnUndo: func() { undos++ },
+	}
+	tester := goui.NewTester(dialog.View, CancelDialogWidth, CancelDialogHeight)
+	for _, text := range []string{"转录已取消", "撤销"} {
+		if !tester.HasText(text) {
+			t.Fatalf("cancel dialog missing %q, got %v", text, tester.Texts())
+		}
+	}
+	if err := tester.Click("撤销"); err != nil {
+		t.Fatalf("click undo: %v", err)
+	}
+	if undos != 1 {
+		t.Fatalf("expected undo callback, undos=%d", undos)
+	}
+
+	SetLocale("en")
+	tester.Frame()
+	for _, text := range []string{"Transcription canceled", "Undo"} {
+		if !tester.HasText(text) {
+			t.Fatalf("cancel dialog missing %q, got %v", text, tester.Texts())
+		}
+	}
+	SetTheme("light")
+}
