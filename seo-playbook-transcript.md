@@ -41,6 +41,31 @@ The method has three steps. First, give the agent real inputs: keyword and diffi
 - Get the first backlinks from real directories, then keep the site worth linking to.
 - These points describe the method in the video. They are not a guarantee that another app will reach the same traffic or revenue.
 
+## Addendum: 2026 SEO & AI SEO Course Review (2026-12-25)
+
+Reviewed against [The Complete SEO & AI SEO Course for 2026 (Full Beginner's Guide)](https://www.youtube.com/watch?v=7DRO4rEIHDk) (Surfer Academy, published 2026-04-16, 50:46; manual English transcript). The interview summary, key points, and verbatim transcript above are preserved unchanged.
+
+### What reinforces this playbook
+- Optimize for customers and conversions, not vanity clicks or impressions.
+- Ground keyword and update decisions in real Search Console data rather than guessing.
+- Write genuinely readable, non-slop pages and keep revising existing pages so competitors do not pass them.
+- Build linked topic clusters around real user problems, stay patient past 30 days, and focus on solid SEO before chasing AI-search tricks.
+
+### Playbook updates & additions for SayEase
+- **Money pages first, then one cluster at a time:** Polish core conversion pages (/, /app, pricing clarity) first, then complete one full topic cluster (starting with seniors, accessibility, and caregivers) from bottom-of-funnel upward before moving to the next cluster.
+- **Run a live intent test and top-five SERP review before drafting:** Search the target keyword to verify what format ranks, check the four sweet-spot criteria (demand, funnel fit, intent, difficulty—marking demand/difficulty unknown until Search Console or a keyword source is connected), and read the top five results before outlining so each new page beats what currently ranks.
+- **Require a conversion path on every page:** Do not publish informational pages without a clear, natural path to the SayEase desktop download or matching landing page.
+- **Apply a consistent on-page checklist:** Title under 60 characters, one H1 with clean H2/H3 hierarchy, short URL, 150–160 character meta description, contextual internal links in body copy, and descriptive image lt text (essential for screen-reader users).
+- **Index in Bing and check AI visibility manually:** Submit and monitor Bing Webmaster Tools alongside Google Search Console because ChatGPT and Perplexity rely heavily on Bing's index. Put direct answers under clear subheadings, earn inclusion in legitimate "best of" roundups, and test AI-assistant visibility manually (Search Console does not show visits from ChatGPT or Perplexity).
+- **Sequence backlinks after ~10–15 strong pages:** Wait until core pages and the first cluster are live before spending time on link building. Prioritize editorial mentions (journalist queries such as Source of Sources, original guides) over generic directories; keep directory and assistive-tech listings approval-gated and secondary to strong pages.
+- **Keep technical SEO basic and track early signals:** On a small static site, do not sink time into technical rabbit holes—publishing and updating pages is the main bottleneck. Before clicks arrive, watch indexing, impressions, and page 2–3 query appearances in Search Console, and prioritize updating page 2–3 pages over chasing unrelated new topics.
+
+### Standing SayEase copy rules (applied with both playbooks)
+- Write primarily for older adults (seniors), people with disabilities, and family members/caregivers helping them.
+- Describe SayEase as a desktop/computer voice-typing app rather than framing general descriptions around Windows or Mac.
+- Do not mention installer file size.
+- State accurately that the desktop app requires Google or email sign-in, and never invent search volumes, traffic, rankings, or medical/WCAG/ADA compliance claims.
+
 ## Chapters
 
 | Time | Chapter |
