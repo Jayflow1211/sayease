@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download SayEase for Windows</title>
+  <title>Download SayEase for free</title>
   <link rel="canonical" href="https://sayease.work/app">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <meta name="description" content="Download SayEase for Windows, or join the waitlist for Mac, Android, and iOS. Turn speech into text in the app you are using. Audio is not kept.">
+  <meta name="description" content="Download SayEase for free. Turn speech into text in the app you are using. Audio is not kept.">
   <style>
 :root {
   --bg: #f8fafc;
@@ -102,9 +102,9 @@ header {
 }
 .download-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: 1fr;
   gap: 22px;
-  max-width: 920px;
+  max-width: 560px;
   margin: 0 auto;
   text-align: left;
 }
@@ -139,10 +139,6 @@ header {
   background: rgba(20,156,154,0.12);
   color: var(--teal-dark);
 }
-.badge.muted {
-  background: #f1f5f9;
-  color: var(--muted);
-}
 .panel-card h2 {
   font-size: 22px;
   margin-bottom: 6px;
@@ -161,49 +157,6 @@ header {
   font-size: 12.5px;
   color: var(--muted);
   margin-top: 10px;
-}
-.field-label {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  margin-bottom: 8px;
-  color: var(--text);
-}
-.email-row {
-  display: flex;
-  gap: 8px;
-}
-.email-input {
-  flex: 1;
-  min-width: 0;
-  padding: 11px 13px;
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
-  font-size: 14.5px;
-  color: var(--text);
-  background: #fff;
-}
-.email-input:focus {
-  outline: none;
-  border-color: var(--teal);
-  box-shadow: 0 0 0 3px rgba(20,156,154,0.14);
-}
-.status-msg {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-.status-msg.ok {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-.status-msg.err {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
 }
 .apps-section {
   padding: 48px 0 24px;
@@ -238,9 +191,7 @@ footer {
 }
 .footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
 .footer-links a { color: var(--muted); }
-[hidden] { display: none !important; }
 @media (max-width: 600px) {
-  .email-row { flex-direction: column; }
   .nav { height: auto; padding: 14px 0; flex-direction: column; }
 }
   </style>
@@ -259,7 +210,7 @@ footer {
         <a href="/#features">Features</a>
         <a href="/terms">Terms</a>
         <a href="/privacy">Privacy</a>
-        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download SayEase</a>
+        <a class="btn btn-primary" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download SayEase for free</a>
       </nav>
     </div>
   </header>
@@ -285,28 +236,9 @@ footer {
             </ol>
           </div>
           <div>
-            <a class="btn btn-primary" style="width:100%" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download for Windows</a>
+            <a class="btn btn-primary" style="width:100%" href="/downloads/SayEase-Setup-0.1.2.exe" download>Download SayEase for free</a>
             <p class="meta-note">This beta build is unsigned. If Windows warns that the publisher is unknown, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
           </div>
-        </div>
-
-        <div class="panel-card">
-          <div>
-            <div class="badge-row">
-              <span class="badge muted">Coming Soon</span>
-            </div>
-            <h2>Mac, Android &amp; iOS</h2>
-            <p class="sub">SayEase is expanding to macOS, Android, and iOS with the same fast, accurate voice typing and zero audio retention. Leave your email and we will send one note when your platform is ready.</p>
-          </div>
-          <form id="waitlist-form">
-            <label class="field-label" for="email">Email</label>
-            <div class="email-row">
-              <input id="email" class="email-input" type="email" required autocomplete="email" placeholder="you@example.com">
-              <button id="submit-btn" class="btn btn-outline" type="submit">Notify Me</button>
-            </div>
-            <p class="meta-note">One email when Mac, Android, or iOS launches. No spam.</p>
-            <div id="status-msg" class="status-msg" role="status" hidden></div>
-          </form>
         </div>
       </div>
     </div>
@@ -341,44 +273,5 @@ footer {
       </div>
     </div>
   </footer>
-
-  <script>
-    (function () {
-      var API = "https://sayease-api.sayease-jxs.workers.dev/v1/waitlist";
-      var form = document.getElementById("waitlist-form");
-      var emailInput = document.getElementById("email");
-      var submitBtn = document.getElementById("submit-btn");
-      var statusMsg = document.getElementById("status-msg");
-      var installId = new URLSearchParams(location.search).get("install_id") || "";
-
-      form.addEventListener("submit", async function (event) {
-        event.preventDefault();
-        var email = emailInput.value.trim();
-        if (!email) return;
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Saving…";
-        statusMsg.hidden = true;
-        try {
-          var res = await fetch(API, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, os: "notify", installId: installId || undefined })
-          });
-          if (!res.ok) throw new Error("request_failed");
-          statusMsg.className = "status-msg ok";
-          statusMsg.textContent = "You're on the list. We'll email you when SayEase is ready for you.";
-          statusMsg.hidden = false;
-          submitBtn.textContent = "Joined ✓";
-          emailInput.value = "";
-        } catch (err) {
-          statusMsg.className = "status-msg err";
-          statusMsg.textContent = "Could not save your email right now. Please try again or email support@sayease.work.";
-          statusMsg.hidden = false;
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Notify Me";
-        }
-      });
-    })();
-  </script>
 </body>
 </html>
