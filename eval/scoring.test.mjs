@@ -1,12 +1,24 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { computeCER, computeCompositeScore, computeWER, evaluateSceneCase, percentile, scoreCost, scoreLatency } from "./scoring.mjs"
+import { computeCER, computeCompositeScore, computeNumberFidelity, computeWER, evaluateSceneCase, percentile, scoreCost, scoreLatency } from "./scoring.mjs"
 
 test("WER and CER accurately score exact and partial matches", () => {
   assert.equal(computeWER("Hello SayEase world.", "hello sayease world"), 0)
   assert.ok(computeWER("Hello SayEase world", "Hello CES world") > 0.3)
   assert.equal(computeCER("今天解封了。", "今天解封了"), 0)
   assert.ok(computeCER("今天解封了", "今天解放了") > 0.15)
+})
+
+test("computeNumberFidelity catches dropped digits, currency, and multipliers", () => {
+  assert.equal(
+    computeNumberFidelity("16k MRR and $12,000 a month and 240,000 clicks", "16k MRR and 12000 a month and 240,000 clicks"),
+    100,
+  )
+  assert.equal(
+    computeNumberFidelity("16k MRR and $12,000 a month and 240,000 clicks", "6 kmm and 12 000 and 240 keywords"),
+    0,
+  )
+  assert.equal(computeNumberFidelity("No numbers here", "No numbers here"), 100)
 })
 
 test("evaluateSceneCase enforces mustInclude, mustExclude, and regex rules", () => {

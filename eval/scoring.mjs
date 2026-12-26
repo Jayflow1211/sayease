@@ -41,6 +41,33 @@ export function computeCER(reference, hypothesis) {
   return Math.min(1, levenshtein(ref, hyp) / ref.length)
 }
 
+function extractNumericTokens(text) {
+  const matches = String(text || "").match(/\$?\d[\d,]*(?:\.\d+)?(?::\d{2})?[kKmMbB%]?/g) ?? []
+  return matches.map((t) => t.replace(/[$,]/g, "").toLowerCase())
+}
+
+/**
+ * Number & currency fidelity recall (0..100). Returns 100 if reference has no numbers.
+ * Directly catches dropped digits/units such as "16k" -> "6" or "240,000" -> "240".
+ */
+export function computeNumberFidelity(reference, hypothesis) {
+  const refNums = extractNumericTokens(reference)
+  if (refNums.length === 0) return 100
+  const hypCounts = new Map()
+  for (const tok of extractNumericTokens(hypothesis)) {
+    hypCounts.set(tok, (hypCounts.get(tok) ?? 0) + 1)
+  }
+  let matched = 0
+  for (const tok of refNums) {
+    const count = hypCounts.get(tok) ?? 0
+    if (count > 0) {
+      matched++
+      hypCounts.set(tok, count - 1)
+    }
+  }
+  return Math.round((matched / refNums.length) * 100)
+}
+
 /** Deterministic rule evaluator for a single scene test case (0..100). */
 export function evaluateSceneCase(testCase, output) {
   const text = String(output || "")

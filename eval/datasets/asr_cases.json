@@ -16,5 +16,26 @@
     "wav": "asr/mix_terms.wav",
     "language": "en",
     "reference": "SayEase uses Deepgram and Gemini."
+  },
+  {
+    "id": "seo_summary_1",
+    "wav": "asr/seo-playbook-transcript-summary-1.wav",
+    "language": "en",
+    "vocabulary": ["Kourosh", "Voicey", "SEO", "TikTok", "MRR"],
+    "reference": "Kourosh, a product manager who builds apps on the side, says he grows products with SEO rather than TikTok, slideshows, or influencers. He says his two apps are around 16k MRR, and the dictation app Voicey is around $12,000 a month in the video title and description. Those figures are his claims in the interview. They were not independently checked here."
+  },
+  {
+    "id": "seo_summary_2",
+    "wav": "asr/seo-playbook-transcript-summary-2.wav",
+    "language": "en",
+    "vocabulary": ["Voicey", "SEO", "MRR", "Search Console"],
+    "reference": "He did SEO by hand for about a year on Voicey. After the product reached roughly 5k to 6k MRR, he stopped having time for manual work, tried AI SEO products, and then automated the process. He says that since January he has not written a blog post or done keyword research by hand, that Voicey search traffic tripled, and that the site gets about 25,000 to 30,000 visitors a month from that system. On screen he points to Search Console figures of about 240,000 clicks and 36.7 million impressions."
+  },
+  {
+    "id": "seo_summary_3",
+    "wav": "asr/seo-playbook-transcript-summary-3.wav",
+    "language": "en",
+    "vocabulary": ["DataForSEO", "Google Search Console", "SEO", "Product Hunt", "ChatGPT"],
+    "reference": "The method has three steps. First, give the agent real inputs: keyword and difficulty data from an API such as DataForSEO, the product and website, the actual customer, Google Search Console, and conversion metrics. Second, run a loop of research, writing, audit, and improvement. Content is not limited to blog posts. Third, stay consistent for at least three months, and preferably six, because SEO does not go viral. A new site also needs backlinks, starting with directories such as Product Hunt. He recommends doing solid SEO before chasing citations in ChatGPT."
   }
 ]

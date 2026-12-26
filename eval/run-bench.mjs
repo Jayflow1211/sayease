@@ -24,24 +24,51 @@ const PROFILE_EST_COST_1K_MIN = {
   groq_llama70b: 2.2,
   groq_scout: 1.5,
   groq_gemini: 1.4,
+  groq_whisper_v3: 2.6,
+  groq_qwen: 1.8,
+  groq_gpt120b: 2.4,
+  groq_gpt20b_fast: 1.8,
   deepgram_gemini: 4.8,
   openai_mini: 3.6,
   groq_asr_only: 1.0,
+  groq_v3_asr_only: 1.9,
 }
 
 function parseArgs(argv) {
-  const args = { profiles: [], dryRun: false, llmModel: "", tag: "latest" }
+  const args = { profiles: [], dryRun: false, llmModel: "", tag: "latest", paceMs: 0, serial: false }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--dry-run") args.dryRun = true
+    else if (argv[i] === "--serial") args.serial = true
     else if (argv[i] === "--profiles" && argv[i + 1]) {
       args.profiles = argv[++i].split(",").map((s) => s.trim()).filter(Boolean)
     } else if (argv[i] === "--llm-model" && argv[i + 1]) {
       args.llmModel = argv[++i].trim()
+    } else if (argv[i] === "--pace-ms" && argv[i + 1]) {
+      args.paceMs = Math.max(0, Number(argv[++i]) || 0)
     } else if (argv[i] === "--tag" && argv[i + 1]) {
       args.tag = argv[++i].trim().replace(/[^\w.-]/g, "") || "latest"
     }
   }
   return args
+}
+
+/**
+ * Groups profiles by their LLM rate-limit bucket (provider + key env + model) so
+ * distinct models run in parallel while profiles sharing the same model stay
+ * sequential and paced to avoid HTTP 429s.
+ */
+export function groupProfilesByModel(profileIds, llmModelOverride = "") {
+  const buckets = new Map()
+  for (const id of profileIds) {
+    const p = resolveProfile({ activeProfile: id, llmModel: llmModelOverride || undefined })
+    const key =
+      p.llm.provider === "none"
+        ? `none:${id}`
+        : `${p.llm.provider}:${p.llm.apiKeyEnv ?? ""}:${p.llm.model}`
+    if (!buckets.has(key)) buckets.set(key, [])
+    buckets.get(key).push(id)
+  }
+  return [...buckets.values()]
 }
 
 function loadSecretsFromEnv() {
@@ -89,12 +116,16 @@ function mockDryRunFetch(testCase) {
   }
 }
 
-async function runProfile(profileId, cases, secrets, dryRun, llmModel) {
+async function runProfile(profileId, cases, secrets, dryRun, llmModel, paceMs = 0) {
   const profile = resolveProfile({ activeProfile: profileId, llmModel: llmModel || undefined })
   const results = []
   const latencies = []
 
-  for (const tc of cases) {
+  for (let idx = 0; idx < cases.length; idx++) {
+    const tc = cases[idx]
+    if (idx > 0 && !dryRun && paceMs > 0) {
+      await new Promise((r) => setTimeout(r, paceMs))
+    }
     const fetchImpl = dryRun ? mockDryRunFetch(tc) : fetch
     const effectiveSecrets = dryRun
       ? { GROQ_API_KEY: "dry", GEMINI_API_KEY: "dry", OPENAI_API_KEY: "dry", DEEPGRAM_API_KEY: "dry" }
@@ -119,6 +150,7 @@ async function runProfile(profileId, cases, secrets, dryRun, llmModel) {
     const evalRes = evaluateSceneCase(tc, output)
     results.push({
       id: tc.id,
+      language: tc.language,
       category: tc.category,
       elapsedMs,
       output,
@@ -134,6 +166,8 @@ async function runProfile(profileId, cases, secrets, dryRun, llmModel) {
   const proofreadCases = results.filter((r) => r.category === "proofread")
   const sceneCases = results.filter((r) => !["proofread", "safety_redline"].includes(r.category))
   const safetyCases = results.filter((r) => r.category === "safety_redline")
+  const enCases = results.filter((r) => r.language === "en")
+  const zhCases = results.filter((r) => r.language === "zh")
 
   const p50Ms = percentile(latencies, 50)
   const p95Ms = percentile(latencies, 95)
@@ -160,6 +194,12 @@ async function runProfile(profileId, cases, secrets, dryRun, llmModel) {
     llmModel: profile.llm.model,
     passCount: results.filter((r) => r.passed).length,
     totalCount: results.length,
+    enPass: enCases.filter((r) => r.passed).length,
+    enTotal: enCases.length,
+    enAvgScore: avg(enCases.map((r) => r.score)),
+    zhPass: zhCases.filter((r) => r.passed).length,
+    zhTotal: zhCases.length,
+    zhAvgScore: avg(zhCases.map((r) => r.score)),
     p50Ms,
     p95Ms,
     scores: { accuracyScore, latencyScore, sceneScore, safetyScore, footprintScore, costScore, composite },
@@ -274,6 +314,12 @@ function renderMarkdown(summaries, dryRun) {
       `| \`${s.profileId}\` | \`${s.llmModel}\` | ${s.passCount}/${s.totalCount} | ${s.p50Ms} | ${s.p95Ms} | ${s.scores.accuracyScore} | ${s.scores.latencyScore} | ${s.scores.sceneScore} | ${s.scores.safetyScore} | $${s.costUsdPer1kMin.toFixed(2)} | **${s.scores.composite}** |`,
     )
   }
+  lines.push("", "## By language (English first)", "", "| Profile | EN Pass | EN Avg | ZH Pass | ZH Avg |", "| :--- | :---: | :---: | :---: | :---: |")
+  for (const s of rankSummaries(summaries)) {
+    lines.push(
+      `| \`${s.profileId}\` | ${s.enPass}/${s.enTotal} | ${s.enAvgScore} | ${s.zhPass}/${s.zhTotal} | ${s.zhAvgScore} |`,
+    )
+  }
   return lines.join("\n")
 }
 
@@ -287,10 +333,35 @@ async function main() {
     process.exit(1)
   }
 
-  const summaries = []
-  for (const id of profiles) {
-    console.log(`Running benchmark profile: ${id} (${cases.length} cases)...`)
-    summaries.push(await runProfile(id, cases, secrets, args.dryRun, args.llmModel))
+  const groups = args.serial ? profiles.map((id) => [id]) : groupProfilesByModel(profiles, args.llmModel)
+  let summaries
+  if (args.serial || groups.length <= 1) {
+    summaries = []
+    for (const id of profiles) {
+      console.log(`Running benchmark profile: ${id} (${cases.length} cases)...`)
+      summaries.push(await runProfile(id, cases, secrets, args.dryRun, args.llmModel, args.paceMs))
+    }
+  } else {
+    console.log(
+      `Running ${profiles.length} profiles across ${groups.length} parallel model lanes: ${groups.map((g) => `[${g.join(" -> ")}]`).join(" | ")}`,
+    )
+    const nested = await Promise.all(
+      groups.map(async (lane) => {
+        const out = []
+        for (let i = 0; i < lane.length; i++) {
+          const id = lane[i]
+          if (i > 0 && !args.dryRun && args.paceMs > 0) {
+            await new Promise((r) => setTimeout(r, args.paceMs))
+          }
+          console.log(`[lane:${lane[0]}] starting ${id} (${cases.length} cases)...`)
+          const summary = await runProfile(id, cases, secrets, args.dryRun, args.llmModel, args.paceMs)
+          console.log(`[lane:${lane[0]}] finished ${id}: ${summary.passCount}/${summary.totalCount} total=${summary.scores.composite}`)
+          out.push(summary)
+        }
+        return out
+      }),
+    )
+    summaries = nested.flat()
   }
 
   const md = renderMarkdown(summaries, args.dryRun)
@@ -304,6 +375,10 @@ async function main() {
   const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
   console.log("")
   console.log(renderConsoleTable(summaries, { color }))
+  console.log("")
+  for (const s of rankSummaries(summaries)) {
+    console.log(`  ${s.profileId}: EN ${s.enPass}/${s.enTotal} (avg ${s.enAvgScore}) | ZH ${s.zhPass}/${s.zhTotal} (avg ${s.zhAvgScore})`)
+  }
   console.log("")
   console.log(`Report: eval/reports/${args.tag}.md`)
 }
