@@ -3,7 +3,7 @@
 **Targets:** macOS (Apple Silicon `arm64`) & Windows (`x64`)  
 **Desktop Shell:** [MyGo](https://github.com/egoist/mygo) (Native GPU UI — Metal / Direct3D 11, no Electron, no WebView)  
 **Primary Market:** US & Global English-first, with config-driven multi-language extensibility  
-**Core Pillars:** **Small · Fast · Accurate · Silky Smooth · 100% Local-First Privacy**
+**Core Pillars:** **Fast · Accurate · Context-Aware · Silky Smooth · Privacy-First**
 
 ---
 
@@ -13,7 +13,7 @@
 
 | Dimension | Target | How We Achieve It |
 | :--- | :--- | :--- |
-| **Small** | Main installer **< 15 MB** (models downloaded separately); idle RAM **< 60 MB**; idle CPU **< 0.5%** | MyGo Native GPU UI (no Chromium/WebView) + decoupled model storage |
+| **Low Runtime Overhead** | Idle RAM **< 60 MB**; idle CPU **< 0.5%** (installer size is **not** a constraint — UX, accuracy, and speed come first) | MyGo Native GPU UI (no Chromium/WebView) + lazy/on-demand worker loading |
 | **Fast** | Hotkey → floating pill visible **< 50 ms**; 10s speech → text pasted **< 0.6 s** on standard CPU | Quantized int8 ONNX models (`sherpa-onnx`) + resident pre-warmed worker + Silero VAD silence trimming |
 | **Accurate** | English WER **< 2.5%**; strong punctuation & technical term accuracy | NVIDIA Parakeet TDT v3 (default English/25 European langs) + Whisper Large v3 Turbo / pluggable models + Personal Dictionary |
 | **Silky Smooth** | Zero focus stealing, zero clipboard history pollution, works in fullscreen apps & offline | Non-activating floating pill + transactional clipboard paste with privacy flags + 100% offline inference |
@@ -48,8 +48,8 @@ SayEase is built and positioned as a clean, international developer/productivity
 
 To make 42 MB – 640 MB local models feel effortless and instantaneous:
 
-1. **Decoupled Thin Installer (~10–15 MB)**
-   - The `.exe` / `.dmg` ships only the MyGo binary, `sherpa-onnx` runtime library, and the 2 MB Silero VAD model. First launch takes < 2 seconds.
+1. **UX-First Bundling (No Artificial Installer Size Cap)**
+   - Installer size is not capped (competitors like Typeless ship ~200 MB installers). Bundle whatever runtime, VAD, or local starter weights improve first-run speed, accuracy, and offline reliability; keep heavier optional language packs downloadable on demand.
 2. **Progressive Two-Tier Onboarding ("Speak in 5 Seconds")**
    - On first launch, onboarding immediately downloads **Moonshine Base (~42 MB)** in 3–5 seconds so the user can test `Right Alt` dictation right inside onboarding.
    - While the user configures permissions and tests their first sentence, **Parakeet TDT v3 (~480 MB compressed)** downloads silently in the background and hot-swaps automatically on completion.

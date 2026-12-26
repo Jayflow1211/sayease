@@ -8,7 +8,7 @@
 
 | Dimension | Local (On-Device) | Remote (Cloud API — e.g. Groq / Whisper + LLM) | Verdict for SayEase |
 | :--- | :--- | :--- | :--- |
-| **App Size & Onboarding** | Heavy (200 MB–1 GB models; download or 200MB+ installer) | **Tiny (~10 MB app)**; zero model download, instant first use | **Cloud wins** |
+| **Onboarding & Bundling** | Larger installer or model download (no hard installer size cap — UX comes first; comparable to ~200 MB desktop apps like Typeless) | Zero model download required for cloud path; instant first use | **Tie on Desktop; Cloud wins on Mobile** |
 | **Raw ASR Accuracy** | Good for clean English (`Parakeet` ~2.1% WER); weaker on accents, noise, code-switching, and niche terms | **Best-in-class** (`Whisper Large-v3-Turbo` / frontier models) across 99+ languages & heavy accents | **Cloud wins** |
 | **Smart Cleanup & Formatting** (self-corrections, email layout, tone) | **Major weakness** — raw ASR cannot fix *"move to 9, wait, 9:30"* or format an email; adding a local LLM requires 2–4 GB RAM/disk | **Huge advantage** — 1 fast cloud LLM pass (`gpt-oss` / `Llama` on Groq) formats emails, fixes self-corrections & removes fillers in ~200–400 ms | **Cloud wins decisively** |
 | **Mobile (iOS / Android)** | **Severe constraint** — iOS custom keyboard extensions have a hard **~48–60 MB RAM cap** (local models crash immediately) | **Seamless** — same backend powers Windows, macOS, Chrome, iOS & Android with identical quality | **Cloud wins decisively** |
@@ -24,7 +24,7 @@
 When you look at what makes Typeless's onboarding feel "magical" (turning *"Um, move standup to 9... wait, 9:30"* into *"Can we move our standup to 9:30?"*, or turning a spoken run-on sentence into a formatted Gmail message with greeting + body + sign-off), **80% of the perceived magic is NOT raw speech-to-text — it is LLM post-processing**:
 
 1. **Raw ASR ≠ Smart Writing**: Even the best local ASR (`Parakeet TDT v3`) only transcribes words literally. It cannot resolve mid-sentence self-corrections, infer paragraph breaks for Gmail, or expand vague references.
-2. **Local LLM breaks "Small & Low-Resource"**: Running a good enough local LLM (2B–7B parameters) takes 2–5 GB of RAM and spins up laptop fans — directly violating SayEase's *"small, fast, low-resource, silky smooth"* goal.
+2. **Local LLM breaks Runtime Responsiveness**: Running a good enough local LLM (2B–7B parameters) takes 2–5 GB of active RAM and spins up laptop fans — hurting battery and responsiveness even when installer size is unconstrained.
 3. **One Pipeline Across Every Platform**: A cloud pipeline guarantees that **Chrome, Windows, macOS, iOS, and Android** deliver the exact same intelligence, formatting quality, Personal Dictionary sync, and instant silent model upgrades (no asking users to re-download 600 MB weights every quarter).
 4. **Why Typeless Still Emphasizes Privacy**: Typeless uses cloud inference with **Zero Cloud Data Retention** (audio is processed in memory and discarded immediately, never used for training, history stored locally on device). For 95% of ToC users, *"zero retention, never trains on your data"* completely satisfies their privacy expectations.
 
@@ -114,7 +114,7 @@ type RoutingPolicy string
 const (
     RouteCloudFirst RoutingPolicy = "cloud_first" // Best quality + smart formatting; local fallback when offline
     RouteLocalOnly  RoutingPolicy = "local_only"  // Strict offline / enterprise privacy mode
-    RouteCloudOnly  RoutingPolicy = "cloud_only"  // Thin client (mobile & ~10 MB desktop installer)
+    RouteCloudOnly  RoutingPolicy = "cloud_only"  // Cloud-only client (mobile & low-RAM environments)
 )
 ```
 
@@ -122,5 +122,5 @@ const (
 1. **Desktop v0.2 (Now)**: Implement `RemoteTranscriber` (reusing your existing live `https://sayease-api.sayease-jxs.workers.dev/v1/transcribe` — which **already** does Groq Whisper + LLM filler/punctuation/self-correction cleanup!) alongside `LocalTranscriber` (`sherpa-onnx`), wired behind `FallbackTranscriber` + `config.json` (`routing_policy`).
 2. **Immediate Benefit**:
    - **Smart formatting works immediately** in Slack & Gmail onboarding (fixing the raw literal output seen in testing).
-   - **Zero 465 MB download required** for new users (the 10 MB installer works in 5 seconds flat!).
+   - **Zero mandatory multi-step setup** for new users (instant first-use UX; installer size is not artificially capped if bundling VAD/runtime/local models improves UX).
    - **Offline resilience & Enterprise Local Mode** remain 100% preserved in the exact same codebase via a single config switch.
