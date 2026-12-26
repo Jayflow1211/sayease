@@ -192,10 +192,16 @@ func (c *Client) FormatText(ctx context.Context, text, language, sceneHint strin
 	return strings.TrimSpace(payload.Text), nil
 }
 
-// encodeUploadAudio encodes 16kHz mono PCM as standard 8-bit ITU-T G.711 u-law
-// WAV (WAVE_FORMAT_MULAW), cutting upload payload in half (16 KB/s vs 32 KB/s)
-// with zero external dependencies and <0.3ms encode overhead.
+const maxPCMWAVBytes = 4_300_000 // stay safely under server MAX_AUDIO_BYTES (4.5 MB)
+
+// encodeUploadAudio sends lossless 16-bit 16kHz mono PCM WAV for normal dictation
+// (preserving consonants, sibilants, and numbers without telephony companding loss).
+// Only clips longer than ~134s fall back to 8-bit ITU-T G.711 u-law WAV so uploads
+// remain under the server payload cap.
 func encodeUploadAudio(pcm []float32) ([]byte, string) {
+	if 44+len(pcm)*2 <= maxPCMWAVBytes {
+		return encodeWAV16k(pcm), "audio/wav"
+	}
 	return encodeMuLawWAV16k(pcm), "audio/wav"
 }
 

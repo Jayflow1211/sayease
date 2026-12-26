@@ -49,7 +49,7 @@ func DefaultUserConfig() UserConfig {
 		RoutingPolicy: RouteCloudFirst,
 		APIBase:       "https://sayease-api.sayease-jxs.workers.dev",
 		ActiveModel:   "parakeet-tdt-0.6b-v3-int8",
-		Language:      "en",
+		Language:      "auto",
 		UILocale:      "en",
 		VADEnabled:    true,
 		Vocabulary:    []string{"SayEase", "Linear", "Figma"},
@@ -92,7 +92,7 @@ func LoadUserConfig(path string) (UserConfig, error) {
 		cfg.ActiveModel = DefaultUserConfig().ActiveModel
 	}
 	if cfg.Language == "" {
-		cfg.Language = "en"
+		cfg.Language = "auto"
 	}
 	if cfg.UILocale == "" {
 		cfg.UILocale = "en"
