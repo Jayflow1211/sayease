@@ -211,7 +211,7 @@ export async function runLLM(
   cfg: LLMConfig,
   secrets: ProviderSecrets,
   fetchImpl: typeof fetch,
-  overrides: { temperature?: number; maxTokens?: number; timeoutMs?: number } = {},
+  overrides: { temperature?: number; maxTokens?: number; timeoutMs?: number; skipRateLimitRetry?: boolean } = {},
 ): Promise<string> {
   if (cfg.provider === "none") return userContent
   const apiKey = resolveKey(cfg.apiKeyEnv, secrets)
@@ -220,11 +220,12 @@ export async function runLLM(
   const timeoutMs = overrides.timeoutMs ?? cfg.timeoutMs
   const temperature = overrides.temperature ?? cfg.params?.temperature ?? 0
   const maxTokens = overrides.maxTokens ?? cfg.params?.maxTokens ?? 512
+  const skipRateLimitRetry = overrides.skipRateLimitRetry === true
 
   if (cfg.provider === "gemini") {
-    return runGeminiLLM(systemPrompt, userContent, cfg, apiKey, fetchImpl, { temperature, maxTokens, timeoutMs })
+    return runGeminiLLM(systemPrompt, userContent, cfg, apiKey, fetchImpl, { temperature, maxTokens, timeoutMs, skipRateLimitRetry })
   }
-  return runOpenAICompatLLM(systemPrompt, userContent, cfg, apiKey, fetchImpl, { temperature, maxTokens, timeoutMs })
+  return runOpenAICompatLLM(systemPrompt, userContent, cfg, apiKey, fetchImpl, { temperature, maxTokens, timeoutMs, skipRateLimitRetry })
 }
 
 async function runOpenAICompatLLM(
@@ -233,7 +234,7 @@ async function runOpenAICompatLLM(
   cfg: LLMConfig,
   apiKey: string,
   fetchImpl: typeof fetch,
-  opts: { temperature: number; maxTokens: number; timeoutMs: number },
+  opts: { temperature: number; maxTokens: number; timeoutMs: number; skipRateLimitRetry?: boolean },
 ): Promise<string> {
   const baseUrl = (cfg.baseUrl ?? "https://api.groq.com/openai/v1").replace(/\/+$/, "")
   const endpoint = `${baseUrl}/chat/completions`
@@ -264,7 +265,7 @@ async function runOpenAICompatLLM(
     })
 
   let response = await post(opts.timeoutMs)
-  if (response.status === 429) {
+  if (response.status === 429 && !opts.skipRateLimitRetry) {
     await response.arrayBuffer().catch(() => undefined)
     await delay(retryDelayMs(response))
     response = await post(Math.max(1_000, opts.timeoutMs - RATE_LIMIT_RETRY_MS))
@@ -285,7 +286,7 @@ async function runGeminiLLM(
   cfg: LLMConfig,
   apiKey: string,
   fetchImpl: typeof fetch,
-  opts: { temperature: number; maxTokens: number; timeoutMs: number },
+  opts: { temperature: number; maxTokens: number; timeoutMs: number; skipRateLimitRetry?: boolean },
 ): Promise<string> {
   const baseUrl = (cfg.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "")
   const modelId = cfg.model.replace(/^models\//, "")
@@ -319,7 +320,7 @@ async function runGeminiLLM(
     })
 
   let response = await post(opts.timeoutMs)
-  if (response.status === 429) {
+  if (response.status === 429 && !opts.skipRateLimitRetry) {
     await response.arrayBuffer().catch(() => undefined)
     await delay(retryDelayMs(response))
     response = await post(Math.max(1_000, opts.timeoutMs - RATE_LIMIT_RETRY_MS))

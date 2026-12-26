@@ -46,6 +46,8 @@ export type AIProfile = {
   description: string
   asr: ASRConfig
   llm: LLMConfig
+  /** Optional fallback LLMs tried immediately on 429/error (separate quota buckets). */
+  fallbackLlms?: LLMConfig[]
   /** Skip LLM formatting when transcript has <= N words, no fillers, no self-correction, and default/chat scene. 0 disables fast-path. */
   fastPathMaxWords: number
 }
@@ -76,6 +78,8 @@ export type PipelineMeta = {
   llmMs: number
   totalMs: number
   fastPath: boolean
+  llmStatus?: "ok" | "fallback_llm" | "local_fallback" | "skipped" | "length_guard" | "lang_guard" | "error"
+  llmError?: string
 }
 
 export type DictateResult = {

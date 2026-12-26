@@ -361,12 +361,16 @@ async function transcribeRoute(request: Request, deps: Deps): Promise<Response> 
   try {
     const type = request.headers.get("Content-Type") || "audio/webm"
     const vocabulary = decodeVocabHeader(request.headers.get("X-SayEase-Vocab"))
+    const cursorContext = decodeContextHeader(request.headers.get("X-SayEase-Context"))
     const language = request.headers.get("X-SayEase-Language") ?? undefined
     const sceneHint = sanitizeSceneHint(request.headers.get("X-SayEase-Scene"))
+    const transcribeOnly = request.headers.get("X-SayEase-Mode")?.trim().toLowerCase() === "asr_only"
     result = await dictateAudio(new Blob([audio], { type }), profile, providerSecrets(deps.config), deps.fetch, {
       vocabulary,
       language,
       sceneHint,
+      cursorContext,
+      transcribeOnly,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -385,7 +389,7 @@ async function formatRoute(request: Request, deps: Deps): Promise<Response> {
   const caller = await loadCaller(request, deps)
   if (!caller.ok) return caller.response
   const install = caller.install
-  const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown; language?: unknown }
+  const body = (await request.json().catch(() => ({}))) as { text?: unknown; scene?: unknown; vocabulary?: unknown; language?: unknown; context?: unknown }
   const text = typeof body.text === "string" ? body.text.trim() : ""
   if (!text) return json({ error: "empty_text" }, 400)
   if (text.length > MAX_REWRITE_CHARS) return json({ error: "text_too_long" }, 413)
@@ -422,6 +426,7 @@ async function formatRoute(request: Request, deps: Deps): Promise<Response> {
       vocabulary,
       language: request.headers.get("X-SayEase-Language") ?? (typeof body.language === "string" ? body.language : undefined),
       sceneHint,
+      cursorContext: decodeContextHeader(request.headers.get("X-SayEase-Context")) || (typeof body.context === "string" ? body.context : ""),
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -705,10 +710,19 @@ function decodeVocabHeader(header: string | null): string[] {
   }
 }
 
+function decodeContextHeader(header: string | null): string {
+  if (!header) return ""
+  try {
+    return decodeURIComponent(header).replace(/\s+/g, " ").trim().slice(-240)
+  } catch {
+    return header.replace(/\s+/g, " ").trim().slice(-240)
+  }
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, X-Install-Id, X-SayEase-Vocab, X-SayEase-Language, X-SayEase-Scene, X-SayEase-Platform, X-SayEase-Profile, X-SayEase-Eval-Key",
+    "Content-Type, Authorization, X-Install-Id, X-SayEase-Vocab, X-SayEase-Context, X-SayEase-Mode, X-SayEase-Language, X-SayEase-Scene, X-SayEase-Platform, X-SayEase-Profile, X-SayEase-Eval-Key",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 }
 

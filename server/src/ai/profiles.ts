@@ -167,6 +167,24 @@ export const BUILTIN_PROFILES: Record<string, AIProfile> = {
       timeoutMs: 6_000,
       params: { temperature: 0, maxTokens: 512 },
     },
+    fallbackLlms: [
+      {
+        provider: "openai_compat",
+        baseUrl: GROQ_BASE_URL,
+        apiKeyEnv: "GROQ_API_KEY",
+        model: "openai/gpt-oss-120b",
+        timeoutMs: 6_000,
+        params: { temperature: 0, maxTokens: 512, reasoningEffort: "low" },
+      },
+      {
+        provider: "openai_compat",
+        baseUrl: GROQ_BASE_URL,
+        apiKeyEnv: "GROQ_API_KEY",
+        model: "openai/gpt-oss-20b",
+        timeoutMs: 6_000,
+        params: { temperature: 0, maxTokens: 512, reasoningEffort: "low" },
+      },
+    ],
     fastPathMaxWords: 5,
   },
 
@@ -190,6 +208,16 @@ export const BUILTIN_PROFILES: Record<string, AIProfile> = {
       timeoutMs: 6_000,
       params: { temperature: 0, maxTokens: 512 },
     },
+    fallbackLlms: [
+      {
+        provider: "openai_compat",
+        baseUrl: GROQ_BASE_URL,
+        apiKeyEnv: "GROQ_API_KEY",
+        model: "openai/gpt-oss-120b",
+        timeoutMs: 6_000,
+        params: { temperature: 0, maxTokens: 512, reasoningEffort: "low" },
+      },
+    ],
     fastPathMaxWords: 5,
   },
 

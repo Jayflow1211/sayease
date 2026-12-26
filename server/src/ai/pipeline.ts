@@ -1,3 +1,4 @@
+import { applyLocalFallbackFormat } from "./local-format.js"
 import { runASR, runLLM } from "./providers.js"
 import { buildSceneSystemPrompt, detectScene, shouldSkipLLMFastPath } from "./scenes.js"
 import type { AIProfile, DictateResult, FormatResult, ProviderSecrets, SceneId } from "./types.js"
@@ -67,7 +68,7 @@ export async function dictateAudio(
   profile: AIProfile,
   secrets: ProviderSecrets,
   fetchImpl: typeof fetch,
-  opts: { vocabulary?: string[]; language?: string; sceneHint?: SceneId; now?: () => number } = {},
+  opts: { vocabulary?: string[]; language?: string; sceneHint?: SceneId; cursorContext?: string; transcribeOnly?: boolean; now?: () => number } = {},
 ): Promise<DictateResult> {
   const clock = opts.now ?? Date.now
   const startedAt = clock()
@@ -107,6 +108,7 @@ export async function dictateAudio(
   }
 
   const skipLLM =
+    opts.transcribeOnly === true ||
     profile.llm.provider === "none" ||
     rawText.length < 4 ||
     shouldSkipLLMFastPath(rawText, scene, profile.fastPathMaxWords)
@@ -134,24 +136,58 @@ export async function dictateAudio(
 
   const llmStart = clock()
   let polished = rawText
-  try {
-    const systemPrompt = buildSceneSystemPrompt(scene, vocab, lang)
-    const maxTokens = Math.min(profile.llm.params?.maxTokens ?? 512, Math.max(128, Math.ceil(rawText.length * 2)))
-    const content = await runLLM(
-      systemPrompt,
-      `<transcript>\n${rawText}\n</transcript>`,
-      profile.llm,
-      secrets,
-      fetchImpl,
-      { maxTokens },
-    )
-    const cleaned = unwrapTranscript(content)
-    if (isSafePolishLength(rawText, cleaned, scene) && !polishChangedLanguage(rawText, cleaned, lang)) {
-      polished = cleaned
+  let usedLlmModel = profile.llm.model
+  let usedLlmProvider = profile.llm.provider
+  let llmStatus: "ok" | "fallback_llm" | "local_fallback" | "length_guard" | "lang_guard" | "error" = "ok"
+  let llmError: string | undefined
+  const systemPrompt = buildSceneSystemPrompt(scene, vocab, lang, opts.cursorContext ?? "")
+  const maxTokens = Math.min(profile.llm.params?.maxTokens ?? 512, Math.max(128, Math.ceil(rawText.length * 2)))
+  const candidates = [profile.llm, ...(profile.fallbackLlms ?? [])]
+  let succeeded = false
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i]
+    const hasNext = i + 1 < candidates.length
+    try {
+      const content = await runLLM(
+        systemPrompt,
+        `<transcript>\n${rawText}\n</transcript>`,
+        candidate,
+        secrets,
+        fetchImpl,
+        { maxTokens, skipRateLimitRetry: hasNext },
+      )
+      const cleaned = unwrapTranscript(content)
+      usedLlmModel = candidate.model
+      usedLlmProvider = candidate.provider
+      if (!isSafePolishLength(rawText, cleaned, scene)) {
+        llmStatus = "length_guard"
+      } else if (polishChangedLanguage(rawText, cleaned, lang)) {
+        llmStatus = "lang_guard"
+      } else {
+        polished = cleaned
+        llmStatus = i === 0 ? "ok" : "fallback_llm"
+      }
+      succeeded = true
+      break
+    } catch (err) {
+      llmError = `${candidate.model}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 140)
     }
-  } catch {
-    // Graceful degradation: never lose the user's transcribed words if LLM fails
-    polished = rawText
+  }
+  if (!succeeded) {
+    // Tier 3: deterministic 0ms local formatter so quota/network failures never dump ugly unformatted text.
+    const localFormatted = applyLocalFallbackFormat(rawText, scene)
+    if (localFormatted !== rawText) {
+      polished = localFormatted
+      llmStatus = "local_fallback"
+    } else {
+      llmStatus = "error"
+    }
+  } else {
+    // Safety net: even when LLM returned 200, apply deterministic list/term fixes if it left them unformatted.
+    const postFixed = applyLocalFallbackFormat(polished, scene)
+    if (postFixed !== polished) {
+      polished = postFixed
+    }
   }
   const llmMs = Math.max(0, clock() - llmStart)
   const finalText = scene === "code" ? polished : normalizeChinesePunctuation(polished)
@@ -165,12 +201,14 @@ export async function dictateAudio(
       scene,
       asrProvider: profile.asr.provider,
       asrModel: profile.asr.model,
-      llmProvider: profile.llm.provider,
-      llmModel: profile.llm.model,
+      llmProvider: usedLlmProvider,
+      llmModel: usedLlmModel,
       asrMs,
       llmMs,
       totalMs: Math.max(0, clock() - startedAt),
       fastPath: false,
+      llmStatus,
+      ...(llmError ? { llmError } : {}),
     },
   }
 }
@@ -184,7 +222,7 @@ export async function formatText(
   profile: AIProfile,
   secrets: ProviderSecrets,
   fetchImpl: typeof fetch,
-  opts: { vocabulary?: string[]; language?: string; sceneHint?: SceneId; now?: () => number } = {},
+  opts: { vocabulary?: string[]; language?: string; sceneHint?: SceneId; cursorContext?: string; now?: () => number } = {},
 ): Promise<FormatResult> {
   const clock = opts.now ?? Date.now
   const startedAt = clock()
@@ -237,7 +275,7 @@ export async function formatText(
 
   const llmStart = clock()
   const lang = sanitizeLanguage(opts.language)
-  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocabulary ?? [], lang)
+  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocabulary ?? [], lang, opts.cursorContext ?? "")
   const maxTokens = Math.min(2048, Math.max(256, Math.ceil(trimmed.length * 2)))
   const content = await runLLM(
     systemPrompt,
