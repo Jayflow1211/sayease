@@ -4,7 +4,7 @@ import { handle, type Config } from "../app.js"
 import { MemoryStore } from "../memory-store.js"
 import { dictateAudio, formatText } from "./pipeline.js"
 import { resolveProfile } from "./profiles.js"
-import { detectScene, shouldSkipLLMFastPath } from "./scenes.js"
+import { buildSceneSystemPrompt, detectScene, shouldSkipLLMFastPath } from "./scenes.js"
 
 const INSTALL_ID = "11111111-2222-4333-8444-555555555555"
 
@@ -176,6 +176,38 @@ test("formatText and /v1/format route support hybrid_fast & eval profile header 
   const noneRes = await formatText("hello world", resolveProfile({ activeProfile: "groq_asr_only" }), {}, fakeFetch)
   assert.equal(noneRes.text, "hello world")
   assert.equal(noneRes.meta.fastPath, true)
+})
+
+test("dictateAudio normalizes narrow non-breaking spaces from LLM output", async () => {
+  const fakeFetch = (async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.includes("/audio/transcriptions")) {
+      return Response.json({ text: "move standup to 9:30 am", duration: 1.5 })
+    }
+    return Response.json({
+      choices: [{ message: { content: "Can we move our standup to 9:30\u202fAM?" } }],
+    })
+  }) as typeof fetch
+
+  const res = await dictateAudio(
+    new Blob([new Uint8Array(64)], { type: "audio/wav" }),
+    resolveProfile({ activeProfile: "groq_default" }),
+    { GROQ_API_KEY: "groq-key" },
+    fakeFetch,
+  )
+  assert.equal(res.text, "Can we move our standup to 9:30 AM?")
+})
+
+test("buildSceneSystemPrompt normalizes Chinese to Simplified and covers acronym/rate polish", () => {
+  const autoPrompt = buildSceneSystemPrompt("default", [], "")
+  assert.match(autoPrompt, /Simplified Chinese \(简体中文\)/)
+  assert.doesNotMatch(autoPrompt, /same language and writing system/)
+  assert.match(autoPrompt, /MRR/)
+  assert.match(autoPrompt, /\$12,000 a month/)
+  assert.match(autoPrompt, /ChatGPT/)
+
+  const zhPrompt = buildSceneSystemPrompt("todolist", [], "zh")
+  assert.match(zhPrompt, /Output Simplified Chinese \(简体中文\) only/)
 })
 
 test("dictateAudio keeps English when polish translates the transcript into Chinese", async () => {

@@ -48,7 +48,10 @@ export function normalizeChinesePunctuation(text: string): string {
 }
 
 function unwrapTranscript(content: string): string {
-  return content.replace(/^<transcript>\s*|\s*<\/transcript>$/gi, "").trim()
+  return content
+    .replace(/^<transcript>\s*|\s*<\/transcript>$/gi, "")
+    .replace(/[\u00a0\u2007\u2009\u202f]/g, " ")
+    .trim()
 }
 
 function isSafePolishLength(rawText: string, cleaned: string, scene: SceneId): boolean {

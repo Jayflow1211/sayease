@@ -147,6 +147,98 @@ export const BUILTIN_PROFILES: Record<string, AIProfile> = {
     fastPathMaxWords: 5,
   },
 
+  // Higher-accuracy Whisper Large-v3 + Qwen 3.8 27B (active on Groq)
+  groq_whisper_v3: {
+    id: "groq_whisper_v3",
+    description: "Groq Whisper Large-v3 + Qwen 3.8 27B (higher accuracy ASR + EN/ZH LLM)",
+    asr: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "whisper-large-v3",
+      timeoutMs: 45_000,
+      params: { temperature: 0 },
+    },
+    llm: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "qwen/qwen3.8-27b",
+      timeoutMs: 6_000,
+      params: { temperature: 0, maxTokens: 512 },
+    },
+    fastPathMaxWords: 5,
+  },
+
+  // Active Groq EN/ZH candidate: Whisper Turbo + Qwen 3.8 27B
+  groq_qwen: {
+    id: "groq_qwen",
+    description: "Groq Whisper Large-v3-Turbo + Qwen 3.8 27B (fast EN/ZH)",
+    asr: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "whisper-large-v3-turbo",
+      timeoutMs: 45_000,
+      params: { temperature: 0 },
+    },
+    llm: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "qwen/qwen3.8-27b",
+      timeoutMs: 6_000,
+      params: { temperature: 0, maxTokens: 512 },
+    },
+    fastPathMaxWords: 5,
+  },
+
+  // Active Groq high-capability candidate: Whisper Turbo + gpt-oss-120b
+  groq_gpt120b: {
+    id: "groq_gpt120b",
+    description: "Groq Whisper Large-v3-Turbo + gpt-oss-120b (higher accuracy LLM)",
+    asr: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "whisper-large-v3-turbo",
+      timeoutMs: 45_000,
+      params: { temperature: 0 },
+    },
+    llm: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "openai/gpt-oss-120b",
+      timeoutMs: 8_000,
+      params: { temperature: 0, maxTokens: 512, reasoningEffort: "low" },
+    },
+    fastPathMaxWords: 5,
+  },
+
+  // Active Groq A/B baseline: gpt-oss-20b with Fast-Path enabled
+  groq_gpt20b_fast: {
+    id: "groq_gpt20b_fast",
+    description: "Groq Whisper Large-v3-Turbo + gpt-oss-20b (fast-path enabled)",
+    asr: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "whisper-large-v3-turbo",
+      timeoutMs: 45_000,
+      params: { temperature: 0 },
+    },
+    llm: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "openai/gpt-oss-20b",
+      timeoutMs: 6_000,
+      params: { temperature: 0, maxTokens: 512, reasoningEffort: "low" },
+    },
+    fastPathMaxWords: 5,
+  },
+
   // Baseline raw ASR only (for benchmark comparison)
   groq_asr_only: {
     id: "groq_asr_only",
@@ -156,6 +248,26 @@ export const BUILTIN_PROFILES: Record<string, AIProfile> = {
       baseUrl: GROQ_BASE_URL,
       apiKeyEnv: "GROQ_API_KEY",
       model: "whisper-large-v3-turbo",
+      timeoutMs: 45_000,
+      params: { temperature: 0 },
+    },
+    llm: {
+      provider: "none",
+      model: "none",
+      timeoutMs: 0,
+    },
+    fastPathMaxWords: 0,
+  },
+
+  // Higher-accuracy raw ASR only (for benchmark comparison)
+  groq_v3_asr_only: {
+    id: "groq_v3_asr_only",
+    description: "Groq Whisper Large-v3 only (no LLM post-processing)",
+    asr: {
+      provider: "openai_compat",
+      baseUrl: GROQ_BASE_URL,
+      apiKeyEnv: "GROQ_API_KEY",
+      model: "whisper-large-v3",
       timeoutMs: 45_000,
       params: { temperature: 0 },
     },
