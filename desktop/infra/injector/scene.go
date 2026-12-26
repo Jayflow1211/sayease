@@ -17,8 +17,13 @@ func ClassifyAppScene(processPath, windowTitle string) string {
 		return "email"
 	case "slack.exe", "teams.exe", "ms-teams.exe", "wechat.exe", "weixin.exe", "discord.exe", "telegram.exe", "feishu.exe", "lark.exe", "dingtalk.exe", "whatsapp.exe":
 		return "chat"
-	case "code.exe", "cursor.exe", "windowsterminal.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
-		"idea64.exe", "goland64.exe", "webstorm64.exe", "pycharm64.exe", "devenv.exe", "wt.exe", "windsurf.exe":
+	case "code.exe", "cursor.exe", "windsurf.exe":
+		if containsAny(title, ".md", ".markdown", ".txt", ".rst") {
+			return "default"
+		}
+		return "code"
+	case "windowsterminal.exe", "powershell.exe", "pwsh.exe", "cmd.exe",
+		"idea64.exe", "goland64.exe", "webstorm64.exe", "pycharm64.exe", "devenv.exe", "wt.exe":
 		return "code"
 	}
 

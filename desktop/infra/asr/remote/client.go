@@ -114,6 +114,29 @@ func (c *Client) attachCommonHeaders(h http.Header, sceneHint string) {
 }
 
 func (c *Client) Transcribe(ctx context.Context, req core.TranscribeRequest) (core.TranscribeResult, error) {
+	return c.transcribeWithMode(ctx, req, "")
+}
+
+// TranscribeRaw sends audio to POST /v1/transcribe with X-SayEase-Mode: asr_only
+// so mid-speech chunks skip LLM latency and are formatted once at the end.
+func (c *Client) TranscribeRaw(ctx context.Context, req core.TranscribeRequest) (core.TranscribeResult, error) {
+	return c.transcribeWithMode(ctx, req, "asr_only")
+}
+
+// RawTranscriber adapts Client.TranscribeRaw to core.Transcriber for StreamSession.
+func (c *Client) RawTranscriber() core.Transcriber {
+	return rawClientAdapter{client: c}
+}
+
+type rawClientAdapter struct{ client *Client }
+
+func (a rawClientAdapter) Name() string { return "remote_raw" }
+
+func (a rawClientAdapter) Transcribe(ctx context.Context, req core.TranscribeRequest) (core.TranscribeResult, error) {
+	return a.client.TranscribeRaw(ctx, req)
+}
+
+func (c *Client) transcribeWithMode(ctx context.Context, req core.TranscribeRequest, mode string) (core.TranscribeResult, error) {
 	if len(req.PCM16k) == 0 {
 		return core.TranscribeResult{}, fmt.Errorf("no audio captured")
 	}
@@ -125,11 +148,17 @@ func (c *Client) Transcribe(ctx context.Context, req core.TranscribeRequest) (co
 	}
 	httpReq.Header.Set("Content-Type", contentType)
 	c.attachCommonHeaders(httpReq.Header, req.SceneHint)
+	if mode != "" {
+		httpReq.Header.Set("X-SayEase-Mode", mode)
+	}
 	if req.Language != "" && req.Language != "auto" {
 		httpReq.Header.Set("X-SayEase-Language", req.Language)
 	}
 	if len(req.Hotwords) > 0 {
 		httpReq.Header.Set("X-SayEase-Vocab", url.QueryEscape(strings.Join(req.Hotwords, ", ")))
+	}
+	if ctxText := trimHeaderContext(req.CursorContext, 240); ctxText != "" {
+		httpReq.Header.Set("X-SayEase-Context", url.QueryEscape(ctxText))
 	}
 	resp, err := c.HTTP.Do(httpReq)
 	c.markUsed()
@@ -138,10 +167,11 @@ func (c *Client) Transcribe(ctx context.Context, req core.TranscribeRequest) (co
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return core.TranscribeResult{}, fmt.Errorf("remote transcribe status %d", resp.StatusCode)
+		return core.TranscribeResult{}, fmt.Errorf("remote transcribe status %d: %s", resp.StatusCode, readErrorSnippet(resp.Body))
 	}
 	var payload struct {
-		Text string `json:"text"`
+		Text string    `json:"text"`
+		Meta *apiMeta  `json:"meta"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return core.TranscribeResult{}, err
@@ -151,7 +181,57 @@ func (c *Client) Transcribe(ctx context.Context, req core.TranscribeRequest) (co
 		Language: req.Language,
 		AudioMs:  int64(len(req.PCM16k)) * 1000 / 16000,
 		InferMs:  time.Since(started).Milliseconds(),
+		Meta:     formatAPIMeta(payload.Meta),
 	}, nil
+}
+
+type apiMeta struct {
+	Profile   string `json:"profile"`
+	Scene     string `json:"scene"`
+	ASRModel  string `json:"asrModel"`
+	LLMModel  string `json:"llmModel"`
+	ASRMs     int64  `json:"asrMs"`
+	LLMMs     int64  `json:"llmMs"`
+	TotalMs   int64  `json:"totalMs"`
+	FastPath  bool   `json:"fastPath"`
+	LLMStatus string `json:"llmStatus"`
+	LLMError  string `json:"llmError"`
+}
+
+func formatAPIMeta(m *apiMeta) string {
+	if m == nil {
+		return ""
+	}
+	s := fmt.Sprintf("profile=%s scene=%s asr=%s llm=%s asr_ms=%d llm_ms=%d fast=%t",
+		m.Profile, m.Scene, m.ASRModel, m.LLMModel, m.ASRMs, m.LLMMs, m.FastPath)
+	if m.LLMStatus != "" {
+		s += " llm_status=" + m.LLMStatus
+	}
+	if m.LLMError != "" {
+		s += fmt.Sprintf(" llm_err=%q", m.LLMError)
+	}
+	return s
+}
+
+func readErrorSnippet(r io.Reader) string {
+	b, _ := io.ReadAll(io.LimitReader(r, 200))
+	s := strings.Join(strings.Fields(string(b)), " ")
+	if len(s) > 160 {
+		s = s[:160]
+	}
+	return s
+}
+
+func trimHeaderContext(s string, maxRunes int) string {
+	cleaned := strings.Join(strings.Fields(s), " ")
+	if cleaned == "" {
+		return ""
+	}
+	runes := []rune(cleaned)
+	if len(runes) > maxRunes {
+		runes = runes[len(runes)-maxRunes:]
+	}
+	return string(runes)
 }
 
 // FormatText calls POST /v1/format for hybrid_fast (local ASR + cloud LLM scene formatting).
@@ -181,10 +261,11 @@ func (c *Client) FormatText(ctx context.Context, text, language, sceneHint strin
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("remote format status %d", resp.StatusCode)
+		return "", fmt.Errorf("remote format status %d: %s", resp.StatusCode, readErrorSnippet(resp.Body))
 	}
 	var payload struct {
-		Text string `json:"text"`
+		Text string   `json:"text"`
+		Meta *apiMeta `json:"meta"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return "", err
@@ -192,15 +273,14 @@ func (c *Client) FormatText(ctx context.Context, text, language, sceneHint strin
 	return strings.TrimSpace(payload.Text), nil
 }
 
-const maxPCMWAVBytes = 4_300_000 // stay safely under server MAX_AUDIO_BYTES (4.5 MB)
+const maxUploadBytes = 4_300_000 // stay safely under server MAX_AUDIO_BYTES (4.5 MB)
 
-// encodeUploadAudio sends lossless 16-bit 16kHz mono PCM WAV for normal dictation
-// (preserving consonants, sibilants, and numbers without telephony companding loss).
-// Only clips longer than ~134s fall back to 8-bit ITU-T G.711 u-law WAV so uploads
-// remain under the server payload cap.
+// encodeUploadAudio sends pure-Go lossless 16kHz mono FLAC (bit-exact with 16-bit
+// PCM WAV, ~2x smaller on speech with zero quantization loss). Falls back to 8-bit
+// u-law WAV only if an exceptionally long recording would exceed the server cap.
 func encodeUploadAudio(pcm []float32) ([]byte, string) {
-	if 44+len(pcm)*2 <= maxPCMWAVBytes {
-		return encodeWAV16k(pcm), "audio/wav"
+	if flacBytes := encodeFLAC16k(pcm); len(flacBytes) > 0 && len(flacBytes) <= maxUploadBytes {
+		return flacBytes, "audio/flac"
 	}
 	return encodeMuLawWAV16k(pcm), "audio/wav"
 }

@@ -1172,10 +1172,14 @@ func dictate(app *shell, hook *holdkey.Hook) {
 	app.mu.Unlock()
 
 	var rec *audio.Capture
+	var stream *core.StreamSession
+	var lastStreamPoll time.Time
 	var held bool
 	var pressedAt time.Time
 	var target uintptr
 	var sceneHint string
+	var cursorCtx string
+	var cursorCtxDone <-chan string
 	var smoothBands [ui.PillBarCount]float32
 	var silentSince time.Time
 	var showFinishHint bool
@@ -1201,6 +1205,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		startP  float32
 		peak    float32
 		inferMs int64
+		meta    string
+		ctxLen  int
 		samples int
 		trimmed int
 		devName string
@@ -1260,6 +1266,18 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			return
 		}
 		rec = res.capture
+		lastStreamPoll = time.Time{}
+		cfg, _, _ := app.runtimePipeline()
+		if app.remoteASR != nil && cfg.EnableChunkASR && (cfg.RoutingPolicy == core.RouteCloudFirst || cfg.RoutingPolicy == core.RouteCloudOnly || cfg.RoutingPolicy == "") {
+			stream = core.NewStreamSession(context.Background(), app.remoteASR.RawTranscriber(), app.remoteASR, core.TranscribeRequest{
+				Language:      cfg.Language,
+				Hotwords:      cfg.Vocabulary,
+				SceneHint:     sceneHint,
+				CursorContext: cursorCtx,
+			})
+		} else {
+			stream = nil
+		}
 		logLine("start timing: capsule+chime %v after key-down, mic ready %v after key-down (%v after the cue)", cueAt.Sub(pressedAt), res.ready.Sub(pressedAt), res.ready.Sub(cueAt))
 		go app.remoteASR.Warmup()
 	}
@@ -1338,10 +1356,13 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		logLine("dictation canceled; undo available for 5s samples=%d", len(job.samples))
 	}
 
-	startProcessing := func(samples []float32, devName string, pasteTarget uintptr, scene string) {
+	startProcessing := func(samples []float32, devName string, pasteTarget uintptr, scene string, activeStream *core.StreamSession) {
 		discardCanceled()
 		cfg, router, fillers := app.runtimePipeline()
 		if !audio.HasSpeech(samples) {
+			if activeStream != nil {
+				activeStream.Cancel()
+			}
 			logLine("skipped: no speech detected device=%q samples=%d", devName, len(samples))
 			audio.FinishProgressSound(cfg.SoundMuted)
 			animatePillFinish(0.08)
@@ -1416,13 +1437,41 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		gen := jobGen
 		ctx, cancel := context.WithCancel(context.Background())
 		jobCancel = cancel
+		activeCtxDone := cursorCtxDone
+		cursorCtxDone = nil
 		go func() {
-			result, err := router.Transcribe(ctx, core.TranscribeRequest{
-				PCM16k:    trimmed,
-				Language:  cfg.Language,
-				Hotwords:  cfg.Vocabulary,
-				SceneHint: scene,
-			})
+			localCtx := cursorCtx
+			if activeCtxDone != nil {
+				select {
+				case c := <-activeCtxDone:
+					localCtx = c
+				case <-time.After(80 * time.Millisecond):
+				}
+			}
+			req := core.TranscribeRequest{
+				PCM16k:        trimmed,
+				Language:      cfg.Language,
+				Hotwords:      cfg.Vocabulary,
+				SceneHint:     scene,
+				CursorContext: localCtx,
+			}
+			var result core.TranscribeResult
+			var err error
+			usedStream := false
+			if activeStream != nil && activeStream.HasChunks() {
+				result, usedStream, err = activeStream.Finish(ctx, samples, req)
+				if err != nil && ctx.Err() == nil {
+					logLine("stream finish failed; falling back to single-shot: %v", err)
+					usedStream = false
+				}
+			} else if activeStream != nil {
+				activeStream.Cancel()
+			}
+			if !usedStream {
+				result, err = router.Transcribe(ctx, req)
+			} else {
+				logLine("streamed dictation completed stop->paste_ready=%dms", result.InferMs)
+			}
 			if ctx.Err() != nil {
 				err = ctx.Err()
 			}
@@ -1446,6 +1495,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				startP:  startP,
 				peak:    peak,
 				inferMs: result.InferMs,
+				meta:    result.Meta,
+				ctxLen:  len(localCtx),
 				samples: len(samples),
 				trimmed: len(trimmed),
 				devName: devName,
@@ -1457,6 +1508,8 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		if rec == nil {
 			return
 		}
+		activeStream := stream
+		stream = nil
 		devName := rec.DeviceName()
 		samples, err := rec.Stop()
 		rec = nil
@@ -1464,12 +1517,15 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		silentSince = time.Time{}
 		showFinishHint = false
 		if err != nil {
+			if activeStream != nil {
+				activeStream.Cancel()
+			}
 			audio.StopSound()
 			app.hide()
 			logLine("mic stop error: %v", err)
 			return
 		}
-		startProcessing(samples, devName, target, sceneHint)
+		startProcessing(samples, devName, target, sceneHint, activeStream)
 	}
 
 	cancelActiveDictation := func() {
@@ -1502,6 +1558,10 @@ func dictate(app *shell, hook *holdkey.Hook) {
 		}
 		if rec == nil {
 			return
+		}
+		if stream != nil {
+			stream.Cancel()
+			stream = nil
 		}
 		devName := rec.DeviceName()
 		samples, err := rec.Stop()
@@ -1563,6 +1623,10 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				}
 				app.pill.SetListening(smoothBands[:], showFinishHint)
 				app.win.Invalidate()
+				if stream != nil && (lastStreamPoll.IsZero() || time.Since(lastStreamPoll) >= 400*time.Millisecond) {
+					lastStreamPoll = time.Now()
+					stream.Poll(rec.SliceFrom)
+				}
 			} else if rec == nil && nudge.OnTick(time.Now()) == core.NudgeDismiss {
 				app.hideNudge()
 			}
@@ -1585,7 +1649,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			stopProgress()
 			processing = false
 			jobCancel = nil
-			logLine("policy=%s scene=%s device=%q raw_samples=%d trimmed_samples=%d peak=%.4f infer_ms=%d err=%v raw=%q target=0x%x", outcome.cfg.RoutingPolicy, sceneHint, outcome.devName, outcome.samples, outcome.trimmed, outcome.peak, outcome.inferMs, outcome.err, outcome.raw, target)
+			logLine("policy=%s scene=%s ctx_len=%d device=%q raw_samples=%d trimmed_samples=%d peak=%.4f infer_ms=%d meta=[%s] err=%v raw=%q target=0x%x", outcome.cfg.RoutingPolicy, sceneHint, outcome.ctxLen, outcome.devName, outcome.samples, outcome.trimmed, outcome.peak, outcome.inferMs, outcome.meta, outcome.err, outcome.raw, target)
 			if outcome.err != nil {
 				audio.StopSound()
 				app.hide()
@@ -1608,7 +1672,7 @@ func dictate(app *shell, hook *holdkey.Hook) {
 			cancelUntil = time.Time{}
 			app.hideCancelDialog()
 			logLine("undo cancel; resume transcription samples=%d", len(job.samples))
-			startProcessing(job.samples, job.devName, job.target, job.sceneHint)
+			startProcessing(job.samples, job.devName, job.target, job.sceneHint, nil)
 		case event := <-hook.Events():
 			if event.Typing {
 				if rec != nil || processing {
@@ -1722,6 +1786,12 @@ func dictate(app *shell, hook *holdkey.Hook) {
 				// Remember the window being typed into now, not after the mic is ready.
 				target = injector.Foreground()
 				sceneHint = injector.DetectWindowScene(target)
+				cursorCtx = ""
+				ctxCh := make(chan string, 1)
+				cursorCtxDone = ctxCh
+				go func() {
+					ctxCh <- injector.ReadCursorContext()
+				}()
 				// On onboarding interactive Slack/Gmail steps, override sceneHint to match the playground card.
 				if step, visible := app.onboardingVisibleStep(); visible {
 					if step == ui.StepSlack {

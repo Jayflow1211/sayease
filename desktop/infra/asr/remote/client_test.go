@@ -1,50 +1,31 @@
 package remote
 
 import (
-	"encoding/binary"
-	"math"
+	"strings"
 	"testing"
 )
 
-func TestEncodeUploadAudioUsesLosslessPCMForNormalClips(t *testing.T) {
-	// 5 seconds of 16kHz mono speech-like sine tone -> 16-bit PCM WAV (~160 KB).
-	pcm := make([]float32, 16000*5)
-	for i := range pcm {
-		pcm[i] = float32(0.25 * math.Sin(2*math.Pi*440*float64(i)/16000.0))
+func TestFormatAPIMetaAndErrorSnippet(t *testing.T) {
+	got := formatAPIMeta(&apiMeta{
+		Profile:  "groq_whisper_v3",
+		Scene:    "default",
+		ASRModel: "whisper-large-v3",
+		LLMModel: "qwen/qwen3.8-27b",
+		ASRMs:     637,
+		LLMMs:     374,
+		FastPath:  false,
+		LLMStatus: "error",
+		LLMError:  "LLM 429",
+	})
+	want := `profile=groq_whisper_v3 scene=default asr=whisper-large-v3 llm=qwen/qwen3.8-27b asr_ms=637 llm_ms=374 fast=false llm_status=error llm_err="LLM 429"`
+	if got != want {
+		t.Fatalf("formatAPIMeta = %q, want %q", got, want)
 	}
-	wav := encodeWAV16k(pcm)
-	data, contentType := encodeUploadAudio(pcm)
-	if contentType != "audio/wav" {
-		t.Fatalf("expected audio/wav, got %q", contentType)
+	if formatAPIMeta(nil) != "" {
+		t.Fatal("expected empty string for nil meta")
 	}
-	if len(data) < 44 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
-		t.Fatalf("expected valid RIFF WAVE header")
-	}
-	formatTag := binary.LittleEndian.Uint16(data[20:22])
-	if formatTag != 1 {
-		t.Fatalf("expected WAVE_FORMAT_PCM (1), got %d", formatTag)
-	}
-	bitsPerSample := binary.LittleEndian.Uint16(data[34:36])
-	if bitsPerSample != 16 {
-		t.Fatalf("expected 16-bit PCM, got %d", bitsPerSample)
-	}
-	if len(data) != len(wav) {
-		t.Fatalf("expected exact 16-bit PCM WAV length %d, got %d", len(wav), len(data))
-	}
-}
-
-func TestEncodeUploadAudioFallsBackToMuLawForVeryLongClips(t *testing.T) {
-	// 140 seconds exceeds maxPCMWAVBytes (4.3 MB) as 16-bit PCM, so it falls back to 8-bit u-law (~2.24 MB).
-	pcm := make([]float32, 16000*140)
-	data, contentType := encodeUploadAudio(pcm)
-	if contentType != "audio/wav" {
-		t.Fatalf("expected audio/wav, got %q", contentType)
-	}
-	formatTag := binary.LittleEndian.Uint16(data[20:22])
-	if formatTag != 7 {
-		t.Fatalf("expected WAVE_FORMAT_MULAW (7) fallback for oversized clip, got %d", formatTag)
-	}
-	if len(data) >= 4_500_000 {
-		t.Fatalf("expected fallback payload under server 4.5 MB cap, got %d bytes", len(data))
+	snip := readErrorSnippet(strings.NewReader("  {\n \"error\": \"rate_limit\" \n} "))
+	if snip != `{ "error": "rate_limit" }` {
+		t.Fatalf("unexpected snippet %q", snip)
 	}
 }

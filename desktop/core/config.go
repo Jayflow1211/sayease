@@ -35,6 +35,7 @@ type UserConfig struct {
 	UILocale       string        `json:"ui_locale"`
 	Microphone     string        `json:"microphone,omitempty"`
 	VADEnabled     bool          `json:"vad_enabled"`
+	EnableChunkASR bool          `json:"enable_chunk_asr,omitempty"`
 	SoundMuted     bool          `json:"sound_muted,omitempty"`
 	OnboardingDone bool          `json:"onboarding_done,omitempty"`
 	LastNudgeAM    string        `json:"last_nudge_am,omitempty"`

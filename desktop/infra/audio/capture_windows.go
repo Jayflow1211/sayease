@@ -143,6 +143,22 @@ func (c *Capture) Bands(bars int) []float32 {
 	return WindowBands(c.pcm, bars)
 }
 
+// SliceFrom returns a snapshot copy of captured samples starting at offset so
+// background chunked ASR can read new audio without blocking the capture callback.
+func (c *Capture) SliceFrom(offset int) []float32 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(c.pcm) {
+		return nil
+	}
+	out := make([]float32, len(c.pcm)-offset)
+	copy(out, c.pcm[offset:])
+	return out
+}
+
 func (c *Capture) Stop() ([]float32, error) {
 	c.mu.Lock()
 	dev := c.device
