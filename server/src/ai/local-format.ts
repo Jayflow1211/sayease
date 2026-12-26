@@ -117,7 +117,7 @@ export function formatEnumeratedList(text: string): string {
 export function applyLocalFallbackFormat(text: string, scene: SceneId): string {
   if (!text || scene === "code") return text
   let out = text.replace(/^(?:um+|uh+|er+|hmm+|呃+)[,\s]+/i, "").trim()
-  out = out.replace(/\$?\b(\d+(?:\.\d+)?)\s+([kKmMbB])\b(?=\s+(?:MRR|ARR|users?|visitors?|clicks?|views?|revenue|subscribers?|downloads?|a\s+month|per\s+month|\/mo)\b)/g, "$1$2")
+  out = out.replace(/\b(\d+(?:\.\d+)?)\s+([kKmMbB])\b(?=\s+(?:MRR|ARR|users?|visitors?|clicks?|views?|revenue|subscribers?|downloads?|a\s+month|per\s+month|\/mo)\b)/g, "$1$2")
   out = formatEnumeratedList(out)
   return out.trim()
 }

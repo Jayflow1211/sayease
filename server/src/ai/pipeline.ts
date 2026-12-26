@@ -63,6 +63,87 @@ function isSafePolishLength(rawText: string, cleaned: string, scene: SceneId): b
   return cleaned.length <= rawText.length * 1.8 + 40 && cleaned.length >= rawText.length * 0.25
 }
 
+type PolishOutcome = {
+  text: string
+  llmModel: string
+  llmProvider: AIProfile["llm"]["provider"]
+  llmStatus: "ok" | "fallback_llm" | "local_fallback" | "length_guard" | "lang_guard" | "error"
+  llmError?: string
+}
+
+async function polishWithFallback(
+  rawText: string,
+  scene: SceneId,
+  profile: AIProfile,
+  secrets: ProviderSecrets,
+  fetchImpl: typeof fetch,
+  opts: { vocab: string[]; lang: string; cursorContext: string; maxTokens: number },
+): Promise<PolishOutcome> {
+  let polished = rawText
+  let usedLlmModel = profile.llm.model
+  let usedLlmProvider = profile.llm.provider
+  let llmStatus: PolishOutcome["llmStatus"] = "ok"
+  let llmError: string | undefined
+  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocab, opts.lang, opts.cursorContext)
+  const candidates = [profile.llm, ...(profile.fallbackLlms ?? [])]
+  let succeeded = false
+
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i]
+    const hasNext = i + 1 < candidates.length
+    try {
+      const content = await runLLM(
+        systemPrompt,
+        `<transcript>\n${rawText}\n</transcript>`,
+        candidate,
+        secrets,
+        fetchImpl,
+        { maxTokens: opts.maxTokens, skipRateLimitRetry: hasNext },
+      )
+      const cleaned = unwrapTranscript(content)
+      usedLlmModel = candidate.model
+      usedLlmProvider = candidate.provider
+      if (!isSafePolishLength(rawText, cleaned, scene)) {
+        llmStatus = "length_guard"
+      } else if (polishChangedLanguage(rawText, cleaned, opts.lang)) {
+        llmStatus = "lang_guard"
+      } else {
+        polished = cleaned
+        llmStatus = i === 0 ? "ok" : "fallback_llm"
+      }
+      succeeded = true
+      break
+    } catch (err) {
+      llmError = `${candidate.model}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 140)
+    }
+  }
+
+  if (!succeeded) {
+    // Tier 3: deterministic 0ms local formatter so quota/network failures never dump ugly unformatted text.
+    const localFormatted = applyLocalFallbackFormat(rawText, scene)
+    if (localFormatted !== rawText) {
+      polished = localFormatted
+      llmStatus = "local_fallback"
+    } else {
+      llmStatus = "error"
+    }
+  } else {
+    // Safety net: even when LLM returned 200, apply deterministic list/term fixes if it left them unformatted.
+    const postFixed = applyLocalFallbackFormat(polished, scene)
+    if (postFixed !== polished) {
+      polished = postFixed
+    }
+  }
+
+  return {
+    text: scene === "code" ? polished : normalizeChinesePunctuation(polished),
+    llmModel: usedLlmModel,
+    llmProvider: usedLlmProvider,
+    llmStatus,
+    llmError,
+  }
+}
+
 export async function dictateAudio(
   audio: Blob,
   profile: AIProfile,
@@ -135,65 +216,17 @@ export async function dictateAudio(
   }
 
   const llmStart = clock()
-  let polished = rawText
-  let usedLlmModel = profile.llm.model
-  let usedLlmProvider = profile.llm.provider
-  let llmStatus: "ok" | "fallback_llm" | "local_fallback" | "length_guard" | "lang_guard" | "error" = "ok"
-  let llmError: string | undefined
-  const systemPrompt = buildSceneSystemPrompt(scene, vocab, lang, opts.cursorContext ?? "")
-  const maxTokens = Math.min(profile.llm.params?.maxTokens ?? 512, Math.max(128, Math.ceil(rawText.length * 2)))
-  const candidates = [profile.llm, ...(profile.fallbackLlms ?? [])]
-  let succeeded = false
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i]
-    const hasNext = i + 1 < candidates.length
-    try {
-      const content = await runLLM(
-        systemPrompt,
-        `<transcript>\n${rawText}\n</transcript>`,
-        candidate,
-        secrets,
-        fetchImpl,
-        { maxTokens, skipRateLimitRetry: hasNext },
-      )
-      const cleaned = unwrapTranscript(content)
-      usedLlmModel = candidate.model
-      usedLlmProvider = candidate.provider
-      if (!isSafePolishLength(rawText, cleaned, scene)) {
-        llmStatus = "length_guard"
-      } else if (polishChangedLanguage(rawText, cleaned, lang)) {
-        llmStatus = "lang_guard"
-      } else {
-        polished = cleaned
-        llmStatus = i === 0 ? "ok" : "fallback_llm"
-      }
-      succeeded = true
-      break
-    } catch (err) {
-      llmError = `${candidate.model}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 140)
-    }
-  }
-  if (!succeeded) {
-    // Tier 3: deterministic 0ms local formatter so quota/network failures never dump ugly unformatted text.
-    const localFormatted = applyLocalFallbackFormat(rawText, scene)
-    if (localFormatted !== rawText) {
-      polished = localFormatted
-      llmStatus = "local_fallback"
-    } else {
-      llmStatus = "error"
-    }
-  } else {
-    // Safety net: even when LLM returned 200, apply deterministic list/term fixes if it left them unformatted.
-    const postFixed = applyLocalFallbackFormat(polished, scene)
-    if (postFixed !== polished) {
-      polished = postFixed
-    }
-  }
+  const maxTokens = Math.min(profile.llm.params?.maxTokens ?? 1024, Math.max(128, Math.ceil(rawText.length * 2)))
+  const outcome = await polishWithFallback(rawText, scene, profile, secrets, fetchImpl, {
+    vocab,
+    lang,
+    cursorContext: opts.cursorContext ?? "",
+    maxTokens,
+  })
   const llmMs = Math.max(0, clock() - llmStart)
-  const finalText = scene === "code" ? polished : normalizeChinesePunctuation(polished)
 
   return {
-    text: finalText,
+    text: outcome.text,
     rawText,
     duration: asr.duration,
     meta: {
@@ -201,14 +234,14 @@ export async function dictateAudio(
       scene,
       asrProvider: profile.asr.provider,
       asrModel: profile.asr.model,
-      llmProvider: usedLlmProvider,
-      llmModel: usedLlmModel,
+      llmProvider: outcome.llmProvider,
+      llmModel: outcome.llmModel,
       asrMs,
       llmMs,
       totalMs: Math.max(0, clock() - startedAt),
       fastPath: false,
-      llmStatus,
-      ...(llmError ? { llmError } : {}),
+      llmStatus: outcome.llmStatus,
+      ...(outcome.llmError ? { llmError: outcome.llmError } : {}),
     },
   }
 }
@@ -275,33 +308,30 @@ export async function formatText(
 
   const llmStart = clock()
   const lang = sanitizeLanguage(opts.language)
-  const systemPrompt = buildSceneSystemPrompt(scene, opts.vocabulary ?? [], lang, opts.cursorContext ?? "")
   const maxTokens = Math.min(2048, Math.max(256, Math.ceil(trimmed.length * 2)))
-  const content = await runLLM(
-    systemPrompt,
-    `<transcript>\n${trimmed}\n</transcript>`,
-    profile.llm,
-    secrets,
-    fetchImpl,
-    { maxTokens },
-  )
+  const outcome = await polishWithFallback(trimmed, scene, profile, secrets, fetchImpl, {
+    vocab: opts.vocabulary ?? [],
+    lang,
+    cursorContext: opts.cursorContext ?? "",
+    maxTokens,
+  })
   const llmMs = Math.max(0, clock() - llmStart)
-  const cleaned = unwrapTranscript(content)
-  const out = cleaned && !polishChangedLanguage(trimmed, cleaned, lang) ? cleaned : trimmed
   return {
-    text: scene === "code" ? out : normalizeChinesePunctuation(out),
+    text: outcome.text,
     scene,
     meta: {
       profile: profile.id,
       scene,
       asrProvider: "client",
       asrModel: "client",
-      llmProvider: profile.llm.provider,
-      llmModel: profile.llm.model,
+      llmProvider: outcome.llmProvider,
+      llmModel: outcome.llmModel,
       asrMs: 0,
       llmMs,
       totalMs: Math.max(0, clock() - startedAt),
       fastPath: false,
+      llmStatus: outcome.llmStatus,
+      ...(outcome.llmError ? { llmError: outcome.llmError } : {}),
     },
   }
 }

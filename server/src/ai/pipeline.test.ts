@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { handle, type Config } from "../app.js"
 import { MemoryStore } from "../memory-store.js"
-import { formatEnumeratedList } from "./local-format.js"
+import { applyLocalFallbackFormat, formatEnumeratedList } from "./local-format.js"
 import { dictateAudio, formatText } from "./pipeline.js"
 import { resolveProfile } from "./profiles.js"
 import { buildSceneSystemPrompt, detectScene, shouldSkipLLMFastPath } from "./scenes.js"
@@ -284,6 +284,56 @@ test("dictateAudio falls back to secondary LLM on 429, then general local format
     "步骤如下：\n\n1. 打开应用。\n\n2. 说话。\n\n3. 检查文字。",
   )
   assert.equal(formatEnumeratedList("At first it seemed slow, then the second run was fast."), "At first it seemed slow, then the second run was fast.")
+  assert.equal(applyLocalFallbackFormat("um reached $5 k MRR and 6 k users", "default"), "reached $5k MRR and 6k users")
+
+  // formatText (/v1/format) shares the same 3-tier fallback waterfall.
+  const fmtRes = await formatText(
+    "Plan has two steps. First, scope it. Second, ship it.",
+    resolveProfile({ activeProfile: "groq_whisper_v3" }),
+    { GROQ_API_KEY: "groq-key" },
+    allFailFetch,
+  )
+  assert.equal(fmtRes.meta.llmStatus, "local_fallback")
+  assert.equal(fmtRes.text, "Plan has two steps:\n\n1. Scope it.\n\n2. Ship it.")
+})
+
+test("/v1/transcribe decodes both + and %20 encoded context and vocab headers", async () => {
+  let seenSystem = ""
+  const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.includes("/audio/transcriptions")) {
+      return Response.json({ text: "We launched on product hunt and use C plus plus.", duration: 4.0 })
+    }
+    const body = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> }
+    seenSystem = body.messages.find((m) => m.role === "system")?.content ?? ""
+    return Response.json({ choices: [{ message: { content: "We launched on Product Hunt and use C++." } }] })
+  }) as typeof fetch
+
+  const config: Config = {
+    groqApiKey: "groq-key",
+    ipSalt: "salt",
+    limits: { freeSeconds: 1800, freeIpDailySeconds: 3600, proDailySeconds: 10800 },
+    paddleWebhookSecret: "wh",
+    paddlePrices: null,
+    paddleClientToken: "",
+    paddleEnvironment: "",
+  }
+  const res = await handle(
+    new Request("https://api.example/v1/transcribe", {
+      method: "POST",
+      headers: {
+        "Content-Type": "audio/flac",
+        "X-Install-Id": INSTALL_ID,
+        "X-SayEase-Vocab": "Product+Hunt%2C+C%2B%2B",
+        "X-SayEase-Context": "Writing+about+C%2B%2B%20and%20Product%20Hunt",
+      },
+      body: new Uint8Array(128),
+    }),
+    { store: new MemoryStore(), config, fetch: fakeFetch, now: () => Date.now() },
+  )
+  assert.equal(res.status, 200)
+  assert.match(seenSystem, /Product Hunt, C\+\+/)
+  assert.match(seenSystem, /<context>Writing about C\+\+ and Product Hunt<\/context>/)
 })
 
 test("/v1/transcribe supports X-SayEase-Mode: asr_only for chunked-while-speaking ASR", async () => {

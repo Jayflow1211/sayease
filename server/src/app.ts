@@ -701,22 +701,23 @@ async function hash(value: string, salt: string): Promise<string> {
   return [...digest.slice(0, 12)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
+function decodeHeaderValue(header: string): string {
+  const normalized = header.replace(/\+/g, " ")
+  try {
+    return decodeURIComponent(normalized)
+  } catch {
+    return normalized
+  }
+}
+
 function decodeVocabHeader(header: string | null): string[] {
   if (!header) return []
-  try {
-    return sanitizeVocabulary(decodeURIComponent(header))
-  } catch {
-    return sanitizeVocabulary(header)
-  }
+  return sanitizeVocabulary(decodeHeaderValue(header))
 }
 
 function decodeContextHeader(header: string | null): string {
   if (!header) return ""
-  try {
-    return decodeURIComponent(header).replace(/\s+/g, " ").trim().slice(-240)
-  } catch {
-    return header.replace(/\s+/g, " ").trim().slice(-240)
-  }
+  return decodeHeaderValue(header).replace(/\s+/g, " ").trim().slice(-240)
 }
 
 const CORS = {
