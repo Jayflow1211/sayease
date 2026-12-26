@@ -41,6 +41,8 @@ test7(single-shot): He did SEO by hand for about a year on Voicing. After the pr
 
 test8(single-shot): He did SEO by hand for about a year on Voicy. After the product reached roughly 5k to 6k MRR, he stopped having time for manual work, tried AI SEO products, and then automated the process. He says that since January, he has not written a blog post or done keyword research by hand. Voicy’s search traffic tripled, and that site gets about 25,000 to 30,000 visitors a month from that system. On stream, it points to Search Console figures of about 240 clicks and 36.7 million impressions.
 
+test9: It did SEO by hand for about a year on Voicy. After the product reached roughly $5K to $6K MRR, it stopped having time for manual work, tried AI SEO products, and then automated the process. It says that since January it has not written a blog post or done keyword research by hand, that Voices search traffic tripled, and that the site gets about 25,000 to 30,000 visitors from that system. On screen, it points to Search Console figures of about 243,367,000 impressions.
+
 typeless:
 Did SEO by hand for about a year on Voicy. After the product reached roughly $5k to $6k MRR, he stopped having time for manual, tried AI SEO products, and then automated the process.
 
@@ -79,6 +81,16 @@ test6(single-shot): The method has three steps. First, give the agent real input
 test7(single-shot): The method has three steps. First, give the agent real inputs, keywords, and difficulty data from an API such as GetAppleSEO, the product and website and the actual customer, Google Search Console, and conversion metrics. Second, run a loop of research, writing, audits, and improvements. Content is not limited to blog posts. Third, they stay consistent for at least 3 months, and preferably 6, because SEO does not go viral. A new site also needs backlinks, starting with directories like Bernard Hunt. He recommends doing SEO before chasing citations charged GPT.
 
 test8: The method has three steps. First, give the agent real inputs, keywords, and difficulty data from an API such as DataForSEO, the product and website, and the actual customer's Google Search Console and conversion metrics. Second, run a loop of research, writing, audits, and improvements. Content is not limited to blog posts. Third, they stay consistent for at least 3 months, and preferably 6, because SEO does not go viral. A new site also needs backlinks, starting with directories like Erlang Hunt. He recommends doing SEO before chasing citations charged BD.
+
+test9: The method has three steps. First, give the agent real inputs, keywords, and difficulty data from an API such as Data4SEO, the product and website, and actual customer, Google Search Console, and conversion metrics. Second, run a loop of research, writing, audits, and equipment. Content is not limited to blog posts. Third, they stay consistent for at least 3 months, and preferably 6, because SEO does not provide. A new site also needs backlinks, starting with directories like Erlang Hoft. He recommends doing SEO before chasing citations charged to BT.
+
+test10: The method has three steps:
+
+1. Give the agent real inputs, keywords, and difficulty data from an API such as DataForSEO, the product and website, and actual customers' Google Search Console and conversion metrics.
+
+2. Run a loop of research, writing, audits, and improvements. Content is not limited to blog posts.
+
+3. Stay consistent for at least 3 months, preferably 6, because SEO does not go viral. A new site also needs backlinks, starting with directories like Bernard Hunt. He recommends doing SEO before chasing citations cited to BD.
 
 typeless:
 The method has three steps:
