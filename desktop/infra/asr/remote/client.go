@@ -155,10 +155,12 @@ func (c *Client) transcribeWithMode(ctx context.Context, req core.TranscribeRequ
 		httpReq.Header.Set("X-SayEase-Language", req.Language)
 	}
 	if len(req.Hotwords) > 0 {
-		httpReq.Header.Set("X-SayEase-Vocab", url.QueryEscape(strings.Join(req.Hotwords, ", ")))
+		httpReq.Header.Set("X-SayEase-Vocab", encodeHeaderValue(strings.Join(req.Hotwords, ", ")))
 	}
-	if ctxText := trimHeaderContext(req.CursorContext, 240); ctxText != "" {
-		httpReq.Header.Set("X-SayEase-Context", url.QueryEscape(ctxText))
+	if mode != "asr_only" {
+		if ctxText := trimHeaderContext(req.CursorContext, 240); ctxText != "" {
+			httpReq.Header.Set("X-SayEase-Context", encodeHeaderValue(ctxText))
+		}
 	}
 	resp, err := c.HTTP.Do(httpReq)
 	c.markUsed()
@@ -220,6 +222,10 @@ func readErrorSnippet(r io.Reader) string {
 		s = s[:160]
 	}
 	return s
+}
+
+func encodeHeaderValue(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
 func trimHeaderContext(s string, maxRunes int) string {

@@ -28,4 +28,8 @@ func TestFormatAPIMetaAndErrorSnippet(t *testing.T) {
 	if snip != `{ "error": "rate_limit" }` {
 		t.Fatalf("unexpected snippet %q", snip)
 	}
+	enc := encodeHeaderValue("C++ and Product Hunt")
+	if enc != "C%2B%2B%20and%20Product%20Hunt" {
+		t.Fatalf("unexpected encoded header %q", enc)
+	}
 }
