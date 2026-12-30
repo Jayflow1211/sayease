@@ -43,6 +43,8 @@ test8(single-shot): He did SEO by hand for about a year on Voicy. After the prod
 
 test9: It did SEO by hand for about a year on Voicy. After the product reached roughly $5K to $6K MRR, it stopped having time for manual work, tried AI SEO products, and then automated the process. It says that since January it has not written a blog post or done keyword research by hand, that Voices search traffic tripled, and that the site gets about 25,000 to 30,000 visitors from that system. On screen, it points to Search Console figures of about 243,367,000 impressions.
 
+test10: It did SEO by hand for about a year on Voicing. After the product reached roughly 5k to 6k MRR, it stopped having time for manual work, tried AI SEO products, and then automated the process. It says that since January, it has not written a blog post or done keyword research by hand. Search traffic tripled, and the site gets about 25,000 to 30,000 visitors a month from that system. On screen, it points to Search Console figures of about 243.367 million impressions.
+
 typeless:
 Did SEO by hand for about a year on Voicy. After the product reached roughly $5k to $6k MRR, he stopped having time for manual, tried AI SEO products, and then automated the process.
 
@@ -91,6 +93,14 @@ test10: The method has three steps:
 2. Run a loop of research, writing, audits, and improvements. Content is not limited to blog posts.
 
 3. Stay consistent for at least 3 months, preferably 6, because SEO does not go viral. A new site also needs backlinks, starting with directories like Bernard Hunt. He recommends doing SEO before chasing citations cited to BD.
+
+test11: The method has three steps:
+
+1. We give the agent real inputs, keywords, and difficulty data from an API such as Data4SEO, the product and the website, the actual customer, the Google Search Console, and conversion metrics.
+
+2. Run a loop of research, writing, audits, and improvements. Content is not limited to BlastFolks.
+
+3. Stay consistent for at least three months, preferably six, because SEO does not go viral. The new site also needs backlinks, starting with directories like BlastFont. He recommends doing SEO before chasing citations to ChatGPT.
 
 typeless:
 The method has three steps:
