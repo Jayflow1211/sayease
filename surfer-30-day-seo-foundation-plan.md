@@ -14,34 +14,36 @@ The plan follows the video's own 30-day plan at 47:30–49:31: Week 1 foundation
 
 ## Current status (updated 2026-12-29, America/Los_Angeles)
 
+**Progress:** Days 1–14 are complete/live. Days 1–7 are completed; Days 8–14 were verified live on Dec 29, 2026 PST.
+
 **Live site.** `https://sayease.work/sitemap.xml` lists 10 URLs, and all 10 returned HTTP 200 on 2026-12-29.
 
 | Page | Role | Google index status (latest record) |
 | --- | --- | --- |
 | `/` | Core money page | Indexed (URL Inspection, Dec 28) |
-| `/app` | Second core money page, download and setup | Not indexed (URL Inspection, Dec 28) |
-| `/voice-typing-for-seniors` | Cluster 1 hub | Not indexed (URL Inspection, Dec 28) |
-| `/voice-typing-for-arthritis` | Cluster 1 spoke | Not indexed (URL Inspection, Dec 28) |
+| `/app` | Second core money page, download and setup | Not indexed (Dec 29): **Crawled - currently not indexed** (`已抓取 - 尚未编入索引`) |
+| `/voice-typing-for-seniors` | Cluster 1 hub | Not indexed (Dec 29): URL is unknown to Google |
+| `/voice-typing-for-arthritis` | Cluster 1 spoke | Not indexed (Dec 29): URL is unknown to Google |
 | `/dictate-in-word` | Later cluster (everyday writing) | Not inspected individually |
 | `/voice-typing-windows` | Later cluster (built-in tools) | Not inspected individually |
 | `/wispr-flow-alternative` | Later cluster (comparisons) | Not inspected individually |
 | `/privacy`, `/terms`, `/refunds` | Trust pages | Not inspected individually |
 
-- **Google Search Console (`sc-domain:sayease.work`):** Signed in via browser. Sitemaps shows `Success` (owner confirmed Dec 29). The Dec 25 indexing report showed 2 indexed and 7 not indexed. Dec 28 URL Inspection: `/` indexed; `/app`, `/voice-typing-for-seniors`, and `/voice-typing-for-arthritis` not indexed. The exact non-indexed reason for each of those three has not been recorded yet (see the Indexing Action Plan). *(Optional: the Grok Bot Search Console connector is still not signed in, so GSC figures are read in the browser.)*
+- **Google Search Console (`sc-domain:sayease.work`):** Signed in via browser. Sitemaps shows `Success` (owner confirmed Dec 29). The Dec 25 indexing report showed 2 indexed and 7 not indexed. `/` was indexed on Dec 28. Dec 29 screenshots: `/voice-typing-for-seniors` and `/voice-typing-for-arthritis` show **"URL is unknown to Google"**. Dec 29 `/app` screenshot: **Not indexed** — **`Crawled - currently not indexed`** (`已抓取 - 尚未编入索引`). Last crawl **2026-12-14 16:13:41** (Googlebot smartphone). Referring page `http://sayease.work/`. No referring sitemap detected. User-declared canonical: **None** on that old Dec 14 crawl, which was before the Dec 25/29 canonical, content, and FAQPage updates. Google-selected canonical: the inspected URL. Crawl allowed: yes. Page fetch: successful. Indexing allowed: yes. Next recheck: **Jan 5, 2027** (see the Indexing Action Plan). *(Optional: the Grok Bot Search Console connector is still not signed in, so GSC figures are read in the browser.)*
 - **Bing Webmaster Tools:** Sitemap submitted and crawled Dec 28 (`Success`, 0 errors, 10 URLs discovered).
-- **Local repo (`D:\workspace\indie\sayease`):**
-  - `site/app.html` (FAQPage schema + unsigned-installer note in Step 1) is committed locally on `main` as `a0e77d7`. **Not pushed or deployed.**
-  - `site/index.html` (FAQPage schema) is edited locally. **Not committed or deployed.**
-  - Live check on Dec 29: neither `/` nor `/app` has FAQPage markup yet, which confirms the Week 2 changes are not live.
+- **Repo (`D:\workspace\indie\sayease`):**
+  - `site/app.html` (FAQPage schema + unsigned-installer note in Step 1), commit `a0e77d7`: **pushed and deployed**. Live and verified Dec 29 PST.
+  - `site/index.html` (FAQPage schema), commit `761ff17`: **pushed and deployed**. Live and verified Dec 29 PST.
 - **Supported systems, live wording:** `/app` already says "The download available today is for Windows 10 and 11 (x64). Mac, Android, and iOS are not available to download yet." The seniors and arthritis FAQs say "SayEase is available as a desktop app today. Check the download page for current platform details."
 - **Installer:** The live `/app` says the beta build is unsigned and tells visitors to choose **More info**, then **Run anyway**. Code signing is not done.
 - **Images:** No live page has an `<img>` tag yet. Add descriptive alt text when screenshots are added.
 - **Cluster 1** (seniors, accessibility, caregivers) has 2 pages live and is not finished.
+- **Dec 30–31 update (America/Los_Angeles):** The merged Caregiver Guide for `/set-up-voice-typing-for-parent` is drafted locally for review at `/workspace/sayease-seo/week-03-cluster-1/set-up-voice-typing-for-parent.html`. It is not copied into the Windows repo and not live. Installer signing is paused. The MSIX signing work is saved locally on `feat/win-sign-installer` (`1361c50`, not pushed). Voicy template and cluster notes from the live sitemap check on Dec 31 are in the sections below and in `/workspace/sayease-seo/voicy-page-templates-and-clusters.md`.
 
 ## Immediate priority order (fix first)
 
-1. **Approve, commit, and deploy the Week 2 drafts.** Review and commit `site/index.html`, then push `main` so the `/app` and `/` updates go live. Then verify both live pages.
-2. **Indexing Action Plan (weekly).** In Search Console, record the exact non-indexed reason for `/app`, `/voice-typing-for-seniors`, and `/voice-typing-for-arthritis`. Click **Request indexing** for each one, and recheck every week. New pages will not compound until Google indexes what is already live.
+1. **Deploy Week 2 drafts — DONE (Dec 29 PST).** Commits `a0e77d7` (`site/app.html`) and `761ff17` (`site/index.html`) are pushed and deployed. `https://sayease.work/` returned HTTP 200 with 2 valid JSON-LD blocks; FAQPage matches 4/4 visible FAQs. `https://sayease.work/app` returned HTTP 200 with 2 valid JSON-LD blocks; Step 1 includes the More info → Run anyway unsigned-installer note. FAQPage is valid with 5/6 visible FAQs: "How is SayEase different from Wispr Flow?" is visible on the page and omitted from JSON-LD.
+2. **Indexing Action Plan (weekly).** Dec 29 screenshots show `/voice-typing-for-seniors` and `/voice-typing-for-arthritis` are unknown to Google. Follow the actions in the table below. The Dec 29 `/app` reason is recorded: **Crawled - currently not indexed**. Recheck all four URLs on **Jan 5, 2027**, then weekly. New pages will not compound until Google indexes what is already live.
 3. **Trust and system-requirements gate.** Code-sign the Windows installer (`SayEase-Setup-*.exe`) before pushing caregiver and senior pages hard. Asking older adults to click **More info**, then **Run anyway**, is a major trust blocker, because people are often told never to bypass that warning. Keep supported systems crystal clear on `/app` and every setup page: "The download available today is for Windows 10 and 11 (x64). Mac, Android, and iOS are not available to download yet." General product descriptions stay "desktop" or "computer" voice typing, per the owner rule.
 4. **Publish 3 high-specificity Cluster 1 pages,** not 6 thin ones. Each one must add real specifics: real screenshots, tested setup notes, or a real caregiver walkthrough.
 
@@ -49,11 +51,13 @@ The plan follows the video's own 30-day plan at 47:30–49:31: Week 1 foundation
 
 | URL | Last known status | Reason shown by Search Console | Request indexing clicked? | Next recheck |
 | --- | --- | --- | --- | --- |
-| `/` | Indexed (Dec 28) | — | Not needed | Weekly |
-| `/app` | Not indexed (Dec 28) | Not recorded yet | Not confirmed | Weekly |
-| `/voice-typing-for-seniors` | Not indexed (Dec 28) | Not recorded yet | Not confirmed | Weekly |
-| `/voice-typing-for-arthritis` | Not indexed (Dec 28) | Not recorded yet | Not confirmed | Weekly |
+| `/` (`https://sayease.work/`) | Indexed (Dec 28) | — | Asked owner to click **Request indexing** after the Dec 29 deploy so Google recrawls updated homepage links and schema | **Jan 5, 2027** |
+| `/app` | Not indexed (Dec 29) | Dec 29 GSC screenshot: **`Crawled - currently not indexed`** (`已抓取 - 尚未编入索引`). Last crawl **2026-12-14 16:13:41**, Googlebot smartphone. Referring page `http://sayease.work/`. No referring sitemap detected. User-declared canonical: **None** on that Dec 14 crawl, before the Dec 25/29 canonical, content, and FAQPage updates. | Click **Request indexing** once so Google recrawls the live Dec 29 version | **Jan 5, 2027** |
+| `/voice-typing-for-seniors` | Not indexed (Dec 29) | Dec 29 GSC screenshot: **"URL is unknown to Google"** (`Google 无法识别此网址`; no referring sitemap or referring page detected; last crawl N/A) | Click **Request indexing** once | **Jan 5, 2027** |
+| `/voice-typing-for-arthritis` | Not indexed (Dec 29) | Dec 29 GSC screenshot: **"URL is unknown to Google"** (`Google 无法识别此网址`; no referring sitemap or referring page detected; last crawl N/A) | Click **Request indexing** once | **Jan 5, 2027** |
 | Each new Cluster 1 page, once live | Not published yet | Record after publishing | After it is live and in the sitemap | Weekly |
+
+On Dec 29, when sharing the two screenshots, the owner wrote: "request indexing the page site several days ago". The owner did not name specific URLs. Check whether a URL was already submitted before requesting it again; skip any URL already requested, and recheck it on Jan 5, 2027.
 
 Steps, repeated weekly:
 
@@ -82,8 +86,8 @@ Steps, repeated weekly:
 | Week | Days | Dates | Video's week | SayEase focus |
 | --- | --- | --- | --- | --- |
 | 1 | 1–7 | Dec 26 – Jan 1 | Foundation (47:30) | Search Console, Bing, keyword list, intent checks, money-page check — **completed** |
-| 2 | 8–14 | Jan 2 – Jan 8 | Most important money page (48:01) | Polish `/app` and `/` — **drafted / local only, pending deploy**; deploy and verify live before Week 3 |
-| 3 | 15–21 | Jan 9 – Jan 15 | First funnel (48:30) | Deploy gate, indexing diagnosis, trust and systems gate, then 3 high-specificity Cluster 1 pages and a link pass |
+| 2 | 8–14 | Jan 2 – Jan 8 | Most important money page (48:01) | Polish `/app` and `/` — **live Dec 29** |
+| 3 | 15–21 | Jan 9 – Jan 15 | First funnel (48:30) | Indexing diagnosis, trust and systems gate, then 3 high-specificity Cluster 1 pages and a link pass (Week 2 deploy gate passed Dec 29) |
 | 4 | 22–30 | Jan 16 – Jan 24 | Promote and monitor (49:00) | Crawl check, genuine listings follow-up, AI visibility checks, Search Console signals, review |
 
 ## Week 1 · Setup, indexing and keyword foundation (Days 1–7) — completed
@@ -98,26 +102,21 @@ Video: "set up Google Search Console it's free and it's essential. Set up Surfer
 - [x] **Day 6 · Thu Dec 31 · Choose 10–15 target keywords.** Completed Dec 29. 15 keywords saved in `/workspace/sayease-seo/day-06-target-keywords.md`, mapped one primary keyword per URL. Demand and difficulty unknown. The Week 3 revision below changes which planned spokes become pages; the keyword mapping itself stays.
 - [x] **Day 7 · Fri Jan 1 · Intent test and money pages.** Completed Dec 29. Live top-five intent check on the top five keywords and a money-page audit of `/` and `/app`, saved in `/workspace/sayease-seo/day-07-intent-and-money-pages.md`. Winning format: practical step-by-step guides with an answer-first summary, setup steps, honest limits, and an FAQ.
 
-## Week 2 · Core money pages and on-page foundation (Days 8–14) — drafted / local only, pending deploy
+## Week 2 · Core money pages and on-page foundation (Days 8–14) — live Dec 29
 
 Video: "Write and publish your single most important Money page or optimize an existing one." Apply the on-page checklist: title, meta, headers, internal links, images. "Additional Money Pages are an ongoing priority" (48:01–48:30).
 
-None of Days 8–14 is live. Audit notes: `/workspace/sayease-seo/week-02-money-pages/week-02-audit.md`.
+Days 1–14 are complete/live. Days 8–14 were verified live on Dec 29, 2026 PST. Audit notes: `/workspace/sayease-seo/week-02-money-pages/week-02-audit.md`.
 
-- [ ] **Day 8 · Sat Jan 2 · Audit `/app`. — Drafted / Local only — pending deploy.** Audited Dec 29. `/app` passes on title (39 characters), meta description (152), self-canonical, one H1, required Google or email sign-in, desktop phrasing, prices matching `/refunds`, and the arthritis link in **Related pages**. Gaps found: no FAQPage JSON-LD for the 6 visible FAQs, and the unsigned-installer note sat outside the numbered steps.
-- [ ] **Day 9 · Sun Jan 3 · Draft the `/app` polish. — Drafted / Local only — pending deploy.** `site/app.html` adds FAQPage JSON-LD matching the 6 visible FAQs and puts the unsigned-installer note (**More info**, then **Run anyway**) in Step 1. Hero, body, and **Related pages** unchanged; Privacy Policy stays in **Related pages**. **Committed locally on `main` as `a0e77d7`; not pushed or deployed.**
-- [ ] **Day 10 · Mon Jan 4 · On-page checklist on `/app`. — Drafted / Local only — pending deploy.** Title, meta, canonical, H1, and H2/H3s pass. No metadata change needed.
-- [ ] **Day 11 · Tue Jan 5 · Review `/` as the main money page. — Drafted / Local only — pending deploy.** `/` passes on title (35), meta (155), canonical, one H1, and a clear download path. **Guides and comparisons** lists both live Cluster 1 pages. Hero and body unchanged.
-- [ ] **Day 12 · Wed Jan 6 · Internal links and structured data. — Drafted / Local only — pending deploy.** `site/index.html` adds FAQPage JSON-LD matching the 4 visible homepage FAQs; the body is unchanged. **Edited locally; not committed or deployed.** Both money pages are reachable from the guide pages. FAQPage markup is kept for machine readability, but no Google FAQ rich result is expected from it.
-- [ ] **Day 13 · Thu Jan 7 · Images and trust details. — Drafted / Local only — pending deploy.** 0 `<img>` tags on `/` and `/app`, so alt text does not apply yet. Prices and the no-refund wording are consistent with `/refunds`. Still open: code-sign the installer, and keep the supported-systems sentence on `/app` and setup pages.
-- [ ] **Day 14 · Fri Jan 8 · Week 2 check and Deploy & Verify Live gate. — Drafted / Local only — pending deploy.** The caregiver guide outline is saved in `/workspace/sayease-seo/week-02-money-pages/day-14-parent-setup-outline.md` (title 51 characters, meta 157, answer-first summary, 8 setup steps, honest limits, FAQs, schema, Related pages). It now feeds the merged Caregiver Guide on Days 15–16.
+- [x] **Day 8 · Sat Jan 2 · Audit `/app`. — Live Dec 29.** Audited Dec 29. `/app` passes on title (39 characters), meta description (152), self-canonical, one H1, required Google or email sign-in, desktop phrasing, prices matching `/refunds`, and the arthritis link in **Related pages**. Gaps found during the audit: no FAQPage JSON-LD for the 6 visible FAQs, and the unsigned-installer note sat outside the numbered steps.
+- [x] **Day 9 · Sun Jan 3 · Draft the `/app` polish. — Live Dec 29.** `site/app.html` adds FAQPage JSON-LD matching the 6 visible FAQs and puts the unsigned-installer note (**More info**, then **Run anyway**) in Step 1. Hero, body, and **Related pages** unchanged; Privacy Policy stays in **Related pages**. Committed as `a0e77d7`, pushed and deployed. Live FAQPage includes 5/6 visible FAQs; "How is SayEase different from Wispr Flow?" remains visible and is omitted from JSON-LD.
+- [x] **Day 10 · Mon Jan 4 · On-page checklist on `/app`. — Live Dec 29.** Title, meta, canonical, H1, and H2/H3s pass. No metadata change needed.
+- [x] **Day 11 · Tue Jan 5 · Review `/` as the main money page. — Live Dec 29.** `/` passes on title (35), meta (155), canonical, one H1, and a clear download path. **Guides and comparisons** lists both live Cluster 1 pages. Hero and body unchanged.
+- [x] **Day 12 · Wed Jan 6 · Internal links and structured data. — Live Dec 29.** `site/index.html` adds FAQPage JSON-LD matching the 4 visible homepage FAQs; the body is unchanged. Committed as `761ff17`, pushed and deployed; live FAQPage matches 4/4 visible FAQs. Both money pages are reachable from the guide pages. FAQPage markup is kept for machine readability, but no Google FAQ rich result is expected from it.
+- [x] **Day 13 · Thu Jan 7 · Images and trust details. — Live Dec 29.** 0 `<img>` tags on `/` and `/app`, so alt text does not apply yet. Prices and the no-refund wording are consistent with `/refunds`. Still open: code-sign the installer, and keep the supported-systems sentence on `/app` and setup pages.
+- [x] **Day 14 · Fri Jan 8 · Week 2 check and Deploy & Verify Live gate. — Live Dec 29.** The caregiver guide outline is saved in `/workspace/sayease-seo/week-02-money-pages/day-14-parent-setup-outline.md` (title 51 characters, meta 157, answer-first summary, 8 setup steps, honest limits, FAQs, schema, Related pages). It now feeds the merged Caregiver Guide on Days 15–16.
 
-  **Deploy & Verify Live gate (must pass before Week 3 publishing):**
-  1. Owner reviews the local `site/app.html` commit `a0e77d7` and the local `site/index.html` edit.
-  2. Commit `site/index.html` (only with approval).
-  3. Push `main` (only with approval) so Cloudflare Pages deploys.
-  4. Re-fetch live `/` and `/app`: confirm both FAQPage blocks are present and valid, `/app` Step 1 shows the installer note, and nothing else changed.
-  5. Only then mark Days 8–14 as Live.
+   **Deploy & Verify Live gate: passed Dec 29 PST.** Commits `a0e77d7` (`site/app.html`) and `761ff17` (`site/index.html`) are pushed and deployed. `https://sayease.work/` returned HTTP 200 with 2 valid JSON-LD blocks; FAQPage matches 4/4 visible FAQs. `https://sayease.work/app` returned HTTP 200 with 2 valid JSON-LD blocks; Step 1 includes the More info → Run anyway unsigned-installer note. FAQPage is valid with 5/6 visible FAQs: "How is SayEase different from Wispr Flow?" is visible on the page and omitted from JSON-LD.
 
 ## Week 3 · Deploy, indexing, trust, and 3 high-specificity Cluster 1 pages (Days 15–21)
 
@@ -134,7 +133,9 @@ Video: "Pick one topical cluster connected to your Money page. Publish a mid fun
 
 Each new page: live intent check, read the top five results (24:30), outline, draft with first-hand detail, on-page checklist, contextual body links plus a Related pages list, links from existing pages' list sections, add to the sitemap. Follow the Cluster 1 Page Template Checklist below.
 
-- [ ] **Day 15 · Sat Jan 9 · Deploy gate, indexing diagnosis, and Caregiver Guide outline.** First confirm the Week 2 Deploy & Verify Live gate passed. Run the Indexing Action Plan: record the Search Console reason for `/app`, `/voice-typing-for-seniors`, and `/voice-typing-for-arthritis`, and request indexing for each. Then outline the merged Caregiver Guide (`/set-up-voice-typing-for-parent`) from the Day 14 outline: setup for a parent, plus ongoing help (a note by the screen with Right Alt, dictionary names for family members, where to get the download, what to do if something stops working). Include the required Google or email sign-in, the supported-systems sentence, and an honest note about the installer prompt.
+- **Days 15–16 draft status (Dec 30):** The merged Caregiver Guide is drafted locally for review. It is not in `D:\workspace\indie\sayease` yet, and it is not live. Checklist status in the review brief: 12 of 15 pass; specificity still needs real screenshots, tested setup notes, or a caregiver walkthrough; sitemap and list-only links are prepared for publish time. See `/workspace/sayease-seo/week-03-cluster-1/caregiver-guide-review-brief.md`.
+
+- [ ] **Day 15 · Sat Jan 9 · Deploy gate, indexing diagnosis, and Caregiver Guide outline.** The Week 2 Deploy & Verify Live gate passed on Dec 29. Run the Indexing Action Plan: record the remaining Search Console reason for `/app`, follow the listed indexing actions without repeating earlier requests, and recheck the four URLs on Jan 5, 2027. Then outline the merged Caregiver Guide (`/set-up-voice-typing-for-parent`) from the Day 14 outline: setup for a parent, plus ongoing help (a note by the screen with Right Alt, dictionary names for family members, where to get the download, what to do if something stops working). Include the required Google or email sign-in, the supported-systems sentence, and an honest note about the installer prompt.
 - [ ] **Day 16 · Sun Jan 10 · Caregiver Guide draft with real screenshots.** Draft the guide with real screenshots (download, installer prompt, sign-in, Right Alt, dictionary) and descriptive alt text, plus tested setup steps or a real caregiver walkthrough. Prefer publishing after the installer is code-signed; if it is not signed yet, keep the installer note factual and do not push the page hard. Local draft for review only.
 - [ ] **Day 17 · Mon Jan 11 · Indexing recheck, trust gate, and early genuine product listings.** Recheck indexing in Search Console and update the measurement table. Check code-signing status for `SayEase-Setup-*.exe`. Draft a short list of a few genuine, relevant product listings or directories (for example software directories or assistive-technology resource lists) so Google has outside paths to discover sayease.work. Nothing is submitted without owner approval.
 - [ ] **Day 18 · Tue Jan 12 · Voice typing for tremors: intent check and outline.** `/voice-typing-for-tremors`, with Parkinson's as a section. Live top-five intent check. Practical and respectful; say SayEase does not treat a tremor. Explain one press of Right Alt versus holding a key or pressing two keys.
@@ -189,6 +190,136 @@ Use this before a new Cluster 1 draft is called ready. It applies to the 3 revis
 14. Add the new URL to the sitemap with a real lastmod, then request indexing once it is live.
 15. On existing pages, add the new link only in Guides and comparisons or Related pages. Do not edit hero or body paragraphs without approval.
 
+## Voicy sitemap template families and cluster architecture (verified live 2026-12-31)
+
+Live check of https://usevoicy.com/sitemap.xml on Dec 31, 2026 (America/Los_Angeles): **1,576** URLs, down from **1,719** on Dec 28. **0** URLs were added. The 143 removed URLs are not English: 61 Japanese blog URLs, 52 German blog URLs, and 30 Japanese comparison URLs. English stayed at **477** URLs. sitemap.xml still has no `<lastmod>`. Full teardown: `/workspace/sayease-seo/voicy-page-templates-and-clusters.md`.
+
+`/voice-to-text/` and `/speech-to-text/` are not in the sitemap. The product pillars that are listed are `/ai-speech-to-text/`, `/dictation-software/`, and `/dictation-app/`.
+
+| Voicy family | URL pattern | Section skeleton | Schema | Internal-link pattern | Keep vs skip for SayEase |
+| --- | --- | --- | --- | --- | --- |
+| Pillar landing | `/ai-speech-to-text/`, `/dictation-software/` | Shared product shell: app logos, 3 steps, features, pricing, testimonial, FAQ. H1 is often a slogan. | SoftwareApplication, Offer, FAQPage | App cards, marquee, and sitewide footer. Little prose linking. | Skip the shell. SayEase money pages stay `/` and `/app`. |
+| Accessibility landing | `/speech-to-text-for-carpal-tunnel/`, `/speech-to-text-for-students-accessibility/` | Same shell with the audience in the H1. Carpal tunnel adds "How voice typing relieves pain". | SoftwareApplication, Offer, FAQPage | Footer Use Cases links to the carpal-tunnel landing. Body does not link sibling accessibility pages. | Skip the shell. Keep one real condition URL, using Template A. |
+| Accessibility blog | `/blog/best-dictation-software-for-seniors/`, `/blog/voice-typing-arthritis/` | Summary or short version, picks or explanation, caregiver or tips sections, FAQ, related posts | BlogPosting, Person; FAQPage on the seniors post, not on the arthritis post | Some contextual sibling links. Related articles are often off-topic. | Keep answer-first summary, caregiver section, and FAQ. Do not copy listicles or medical side topics. |
+| App landing | `/voice-typing-in-microsoft-word/`, `/dictation-for-gmail/` | Shared shell plus "How to use Voicy in [app]" and a compare section | SoftwareApplication, Offer, FAQPage | Shared app cards. Sampled Word landing did not contextually link its how-to blog. | Later cluster. Use Template C with real steps. |
+| Root alternative | `/wisprflow-alternative/` | Alternative headline on the product shell, pricing, FAQ | SoftwareApplication, Offer, FAQPage | One contextual link to a Wispr Flow pricing post | Do not copy. Keep the existing SayEase comparison page for later improvement. |
+| Editorial comparison | `/comparisons/voicy-vs-wispr-flow/` | TL;DR, answer-first verdict, best-for table, feature comparison, pricing math, who each fits, related comparisons, FAQ | Article, FAQPage | Topical sibling comparisons in the body and in Related Comparisons | Keep this section order for later comparisons. Keep SayEase titles at 60 characters or fewer. No comparison hub now. |
+| Blog how-to | `/blog/how-to-dictate-in-microsoft-word/` | Built-in method, product method, fixes, FAQ | BlogPosting, Person, FAQPage | Contextual sibling guides. Related module mixed. | Keep the method order inside a SayEase guide, not a new blog. |
+| Troubleshooting blog | `/blog/windows-dictation-not-working/`, `/blog/how-to-fix-voice-typing-issues/` | Symptom, quick test, numbered fixes, FAQ | BlogPosting, Person, FAQPage | Good body links to sibling fixes. Related articles often unrelated. | Keep the fix list inside Template B when a guide needs troubleshooting. |
+| Help article | `/help/install-and-set-up/` | Platform steps, next steps, related guides, visible breadcrumb | TechArticle, BreadcrumbList | Topical related guides | Borrow numbered steps. Do not build a help center now. |
+| Language landing | `/spanish-speech-to-text/` | Shared shell plus language sections | SoftwareApplication, Offer, FAQPage | Shared app cards | Skip. Translations stay out of scope. |
+| Free tool | `/read-pdf-aloud/` | Browser tool, 3 steps, use cases, FAQ | WebApplication, HowTo, FAQPage | Product download and app tabs | Skip. |
+
+### How Voicy builds clusters, and where SayEase should differ
+
+Voicy uses four layers:
+
+1. **Sitewide footer and header.** The footer repeats Products, Use Cases, Blog, and Company on the sampled marketing pages. Use Cases includes app landings and the carpal-tunnel landing. It does not include the seniors blog or the students accessibility landing. This is a one-way directory.
+2. **Shared landing modules.** Pillar, app, accessibility, alternative, and language landings reuse logo tabs, an integration marquee, and use-case cards. Many of those anchors are empty or say "Read More".
+3. **Editorial body links.** How-to and troubleshooting posts link sibling guides in sentences. The seniors listicle links to the carpal-tunnel landing. The editorial comparison links sibling comparisons.
+4. **Related modules.** Comparison pages and the help article have topical related lists. Blog related articles and previous/next links are often unrelated. The seniors post's related articles include medical-scribe and radiology posts. The Windows troubleshooting post's related articles include Linux productivity lists.
+
+There is no accessibility hub URL. Sampled accessibility spokes do not link up in the body to `/ai-speech-to-text/`. Seniors, arthritis, and carpal tunnel are split across blog posts and landings.
+
+SayEase will beat that pattern without copying it:
+
+- Two-way cluster links: the new page links up to `/voice-typing-for-seniors`, sideways to one or two siblings, and to `/app`, in body text and in Related pages.
+- On existing pages, the return link goes only in **Guides and comparisons** or **Related pages**. Do not edit existing hero or body paragraphs.
+- Real specificity instead of a swapped product shell. The live carpal-tunnel landing mentions "carpal" only 3 times in the main text.
+- Descriptive anchors, never "Read more".
+- Sitemap `lastmod` stays, and changes only when the page changes.
+
+## SayEase reusable page templates
+
+Clone an existing SayEase HTML file so CSS, header, and footer stay identical. Do not clone Voicy HTML. These templates do not change the revised Cluster 1 scope: 3 new pages, with fatigue and limited mobility still held.
+
+### Template A — Accessibility / condition / persona page
+
+Cluster 1: `/voice-typing-for-seniors` (hub), `/voice-typing-for-arthritis`, `/voice-typing-for-tremors`, `/voice-typing-for-carpal-tunnel`.
+
+Base file: `site/voice-typing-for-arthritis.html`.
+
+Section order:
+
+1. One plain-language H1 for the audience or condition.
+2. Answer-first summary: what the person can do, Right Alt once to start and once to stop, and Google or email sign-in required.
+3. H2 What voice typing changes for this person. Write the condition specifically.
+4. H2 Why one press, not a hold or a two-key shortcut, matters.
+5. H2 How to set up SayEase on your computer, including the unsigned-installer note when setup shows that prompt, and this sentence: "The download available today is for Windows 10 and 11 (x64). Mac, Android, and iOS are not available to download yet."
+6. H3 For a family member or caregiver helping with setup, when relevant.
+7. H2 How to write an email, document, or message by voice.
+8. H2 Built-in voice typing and SayEase, factual only.
+9. H2 Privacy.
+10. H2 Plans and cancellation, with a link to `/refunds`.
+11. H2 Common questions.
+12. H2 Related pages.
+
+Honest limits: no medical, WCAG, or ADA claims. If a condition is named, say SayEase does not treat it. Never mention installer size.
+
+Schema: SoftwareApplication with the three offers, FAQPage matching the visible FAQs, and BreadcrumbList. Add HowTo only if the visible steps match. No Review or AggregateRating.
+
+Internal-link slots: contextual body links on the new page to the seniors hub, one or two siblings, and `/app`; Related pages on the new page; list-only links back from existing pages.
+
+### Template B — Caregiver / step-by-step how-to guide
+
+Use for `/set-up-voice-typing-for-parent` and later workflow or troubleshooting guides.
+
+Base file: the local draft `/workspace/sayease-seo/week-03-cluster-1/set-up-voice-typing-for-parent.html`. After it is copied into the repo, clone `site/set-up-voice-typing-for-parent.html`.
+
+Section order, matching that draft:
+
+1. H1 for the caregiver task.
+2. Answer-first summary for the family member.
+3. H2 Before you start: prerequisites, Google or email sign-in, and the supported-systems sentence.
+4. H2 How to set up voice typing for a parent: numbered steps, including the installer prompt if it appears.
+5. H2 If you are helping from far away.
+6. H2 Helping your parent day to day, with H3s for the reminder card, personal dictionary, when something stops working, and checking important messages together.
+7. H2 What SayEase does not do.
+8. H2 Privacy.
+9. H2 Plans and cancellation.
+10. H2 Common questions.
+11. H2 Related pages.
+
+Schema: SoftwareApplication, FAQPage matching visible FAQs, BreadcrumbList, and HowTo only when the visible numbered steps match.
+
+### Template C — App-specific / comparison page
+
+Later clusters: `/dictate-in-word`, `/wispr-flow-alternative`, and future `/dictate-in-*` or `*-alternative` pages. Do not open Cluster 2 until Cluster 1 is finished.
+
+The live Word and Wispr Flow pages are short today and have no JSON-LD. Do not treat that length as the template.
+
+App-specific order:
+
+1. H1 for the app task.
+2. Answer-first summary: open the app, press Right Alt once, speak, press Right Alt again.
+3. H2 How to dictate in that app, with numbered steps.
+4. H2 What to know before you start: sign-in, supported-systems sentence, and the installer prompt if relevant.
+5. H2 Built-in dictation in that app, compared factually.
+6. H2 If dictation does not appear, with short fixes only.
+7. Privacy, pricing if discussed, FAQ, and Related pages.
+
+Comparison order:
+
+1. H1 naming the alternative.
+2. Answer-first verdict.
+3. Side-by-side table of facts checked on public pages, with the checked date.
+4. Who each one fits.
+5. Pricing only from pages checked that day. Do not reuse an older competitor price.
+6. Sources.
+7. FAQ and Related pages.
+
+## How to build a new SayEase page from a template
+
+Use this for each new `site/` page. Draft locally. Nothing is committed, pushed, or deployed without approval.
+
+1. **Pick one keyword and verify live top-five intent.** Record which page types rank. Demand and difficulty stay unknown. Confirm the URL is one of the 3 revised Cluster 1 pages, not a held page.
+2. **Clone the closest live SayEase HTML base file** so CSS, nav, and footer stay identical. Template A: `site/voice-typing-for-arthritis.html`. Template B: the caregiver draft, or `site/set-up-voice-typing-for-parent.html` once that file is in the repo. Template C: the live app or comparison page being improved.
+3. **Fill the template slots and the specificity items.** Replace title, meta description, H1, and each section with page-specific content. Include the answer-first block, Right Alt once to start and once to stop, required Google or email sign-in, the supported-systems sentence on setup pages, honest limits, privacy, and pricing that matches `/refunds`. Add real screenshots with alt text, tested steps, or a real caregiver walkthrough. Do not publish a condition-swapped copy.
+4. **Wire JSON-LD and validate it.** SoftwareApplication without fake reviews, FAQPage matching the visible FAQs one-to-one, BreadcrumbList, and HowTo when the visible steps match. Validate each block with Python `json.loads`.
+5. **Wire the two-way cluster links.** On the new page, add contextual body links to `/voice-typing-for-seniors`, one or two siblings, and `/app`, plus Related pages. On existing pages, add the new link only in **Guides and comparisons** or **Related pages**. Never edit existing hero or body paragraphs.
+6. **Update `site/sitemap.xml`** with the new URL and a real `<lastmod>`, then run the Cluster 1 Page Template Checklist.
+7. **After approval, commit, push to Cloudflare Pages, and verify live.** Check HTTP 200, the canonical, and JSON-LD. Inspect the URL in Search Console and request indexing once. Record only what Search Console shows.
+
 ## Skip For Now (Guardrails)
 
 Skip these for the rest of this 30-day plan:
@@ -223,6 +354,12 @@ History only. The sections above are the current plan.
 | 2026-12-29 | Week 2 drafted in `/workspace/sayease-seo/week-02-money-pages/`. `site/app.html` then updated and committed locally as `a0e77d7` (FAQPage schema + installer note in Step 1). `site/index.html` edited locally (FAQPage schema), not committed. Nothing pushed or deployed. |
 | 2026-12-29 | Earlier versions of this plan ticked Days 8–14 as done and still said Search Console needed sign-in. Both were corrected in this revision. |
 | 2026-12-29 | Owner plan review adopted: fix indexing first, separate drafted from live, code-sign the installer, state supported systems, publish 3 high-specificity Cluster 1 pages instead of 6, drop the 6–12 FAQ quota, allow contextual body links on new pages, allow a few early genuine listings with approval, add weekly measurement, move history into this log. Earlier plan: Day 15 parent setup, Day 16 tremors, Day 17 carpal tunnel, Day 18 typing fatigue, Day 19 limited hand mobility, Day 20 caregivers. |
+| 2026-12-29 | `/app` GSC diagnosis from the owner's Dec 29 URL Inspection screenshot: **Not indexed** — **`Crawled - currently not indexed`** (`已抓取 - 尚未编入索引`). Last crawl **2026-12-14 16:13:41** (Googlebot smartphone); referring page `http://sayease.work/`; no referring sitemap detected; user-declared canonical **None** on that old Dec 14 crawl, before the Dec 25/29 canonical, content, and FAQPage updates. Action: click **Request indexing** once so Google recrawls the live Dec 29 version. Next recheck: **Jan 5, 2027**. Code-signing research saved at `/workspace/sayease-seo/installer-code-signing-plan.md`. No repo files were edited for signing. |
+| 2026-12-29 | Week 2 live verification: Commits `a0e77d7` (`site/app.html`) and `761ff17` (`site/index.html`) are pushed and deployed. `https://sayease.work/` returned HTTP 200 with 2 valid JSON-LD blocks; FAQPage matches 4/4 visible FAQs. `https://sayease.work/app` returned HTTP 200 with 2 valid JSON-LD blocks; Step 1 includes the More info → Run anyway unsigned-installer note. FAQPage is valid with 5/6 visible FAQs: "How is SayEase different from Wispr Flow?" is visible on the page and omitted from JSON-LD. Days 1–14 complete/live. Owner shared two GSC inspection screenshots: /voice-typing-for-seniors and /voice-typing-for-arthritis both show "URL is unknown to Google" (Google 无法识别此网址), with no referring sitemap or referring page detected and last crawl N/A. Owner also wrote: "request indexing the page site several days ago". Next indexing recheck: Jan 5, 2027. |
+
+| 2026-12-30 | Week 3 Days 15–16: merged Caregiver Guide `/set-up-voice-typing-for-parent` drafted locally for review in `/workspace/sayease-seo/week-03-cluster-1/`. Not copied to the Windows repo and not published. Specificity still pending real screenshots or a caregiver walkthrough. |
+| 2026-12-30 | Owner asked to hold installer signing and continue to the next SEO step. MSIX signing files were saved locally on `feat/win-sign-installer` (`1361c50`, not pushed). Signing remains paused. |
+| 2026-12-31 | Live Voicy sitemap rechecked: 1,576 URLs, 143 non-English URLs removed since Dec 28, 0 added, English still 477. Template families and cluster patterns saved in `/workspace/sayease-seo/voicy-page-templates-and-clusters.md` and folded into this plan, including Templates A–C and the 7-step build workflow. No site files were changed. |
 
 ## Tools, platforms, and services mentioned in the video
 
